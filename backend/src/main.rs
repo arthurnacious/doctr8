@@ -9,11 +9,39 @@ mod route_tests;
 mod ws_tests;
 
 use anyhow::Context;
+use clap::{Parser, Subcommand};
 use sqlx::postgres::PgPoolOptions;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
 use crate::{config::Config, state::AppState};
+
+/// doctr8 practice management API.
+#[derive(Parser)]
+#[command(name = "doctr8-api", version, about = "doctr8 practice management API")]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Apply pending migrations from ./migrations, as the schema owner
+    /// (MIGRATION_DATABASE_URL), never as the runtime role.
+    Migrate,
+    /// Dev-only: create a throwaway owner, practice and sample patients to
+    /// sign in with locally. Refuses anywhere APP_ENV isn't "development".
+    /// Override the owner/practice with SEED_EMAIL, SEED_PASSWORD,
+    /// SEED_PRACTICE and SEED_SLUG.
+    Seed {
+        /// How many sample patients (each on their own file) to create.
+        #[arg(long, default_value_t = 3)]
+        patients: u32,
+        /// Skip uploading a sample document (needs object storage running).
+        #[arg(long)]
+        no_documents: bool,
+    },
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -31,16 +59,10 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
-    // `doctr8-api migrate` applies pending migrations as the schema owner,
-    // never as the runtime role.
-    if std::env::args().nth(1).as_deref() == Some("migrate") {
-        return migrate().await;
-    }
-
-    // `doctr8-api seed` creates a throwaway owner + practice to sign in
-    // with locally. Refuses anywhere APP_ENV isn't explicitly "development".
-    if std::env::args().nth(1).as_deref() == Some("seed") {
-        return seed().await;
+    match Cli::parse().command {
+        Some(Command::Migrate) => return migrate().await,
+        Some(Command::Seed { patients, no_documents }) => return seed(patients, !no_documents).await,
+        None => {}
     }
 
     let config = Config::from_env()?;
@@ -121,15 +143,15 @@ async fn migrate() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Create a throwaway owner user and practice so there's something to sign
-/// in with on a fresh local database. Goes through the real register/create
-/// services (not raw SQL), so passwords are hashed and permissions granted
-/// exactly as they would be for a real signup.
+/// Create a throwaway owner user, a practice, and a few sample patients so
+/// there's something to click through on a fresh local database. Goes
+/// through the real services (not raw SQL), so passwords are hashed,
+/// permissions granted and audit entries recorded exactly as they would be
+/// for a real signup.
 ///
 /// Refuses unless APP_ENV=development: this must never run against a real
-/// deployment. Override the defaults with SEED_EMAIL, SEED_PASSWORD,
-/// SEED_PRACTICE and SEED_SLUG.
-async fn seed() -> anyhow::Result<()> {
+/// deployment.
+async fn seed(patient_count: u32, with_document: bool) -> anyhow::Result<()> {
     if std::env::var("APP_ENV").as_deref() != Ok("development") {
         anyhow::bail!(
             "refusing to seed: set APP_ENV=development (this must never run against a real deployment)"
@@ -159,7 +181,7 @@ async fn seed() -> anyhow::Result<()> {
     let slug = std::env::var("SEED_SLUG").unwrap_or_else(|_| "demo-practice".to_owned());
 
     let users = modules::access::users::service::UsersService::new(pool.clone());
-    let tenants = modules::access::tenants::service::TenantsService::new(pool);
+    let tenants = modules::access::tenants::service::TenantsService::new(pool.clone());
 
     let user = users
         .register(modules::access::users::dto::RegisterRequest {
@@ -175,7 +197,7 @@ async fn seed() -> anyhow::Result<()> {
         tenant_id: None,
         permissions: Default::default(),
     };
-    tenants
+    let tenant = tenants
         .create(
             &actor,
             modules::access::tenants::dto::CreateTenantRequest {
@@ -187,6 +209,56 @@ async fn seed() -> anyhow::Result<()> {
         .await?;
 
     println!("Seeded a dev user and practice:\n  email:    {email}\n  password: {password}\n  practice: {practice}");
+
+    if patient_count > 0 {
+        seed_patients(pool, &config, tenant.id, user.id, patient_count, with_document).await?;
+    }
+    Ok(())
+}
+
+const SAMPLE_PATIENTS: &[(&str, &str)] =
+    &[("Thabo", "Nkosi"), ("Lerato", "Dlamini"), ("Naledi", "Mokoena"), ("Sipho", "Khumalo"), ("Zanele", "Mthembu")];
+
+/// A fresh, private file per sample patient (works under any file mode),
+/// and a sample document on the first one.
+async fn seed_patients(
+    pool: sqlx::PgPool,
+    config: &Config,
+    tenant_id: uuid::Uuid,
+    user_id: uuid::Uuid,
+    count: u32,
+    with_document: bool,
+) -> anyhow::Result<()> {
+    let actor = common::auth::TenantUser {
+        user_id,
+        session_id: uuid::Uuid::new_v4(),
+        tenant_id,
+        permissions: common::permission::Permission::ALL.iter().copied().collect(),
+    };
+    let events = common::ws::EventBus::new();
+    let patients = modules::people::patients::service::PatientsService::new(pool.clone(), events.clone());
+    let documents =
+        modules::people::documents::service::DocumentsService::new(pool, events, common::storage::ObjectStore::new(&config.s3));
+
+    for (i, (first, last)) in SAMPLE_PATIENTS.iter().cycle().take(count as usize).enumerate() {
+        let req = serde_json::from_value(serde_json::json!({
+            "patients": [{ "person": { "new": { "first_name": first, "last_name": last } } }],
+            "guarantor": "guarantor",
+        }))?;
+        let file = patients.create_file(&actor, req).await?;
+        println!("  patient: {first} {last} (file {})", file.account_no);
+
+        if with_document && i == 0 {
+            let upload = modules::people::documents::dto::DocumentUpload {
+                doc_type: "id_document".to_owned(),
+                note: Some("Seeded sample document".to_owned()),
+                filename: Some("sample-id.pdf".to_owned()),
+                bytes: b"%PDF-1.4\n%seeded sample document\n".to_vec(),
+            };
+            documents.upload(&actor, file.patients[0].person_id, upload).await?;
+            println!("    + sample document uploaded");
+        }
+    }
     Ok(())
 }
 
