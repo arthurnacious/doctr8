@@ -3,6 +3,13 @@ import type { Page } from '@playwright/test'
 
 export const PASSWORD = process.env.E2E_PASSWORD ?? 'correct horse battery'
 
+/** Fill the two-step screen's one-digit-per-box code input. */
+export async function fillOtp(page: Page, code: string) {
+  for (let i = 0; i < code.length; i++) {
+    await page.getByLabel(`Digit ${i + 1} of ${code.length}`).fill(code[i])
+  }
+}
+
 /**
  * Sign in through the real screens, including the two-step stub and, for
  * users in several practices, the practice chooser.
@@ -19,7 +26,7 @@ export async function signInAs(
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).not.toHaveURL(/\/sign-in/)
   if (page.url().includes('/two-step')) {
-    await page.getByLabel('6-digit code').fill('000000')
+    await fillOtp(page, '000000')
     await page.getByRole('button', { name: 'Verify' }).click()
     await expect(page).not.toHaveURL(/\/two-step/)
   }

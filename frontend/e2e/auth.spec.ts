@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { fillOtp } from './helpers'
 import type { Page } from '@playwright/test'
 
 const PASSWORD = process.env.E2E_PASSWORD ?? 'correct horse battery'
@@ -12,7 +13,7 @@ async function signIn(page: Page, email: string) {
 
 async function twoStep(page: Page, code = '000000', rememberDevice = false) {
   await expect(page).toHaveURL(/\/two-step/)
-  await page.getByLabel('6-digit code').fill(code)
+  await fillOtp(page, code)
   if (rememberDevice) {
     await page.getByLabel("Don't ask again on this device for 30 days").check()
   }
@@ -69,7 +70,7 @@ test('owner: two-step, choose practice, land where they were going, switch, relo
   await expect(page.getByText('Development stub.')).toBeVisible()
   await twoStep(page, '123456')
   await expect(page.getByRole('alert')).toContainText("isn't right")
-  await page.getByLabel('6-digit code').fill('000000')
+  await fillOtp(page, '000000')
   await page.getByRole('button', { name: 'Verify' }).click()
 
   // Two practices, none chosen yet.

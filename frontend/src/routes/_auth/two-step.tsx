@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { ShieldCheck } from 'lucide-react'
 
 import { AuthCard } from '#/components/layout/AuthCard'
 import { Button } from '#/components/ui/Button'
 import { Alert, Checkbox, TextField } from '#/components/ui/Field'
+import { OtpInput } from '#/components/ui/OtpInput'
 import { errorMessage } from '#/lib/api/errors'
 import {
   cancelTwoStep,
@@ -34,13 +36,17 @@ function TwoStep() {
   const { redirect: target } = Route.useSearch()
   const navigate = useNavigate()
   const [mode, setMode] = useState<'code' | 'recovery'>('code')
+  const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
-    const factor = { kind: mode, value: String(form.get('factor') ?? '') }
+    const factor =
+      mode === 'code'
+        ? { kind: mode, value: code }
+        : { kind: mode, value: String(form.get('factor') ?? '') }
     if (!isWellFormed(factor)) {
       setError(
         mode === 'code'
@@ -75,12 +81,15 @@ function TwoStep() {
   return (
     <div className="mx-auto w-full max-w-sm">
       <AuthCard>
+        <div className="mb-4 flex size-10 items-center justify-center rounded-lg bg-raised">
+          <ShieldCheck className="size-5 text-accent" aria-hidden="true" />
+        </div>
         <h1 className="text-2xl font-semibold tracking-tight text-text">
-          Two-step verification
+          {mode === 'code' ? 'Enter your sign-in code' : 'Enter a recovery code'}
         </h1>
         <p className="mt-1.5 text-sm text-muted">
           {mode === 'code'
-            ? 'Enter the 6-digit code from your authenticator app.'
+            ? 'Open your authenticator app and type the 6-digit code for doctr8.'
             : 'Enter one of the recovery codes you saved when you set up two-step verification.'}
         </p>
 
@@ -101,17 +110,12 @@ function TwoStep() {
           {error && <Alert>{error}</Alert>}
 
           {mode === 'code' ? (
-            <TextField
+            <OtpInput
               key="code"
               label="6-digit code"
-              name="factor"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9 ]*"
-              maxLength={7}
-              required
+              value={code}
+              onChange={setCode}
               autoFocus
-              className="[&_input]:text-lg [&_input]:tracking-[0.4em]"
             />
           ) : (
             <TextField
@@ -141,6 +145,7 @@ function TwoStep() {
               variant="ghost"
               onClick={() => {
                 setMode(mode === 'code' ? 'recovery' : 'code')
+                setCode('')
                 setError(null)
               }}
             >
@@ -152,6 +157,9 @@ function TwoStep() {
               Back to sign in
             </Button>
           </div>
+          <p className="text-sm text-muted">
+            Lost your phone? Ask your practice admin.
+          </p>
         </form>
       </AuthCard>
     </div>

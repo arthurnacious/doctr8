@@ -62,6 +62,7 @@ test.describe('patient file', () => {
     await expect(tabs).toHaveText([
       'Details',
       'Medical aid',
+      'Documents',
       'Visits',
       'Billing',
     ])
@@ -74,6 +75,12 @@ test.describe('patient file', () => {
     ).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('tabpanel')).toContainText('Dependant code')
     await expect(page.getByRole('tabpanel')).toContainText('01')
+
+    await page.keyboard.press('ArrowRight')
+    // Reception can't see documents either.
+    await expect(page.getByRole('tabpanel')).toHaveText(
+      "You don't have access to documents in this practice.",
+    )
 
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('tabpanel')).toHaveText(
