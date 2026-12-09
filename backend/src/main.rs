@@ -37,6 +37,12 @@ async fn main() -> anyhow::Result<()> {
         return migrate().await;
     }
 
+    // `doctr8-api seed` creates a throwaway owner + practice to sign in
+    // with locally. Refuses anywhere APP_ENV isn't explicitly "development".
+    if std::env::args().nth(1).as_deref() == Some("seed") {
+        return seed().await;
+    }
+
     let config = Config::from_env()?;
 
     let role = config.database_role.clone();
@@ -112,6 +118,75 @@ async fn migrate() -> anyhow::Result<()> {
         .context("connecting as migration user")?;
     sqlx::migrate!("./migrations").run(&pool).await.context("applying migrations")?;
     tracing::info!("migrations up to date");
+    Ok(())
+}
+
+/// Create a throwaway owner user and practice so there's something to sign
+/// in with on a fresh local database. Goes through the real register/create
+/// services (not raw SQL), so passwords are hashed and permissions granted
+/// exactly as they would be for a real signup.
+///
+/// Refuses unless APP_ENV=development: this must never run against a real
+/// deployment. Override the defaults with SEED_EMAIL, SEED_PASSWORD,
+/// SEED_PRACTICE and SEED_SLUG.
+async fn seed() -> anyhow::Result<()> {
+    if std::env::var("APP_ENV").as_deref() != Ok("development") {
+        anyhow::bail!(
+            "refusing to seed: set APP_ENV=development (this must never run against a real deployment)"
+        );
+    }
+
+    let config = Config::from_env()?;
+    let role = config.database_role.clone();
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .after_connect(move |conn, _meta| {
+            let role = role.clone();
+            Box::pin(async move {
+                if let Some(role) = role {
+                    sqlx::query("SELECT set_config('role', $1, false)").bind(role).execute(conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .connect(&config.database_url)
+        .await
+        .context("connecting to database")?;
+
+    let email = std::env::var("SEED_EMAIL").unwrap_or_else(|_| "owner@doctr8.local".to_owned());
+    let password = std::env::var("SEED_PASSWORD").unwrap_or_else(|_| "correct horse battery".to_owned());
+    let practice = std::env::var("SEED_PRACTICE").unwrap_or_else(|_| "Demo Practice".to_owned());
+    let slug = std::env::var("SEED_SLUG").unwrap_or_else(|_| "demo-practice".to_owned());
+
+    let users = modules::access::users::service::UsersService::new(pool.clone());
+    let tenants = modules::access::tenants::service::TenantsService::new(pool);
+
+    let user = users
+        .register(modules::access::users::dto::RegisterRequest {
+            email: email.clone(),
+            full_name: "Demo Owner".to_owned(),
+            password: password.clone(),
+        })
+        .await?;
+
+    let actor = common::auth::AuthUser {
+        user_id: user.id,
+        session_id: uuid::Uuid::new_v4(),
+        tenant_id: None,
+        permissions: Default::default(),
+    };
+    tenants
+        .create(
+            &actor,
+            modules::access::tenants::dto::CreateTenantRequest {
+                name: practice.clone(),
+                slug: slug.clone(),
+                pcns_number: None,
+            },
+        )
+        .await?;
+
+    println!("Seeded a dev user and practice:\n  email:    {email}\n  password: {password}\n  practice: {practice}");
     Ok(())
 }
 
