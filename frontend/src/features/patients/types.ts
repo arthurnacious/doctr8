@@ -93,6 +93,8 @@ export interface PersonDetails {
   suburb: string | null
   city: string | null
   postal_code: string | null
+  /** Set once this record has been merged into another; it's no longer live. */
+  merged_into_person_id: string | null
   created_at: string
   updated_at: string
 }
@@ -127,4 +129,23 @@ export interface PersonSummary {
   last_name: string
   preferred_name: string | null
   date_of_birth: string | null
+}
+
+/** One person in a duplicate group. GET /persons/duplicates */
+export interface DuplicateCandidate {
+  id: string
+  title: string | null
+  first_name: string
+  last_name: string
+  preferred_name: string | null
+  date_of_birth: string | null
+  id_number: string | null
+  files_count: number
+}
+
+export type DuplicateReason = 'same_id_number' | 'same_name_and_dob'
+
+export interface DuplicateGroup {
+  reason: DuplicateReason
+  people: Array<DuplicateCandidate>
 }

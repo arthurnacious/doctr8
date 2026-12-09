@@ -37,6 +37,7 @@ const person = (over: Partial<PersonDetails> = {}): PersonDetails => ({
   suburb: null,
   city: 'Durban',
   postal_code: '4001',
+  merged_into_person_id: null,
   created_at: '',
   updated_at: '',
   ...over,

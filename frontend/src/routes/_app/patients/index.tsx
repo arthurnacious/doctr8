@@ -4,7 +4,7 @@ import {
   stripSearchParams,
   useNavigate,
 } from '@tanstack/react-router'
-import { Plus, Search } from 'lucide-react'
+import { Copy, Plus, Search } from 'lucide-react'
 
 import { Button } from '#/components/ui/Button'
 import { Alert, TextField } from '#/components/ui/Field'
@@ -50,6 +50,7 @@ function PatientList() {
   const navigate = useNavigate({ from: Route.fullPath })
   const [query, setQuery] = useListQuery()
   const canCreate = useCan('patients.manage')
+  const canMerge = useCan('people.merge')
   const debounced = useDebouncedValue(query.trim(), 300)
   const list = usePatientList({ query: debounced, status, page })
 
@@ -72,15 +73,26 @@ function PatientList() {
         <h1 className="text-2xl font-semibold tracking-tight text-text">
           Patients
         </h1>
-        {canCreate && (
-          <Link
-            to="/patients/new"
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            New file
-          </Link>
-        )}
+        <div className="flex gap-3">
+          {canMerge && (
+            <Link
+              to="/patients/duplicates"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold text-text hover:border-border-strong hover:bg-raised"
+            >
+              <Copy className="size-4" aria-hidden="true" />
+              Find duplicates
+            </Link>
+          )}
+          {canCreate && (
+            <Link
+              to="/patients/new"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              New file
+            </Link>
+          )}
+        </div>
       </header>
 
       <div className="flex flex-col gap-4 md:flex-row md:items-end">

@@ -23,6 +23,7 @@ import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
 import { Route as AuthTwoStepRouteImport } from './routes/_auth/two-step'
 import { Route as AppBillingIndexRouteImport } from './routes/_app/billing/index'
 import { Route as AppPatientsIndexRouteImport } from './routes/_app/patients/index'
+import { Route as AppPatientsDuplicatesRouteImport } from './routes/_app/patients/duplicates'
 import { Route as AppPatientsNewRouteImport } from './routes/_app/patients/new'
 import { Route as AppBillingDraftsDraftIdRouteImport } from './routes/_app/billing/drafts.$draftId'
 import { Route as AppBillingInvoicesInvoiceIdRouteImport } from './routes/_app/billing/invoices.$invoiceId'
@@ -97,6 +98,11 @@ const AppPatientsIndexRoute = AppPatientsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppPatientsRouteRoute,
 } as any)
+const AppPatientsDuplicatesRoute = AppPatientsDuplicatesRouteImport.update({
+  id: '/duplicates',
+  path: '/duplicates',
+  getParentRoute: () => AppPatientsRouteRoute,
+} as any)
 const AppPatientsNewRoute = AppPatientsNewRouteImport.update({
   id: '/new',
   path: '/new',
@@ -137,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/choose-practice': typeof AuthChoosePracticeRoute
   '/sign-in': typeof AuthSignInRoute
   '/two-step': typeof AuthTwoStepRoute
+  '/patients/duplicates': typeof AppPatientsDuplicatesRoute
   '/patients/new': typeof AppPatientsNewRoute
   '/billing/': typeof AppBillingIndexRoute
   '/patients/': typeof AppPatientsIndexRoute
@@ -154,6 +161,7 @@ export interface FileRoutesByTo {
   '/choose-practice': typeof AuthChoosePracticeRoute
   '/sign-in': typeof AuthSignInRoute
   '/two-step': typeof AuthTwoStepRoute
+  '/patients/duplicates': typeof AppPatientsDuplicatesRoute
   '/patients/new': typeof AppPatientsNewRoute
   '/billing': typeof AppBillingIndexRoute
   '/patients': typeof AppPatientsIndexRoute
@@ -176,6 +184,7 @@ export interface FileRoutesById {
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/two-step': typeof AuthTwoStepRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/patients/duplicates': typeof AppPatientsDuplicatesRoute
   '/_app/patients/new': typeof AppPatientsNewRoute
   '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/patients/': typeof AppPatientsIndexRoute
@@ -197,6 +206,7 @@ export interface FileRouteTypes {
     | '/choose-practice'
     | '/sign-in'
     | '/two-step'
+    | '/patients/duplicates'
     | '/patients/new'
     | '/billing/'
     | '/patients/'
@@ -214,6 +224,7 @@ export interface FileRouteTypes {
     | '/choose-practice'
     | '/sign-in'
     | '/two-step'
+    | '/patients/duplicates'
     | '/patients/new'
     | '/billing'
     | '/patients'
@@ -235,6 +246,7 @@ export interface FileRouteTypes {
     | '/_auth/sign-in'
     | '/_auth/two-step'
     | '/_app/'
+    | '/_app/patients/duplicates'
     | '/_app/patients/new'
     | '/_app/billing/'
     | '/_app/patients/'
@@ -349,6 +361,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPatientsIndexRouteImport
       parentRoute: typeof AppPatientsRouteRoute
     }
+    '/_app/patients/duplicates': {
+      id: '/_app/patients/duplicates'
+      path: '/duplicates'
+      fullPath: '/patients/duplicates'
+      preLoaderRoute: typeof AppPatientsDuplicatesRouteImport
+      parentRoute: typeof AppPatientsRouteRoute
+    }
     '/_app/patients/new': {
       id: '/_app/patients/new'
       path: '/new'
@@ -404,6 +423,7 @@ const AppBillingRouteRouteWithChildren = AppBillingRouteRoute._addFileChildren(
 )
 
 interface AppPatientsRouteRouteChildren {
+  AppPatientsDuplicatesRoute: typeof AppPatientsDuplicatesRoute
   AppPatientsNewRoute: typeof AppPatientsNewRoute
   AppPatientsIndexRoute: typeof AppPatientsIndexRoute
   AppPatientsFileAccountIdRoute: typeof AppPatientsFileAccountIdRoute
@@ -411,6 +431,7 @@ interface AppPatientsRouteRouteChildren {
 }
 
 const AppPatientsRouteRouteChildren: AppPatientsRouteRouteChildren = {
+  AppPatientsDuplicatesRoute: AppPatientsDuplicatesRoute,
   AppPatientsNewRoute: AppPatientsNewRoute,
   AppPatientsIndexRoute: AppPatientsIndexRoute,
   AppPatientsFileAccountIdRoute: AppPatientsFileAccountIdRoute,
