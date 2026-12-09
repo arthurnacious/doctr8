@@ -49,6 +49,8 @@ export function invalidateFor(qc: QueryClient, msg: RealtimeMessage): void {
     void qc.invalidateQueries({ queryKey: ['patients', 'person'] })
     // So does the medical aid (plan, number) shown in an edit form.
     void qc.invalidateQueries({ queryKey: ['patients', 'membership'] })
+    // A document may have been uploaded, deleted, or moved by a merge.
+    void qc.invalidateQueries({ queryKey: ['patients', 'documents'] })
   }
 }
 

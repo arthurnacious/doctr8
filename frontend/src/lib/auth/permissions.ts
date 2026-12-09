@@ -21,6 +21,8 @@ export const PERMISSIONS = [
   'journals.manage',
   'providers.manage',
   'people.merge',
+  'documents.view',
+  'documents.manage',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

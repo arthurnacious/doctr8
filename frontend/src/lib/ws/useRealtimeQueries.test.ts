@@ -24,6 +24,7 @@ describe('realtime → query invalidation', () => {
       ['patients', 'membership-history', 'a1'],
       ['patients', 'person'],
       ['patients', 'membership'],
+      ['patients', 'documents'],
     ])
   })
 

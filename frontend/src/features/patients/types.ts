@@ -149,3 +149,31 @@ export interface DuplicateGroup {
   reason: DuplicateReason
   people: Array<DuplicateCandidate>
 }
+
+export type DocType =
+  | 'id_document'
+  | 'proof_of_address'
+  | 'medical_aid_card'
+  | 'referral_letter'
+  | 'report'
+  | 'consent_form'
+  | 'other'
+
+/** A patient document's metadata. The bytes live in object storage. */
+export interface Document {
+  id: string
+  person_id: string
+  doc_type: DocType
+  original_filename: string
+  content_type: string
+  size_bytes: number
+  note: string | null
+  uploaded_by: string | null
+  created_at: string
+}
+
+/** GET /documents/{id}/download: a short-lived link to the file itself. */
+export interface DownloadLink {
+  url: string
+  expires_in_secs: number
+}

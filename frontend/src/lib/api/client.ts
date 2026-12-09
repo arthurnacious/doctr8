@@ -15,12 +15,14 @@ export const API_BASE = '/api'
 export interface ApiOptions extends Omit<RequestInit, 'body'> {
   /** JSON body (sets Content-Type). */
   json?: unknown
+  /** Multipart body, e.g. a file upload. The browser sets Content-Type. */
+  formData?: FormData
   /** Send the access token and handle 401s (default true). */
   auth?: boolean
 }
 
 function send(path: string, opts: ApiOptions, token: string | null) {
-  const { json, auth = true, headers, ...init } = opts
+  const { json, formData, auth = true, headers, ...init } = opts
   const h = new Headers(headers)
   if (json !== undefined) h.set('Content-Type', 'application/json')
   if (auth && token) h.set('Authorization', `Bearer ${token}`)
@@ -28,7 +30,7 @@ function send(path: string, opts: ApiOptions, token: string | null) {
     credentials: 'same-origin',
     ...init,
     headers: h,
-    body: json === undefined ? undefined : JSON.stringify(json),
+    body: formData ?? (json === undefined ? undefined : JSON.stringify(json)),
   })
 }
 

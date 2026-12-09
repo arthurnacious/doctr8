@@ -1,5 +1,5 @@
 /** Display helpers for patient data. Pure functions; never log their input. */
-import type { FileMode, IdType, Sex } from './types'
+import type { DocType, FileMode, IdType, Sex } from './types'
 
 const dateFormat = new Intl.DateTimeFormat('en-ZA', {
   day: '2-digit',
@@ -8,11 +8,35 @@ const dateFormat = new Intl.DateTimeFormat('en-ZA', {
   timeZone: 'UTC',
 })
 
+const dateTimeFormat = new Intl.DateTimeFormat('en-ZA', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Africa/Johannesburg',
+})
+
 /** "1979-03-02" → "02 Mar 1979". Dates are calendar dates, so format in UTC. */
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '—'
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`)
   return Number.isNaN(d.getTime()) ? '—' : dateFormat.format(d)
+}
+
+/** A timestamp (not just a date), in local SA time. */
+export function formatDateTime(iso: string): string {
+  return dateTimeFormat.format(new Date(iso))
+}
+
+/** "1.3 MB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB']
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`
 }
 
 /** "Mokoena, Naledi" — surname first for scanning a sorted list. */
@@ -78,6 +102,16 @@ export const ID_TYPE_LABELS: Record<IdType, string> = {
   sa_id: 'South African ID',
   passport: 'Passport',
   other: 'Other document',
+}
+
+export const DOC_TYPE_LABELS: Record<DocType, string> = {
+  id_document: 'Identity document',
+  proof_of_address: 'Proof of address',
+  medical_aid_card: 'Medical aid card',
+  referral_letter: 'Referral letter',
+  report: 'Report',
+  consent_form: 'Consent form',
+  other: 'Other',
 }
 
 /** Address lines joined, skipping blanks; null when there's nothing. */

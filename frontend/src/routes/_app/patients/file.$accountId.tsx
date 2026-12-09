@@ -21,6 +21,7 @@ import {
   MovePatientForm,
 } from '#/features/patients/edit/EditForms'
 import { friendlyError } from '#/features/patients/errors'
+import { DocumentsTab } from '#/features/patients/documents/DocumentsTab'
 import { InvoiceTable } from '#/features/billing/InvoiceTable'
 import { useAccountInvoices } from '#/features/billing/api'
 import { AccountPayment } from '#/features/billing/corrections/InvoiceActions'
@@ -43,6 +44,7 @@ import type { PatientFile, PersonDetails } from '#/features/patients/types'
 const TABS = [
   { id: 'details', label: 'Details' },
   { id: 'medical-aid', label: 'Medical aid' },
+  { id: 'documents', label: 'Documents' },
   { id: 'visits', label: 'Visits' },
   { id: 'billing', label: 'Billing' },
 ] as const
@@ -201,6 +203,9 @@ function PatientFilePage() {
                   file={f}
                   dependantCode={selected.dependant_code}
                 />
+              )}
+              {tab === 'documents' && (
+                <DocumentsTab key={selected.person_id} personId={selected.person_id} />
               )}
               {tab === 'visits' && (
                 <p className="py-6 text-sm text-muted">
