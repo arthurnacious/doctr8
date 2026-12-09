@@ -6,7 +6,7 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{PersonFile, PersonInput, PersonResponse, PersonSummary, SearchPersonsRequest},
+    dto::{DuplicateGroup, MergePeopleRequest, PersonFile, PersonInput, PersonResponse, PersonSummary, SearchPersonsRequest},
     service::PersonsService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -50,4 +50,19 @@ pub async fn files(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Vec<PersonFile>>> {
     Ok(Json(svc.files(&auth, id).await?))
+}
+
+pub async fn duplicates(
+    State(svc): State<PersonsService>,
+    auth: Require<perm::PeopleMerge>,
+) -> AppResult<Json<Vec<DuplicateGroup>>> {
+    Ok(Json(svc.duplicates(&auth).await?))
+}
+
+pub async fn merge(
+    State(svc): State<PersonsService>,
+    auth: Require<perm::PeopleMerge>,
+    Json(req): Json<MergePeopleRequest>,
+) -> AppResult<Json<PersonResponse>> {
+    Ok(Json(svc.merge(&auth, req).await?))
 }

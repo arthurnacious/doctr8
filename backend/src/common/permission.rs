@@ -69,6 +69,7 @@ define_permissions! {
     PaymentsManage => "payments.manage" : "Record patient payments, refunds and medical aid remittances",
     JournalsManage => "journals.manage" : "Post journals, liability transfers and reversals; edit journal reasons",
     ProvidersManage => "providers.manage" : "Manage providers and service centres",
+    PeopleMerge    => "people.merge"     : "Find duplicate people and merge their records",
 }
 
 impl Serialize for Permission {

@@ -210,6 +210,9 @@ pub struct PersonResponse {
     pub suburb: Option<String>,
     pub city: Option<String>,
     pub postal_code: Option<String>,
+    /// Set once this record has been merged into another; it stays (nothing
+    /// is removed from the file), it's just no longer the live record.
+    pub merged_into_person_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -316,6 +319,66 @@ pub struct PersonFile {
     pub plan_name: Option<String>,
     pub membership_number: Option<String>,
     pub opened_at: DateTime<Utc>,
+}
+
+// -----------------------------------------------------------------------------
+// Finding and merging duplicates
+// -----------------------------------------------------------------------------
+
+/// One person in a duplicate group: enough to tell them apart and judge how
+/// much is riding on the decision.
+#[derive(Serialize, sqlx::FromRow)]
+pub struct DuplicateCandidate {
+    pub id: Uuid,
+    pub title: Option<String>,
+    pub first_name: String,
+    pub last_name: String,
+    pub preferred_name: Option<String>,
+    pub date_of_birth: Option<NaiveDate>,
+    pub id_number: Option<String>,
+    pub files_count: i64,
+}
+
+#[derive(Serialize)]
+pub struct DuplicateGroup {
+    pub reason: &'static str, // "same_id_number" | "same_name_and_dob"
+    pub people: Vec<DuplicateCandidate>,
+}
+
+/// POST /persons/merge body: `keep_person_id` survives with `fields` as its
+/// final demographics (a mix of whichever record's values the user picked);
+/// every `merge_person_ids` record is repointed to it and marked merged.
+#[derive(Deserialize)]
+pub struct MergePeopleRequest {
+    pub keep_person_id: Uuid,
+    pub merge_person_ids: Vec<Uuid>,
+    pub fields: PersonInput,
+}
+
+pub struct MergePeople {
+    pub keep_person_id: Uuid,
+    pub merge_person_ids: Vec<Uuid>,
+    pub fields: NewPerson,
+}
+
+impl MergePeopleRequest {
+    pub fn validate(self, today: NaiveDate) -> AppResult<MergePeople> {
+        if self.merge_person_ids.is_empty() {
+            return Err(AppError::validation("Choose at least one duplicate to merge"));
+        }
+        if self.merge_person_ids.len() > 10 {
+            return Err(AppError::validation("Merge at most 10 duplicates at once"));
+        }
+        if self.merge_person_ids.contains(&self.keep_person_id) {
+            return Err(AppError::validation("The record being kept can't also be listed as a duplicate"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        if !self.merge_person_ids.iter().all(|id| seen.insert(*id)) {
+            return Err(AppError::validation("The same duplicate was listed twice"));
+        }
+        let fields = self.fields.validate(today)?;
+        Ok(MergePeople { keep_person_id: self.keep_person_id, merge_person_ids: self.merge_person_ids, fields })
+    }
 }
 
 #[cfg(test)]
@@ -544,5 +607,54 @@ mod tests {
         assert_eq!(t.id_number.as_deref(), Some("8001015009087"));
         assert!(t.name_a.is_none());
         assert_eq!(t.limit, 50);
+    }
+
+    fn merge_req(keep: Uuid, merge: Vec<Uuid>) -> MergePeopleRequest {
+        MergePeopleRequest {
+            keep_person_id: keep,
+            merge_person_ids: merge,
+            fields: input(),
+        }
+    }
+
+    #[test]
+    fn merge_needs_at_least_one_duplicate() {
+        let err = merge_req(Uuid::from_u128(1), vec![]).validate(today()).err().unwrap();
+        assert!(err.to_string().contains("at least one"));
+    }
+
+    #[test]
+    fn merge_rejects_too_many_at_once() {
+        let ids: Vec<Uuid> = (0..11).map(Uuid::from_u128).collect();
+        assert!(merge_req(Uuid::from_u128(999), ids).validate(today()).is_err());
+    }
+
+    #[test]
+    fn merge_rejects_keeper_in_the_duplicate_list() {
+        let a = Uuid::from_u128(1);
+        let err = merge_req(a, vec![a]).validate(today()).err().unwrap();
+        assert!(err.to_string().contains("can't also be listed"));
+    }
+
+    #[test]
+    fn merge_rejects_the_same_duplicate_twice() {
+        let a = Uuid::from_u128(1);
+        let err = merge_req(Uuid::from_u128(9), vec![a, a]).validate(today()).err().unwrap();
+        assert!(err.to_string().contains("listed twice"));
+    }
+
+    #[test]
+    fn merge_validates_the_chosen_fields() {
+        let mut req = merge_req(Uuid::from_u128(9), vec![Uuid::from_u128(1)]);
+        req.fields.first_name = String::new();
+        assert!(req.validate(today()).is_err());
+    }
+
+    #[test]
+    fn merge_accepts_a_well_formed_request() {
+        let merged = merge_req(Uuid::from_u128(9), vec![Uuid::from_u128(1), Uuid::from_u128(2)])
+            .validate(today())
+            .unwrap();
+        assert_eq!(merged.merge_person_ids.len(), 2);
     }
 }

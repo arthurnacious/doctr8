@@ -315,6 +315,70 @@ req GET /patient-files/settings "$T"; check "file mode for the new-file flow" de
 req GET /patient-files/$ACC_FAM "$T"; check "patient staff can open a file" "4 FAM-1" "$(j '"\(.patients | length) \(.medical_aid.membership_number)"')"
 req POST /patients/search "$T" '{}'; check "empty query lists everyone, paged" 25 "$(j .page_size)"
 
+echo "== duplicate people"
+req POST /roles "$T" '{"name":"Reception","permissions":["patients.view","patients.manage"]}'; RROLE=$(j .id)
+req POST /users "" '{"email":"frontdesk@clinic.co.za","full_name":"Front Desk","password":"another good password"}'; REC_USER=$(j .id)
+$PSQL -q -c "INSERT INTO memberships (tenant_id, user_id, status, joined_at) VALUES ('$P', '$REC_USER', 'active', now())"
+req PUT /members/$REC_USER/roles "$T" "{\"role_ids\":[\"$RROLE\"]}"
+req POST /auth/login "" "{\"email\":\"frontdesk@clinic.co.za\",\"password\":\"another good password\",\"tenant_id\":\"$P\"}" "$J/frontdesk"; REC=$(j .access_token)
+req GET /persons/duplicates "$REC"; check "reception (no people.merge) can't list duplicates -> 403" 403 $CODE
+req POST /persons/merge "$REC" '{"keep_person_id":"'$EXTRA'","merge_person_ids":["'$PERSON1'"],"fields":{"first_name":"X","last_name":"Y"}}'
+check "reception can't merge -> 403" 403 $CODE
+
+# Same ID number: the uq constraint only blocks an exact (id_type, id_number)
+# match, so a mistyped id_type is how two records with the same number
+# actually end up side by side.
+req POST /persons "$T" '{"first_name":"Vusi","last_name":"Radebe","id_number":"8505055000087"}'; DUPA=$(j .id)
+req POST /persons "$T" '{"first_name":"Vusimuzi","last_name":"Radebe","id_type":"other","id_number":"8505055000087"}'; DUPB=$(j .id)
+check "second record created despite a matching ID number (different id_type)" 201 $CODE
+
+req POST /persons "$T" '{"first_name":"Same","last_name":"Name","date_of_birth":"1988-04-02"}'; DUPC=$(j .id)
+req POST /persons "$T" '{"first_name":"same","last_name":"NAME","date_of_birth":"1988-04-02"}'; DUPD=$(j .id)
+
+req GET /persons/duplicates "$T"
+check "found the same-id-number group" 2 "$(jq -r '[.[] | select(.reason=="same_id_number")][0].people | length' <<<"$BODY")"
+check "id number group names both records" "Vusi,Vusimuzi" \
+  "$(jq -r '[.[] | select(.reason=="same_id_number")][0].people | map(.first_name) | join(",")' <<<"$BODY")"
+check "found the same-name-dob group" 2 "$(jq -r '[.[] | select(.reason=="same_name_and_dob")][0].people | length' <<<"$BODY")"
+check "an unrelated person is in neither group" 0 \
+  "$(jq -r "[.[].people[] | select(.id==\"$EXTRA\")] | length" <<<"$BODY")"
+
+req POST /patient-files "$T" '{"patients":[{"person":{"existing":"'$DUPB'"}}],"guarantor":{"patient":0}}'; DUPB_ACC=$(j .id)
+
+req POST /persons/merge "$T" '{"keep_person_id":"'$DUPA'","merge_person_ids":["'$DUPA'"],"fields":{"first_name":"Vusi","last_name":"Radebe"}}'
+check "the keeper can't also be listed as a duplicate -> 422" 422 $CODE
+req POST /persons/merge "$T" '{"keep_person_id":"'$DUPA'","merge_person_ids":[],"fields":{"first_name":"Vusi","last_name":"Radebe"}}'
+check "merging nothing -> 422" 422 $CODE
+
+req POST /persons/merge "$T" '{"keep_person_id":"'$DUPA'","merge_person_ids":["'$DUPB'"],"fields":{"first_name":"Vusi","last_name":"Radebe","id_number":"8505055000087","mobile":"0825551111"}}'
+check "merge succeeds" 200 $CODE
+check "kept record has the chosen final fields" 0825551111 "$(j .mobile)"
+
+req GET /accounts/$DUPB_ACC "$T"
+check "the duplicate's file now carries the kept person" "$DUPA" "$(j '.patients[0].person_id')"
+req GET /persons/$DUPB "$T"
+check "merged-away record stays on file, marked merged (nothing deleted)" "$DUPA" "$(j .merged_into_person_id)"
+req PUT /persons/$DUPB "$T" '{"first_name":"Should","last_name":"Fail"}'
+check "editing a merged-away record -> 409" 409 $CODE
+req POST /persons/merge "$T" '{"keep_person_id":"'$DUPC'","merge_person_ids":["'$DUPB'"],"fields":{"first_name":"Same","last_name":"Name","date_of_birth":"1988-04-02"}}'
+check "merging an already-merged record -> 409" 409 $CODE
+req POST /persons/search "$T" '{"query":"Vusimuzi"}'
+check "merged-away record no longer searchable" 0 "$(jq length <<<"$BODY")"
+
+check "audit log recorded the merge" 1 \
+  "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='person.merged' AND entity_id='$DUPA'")"
+check "audit details carry ids, not personal information" 0 \
+  "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='person.merged' AND details::text ~* 'Vusi|Radebe'")"
+
+# Two people already on the same file can't be merged without resolving that first.
+req PATCH /tenants/current "$T" '{"file_mode":"family_per_file"}'
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Both","last_name":"Onfile"}}},{"person":{"new":{"first_name":"Also","last_name":"Onfile"}},"dependant_code":"01"}],"guarantor":{"patient":0}}'
+BOTH_A=$(jq -r '.patients[] | select(.dependant_code=="00") | .person_id' <<<"$BODY")
+BOTH_B=$(jq -r '.patients[] | select(.dependant_code=="01") | .person_id' <<<"$BODY")
+req POST /persons/merge "$T" '{"keep_person_id":"'$BOTH_A'","merge_person_ids":["'$BOTH_B'"],"fields":{"first_name":"Both","last_name":"Onfile"}}'
+check "merging two people already on the same file -> 409" 409 $CODE
+contains "explains why" "resolve that first" "$(j .error.message)"
+
 echo "== isolation"
 req POST /users "" '{"email":"other@clinic.co.za","full_name":"Dr Other","password":"another good password"}'
 req POST /auth/login "" '{"email":"other@clinic.co.za","password":"another good password"}' "$J/other"; O=$(j .access_token)

@@ -1,11 +1,11 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{NewPerson, PersonFile, PersonResponse, PersonSummary, SearchTerms};
+use super::dto::{DuplicateCandidate, NewPerson, PersonFile, PersonResponse, PersonSummary, SearchTerms};
 
 const COLUMNS: &str = "id, title, first_name, last_name, preferred_name, date_of_birth, sex,
     id_type, id_number, id_country, email::text AS email, mobile, home_phone,
-    address_line1, address_line2, suburb, city, postal_code, created_at, updated_at";
+    address_line1, address_line2, suburb, city, postal_code, merged_into_person_id, created_at, updated_at";
 
 pub async fn insert(
     conn: &mut PgConnection,
@@ -106,6 +106,7 @@ pub async fn search(
         r"SELECT p.id, p.title, p.first_name, p.last_name, p.preferred_name, p.date_of_birth
             FROM persons p
            WHERE p.tenant_id = $1
+             AND p.merged_into_person_id IS NULL
              AND (
                   ($2::text IS NOT NULL AND p.id_number = $2)
                OR ($3::bigint IS NOT NULL AND EXISTS (
@@ -158,4 +159,87 @@ pub async fn files(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid) ->
     .bind(person_id)
     .fetch_all(conn)
     .await
+}
+
+// -----------------------------------------------------------------------------
+// Finding and merging duplicates
+// -----------------------------------------------------------------------------
+
+pub async fn find_locked(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<PersonResponse>, sqlx::Error> {
+    sqlx::query_as(&format!("SELECT {COLUMNS} FROM persons WHERE tenant_id = $1 AND id = $2 FOR UPDATE"))
+        .bind(tenant_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}
+
+const DUPLICATE_COLUMNS: &str = "p.id, p.title, p.first_name, p.last_name, p.preferred_name, p.date_of_birth, p.id_number,
+    (SELECT count(*) FROM patients pt WHERE pt.tenant_id = p.tenant_id AND pt.person_id = p.id) AS files_count";
+
+/// People sharing a non-null ID number, grouped (adjacent) by that number.
+pub async fn duplicates_by_id_number(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<DuplicateCandidate>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {DUPLICATE_COLUMNS}
+           FROM persons p
+          WHERE p.tenant_id = $1 AND p.merged_into_person_id IS NULL AND p.id_number IS NOT NULL
+            AND p.id_number IN (
+                  SELECT id_number FROM persons
+                   WHERE tenant_id = $1 AND merged_into_person_id IS NULL AND id_number IS NOT NULL
+                   GROUP BY id_number HAVING count(*) > 1)
+          ORDER BY p.id_number, lower(p.last_name), lower(p.first_name)"
+    ))
+    .bind(tenant_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// People sharing a name and date of birth, grouped (adjacent) by that pair.
+pub async fn duplicates_by_name_and_dob(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<DuplicateCandidate>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {DUPLICATE_COLUMNS}
+           FROM persons p
+          WHERE p.tenant_id = $1 AND p.merged_into_person_id IS NULL AND p.date_of_birth IS NOT NULL
+            AND (lower(p.first_name), lower(p.last_name), p.date_of_birth) IN (
+                  SELECT lower(first_name), lower(last_name), date_of_birth FROM persons
+                   WHERE tenant_id = $1 AND merged_into_person_id IS NULL AND date_of_birth IS NOT NULL
+                   GROUP BY lower(first_name), lower(last_name), date_of_birth HAVING count(*) > 1)
+          ORDER BY lower(p.last_name), lower(p.first_name), p.date_of_birth"
+    ))
+    .bind(tenant_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// Repoint every live reference to `from` (patient rows, guaranteed
+/// accounts, memberships it's the main member of) onto `to`.
+pub async fn repoint(conn: &mut PgConnection, tenant_id: Uuid, from: Uuid, to: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE patients SET person_id = $3 WHERE tenant_id = $1 AND person_id = $2")
+        .bind(tenant_id)
+        .bind(from)
+        .bind(to)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("UPDATE accounts SET guarantor_person_id = $3 WHERE tenant_id = $1 AND guarantor_person_id = $2")
+        .bind(tenant_id)
+        .bind(from)
+        .bind(to)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("UPDATE medical_aid_memberships SET main_member_person_id = $3 WHERE tenant_id = $1 AND main_member_person_id = $2")
+        .bind(tenant_id)
+        .bind(from)
+        .bind(to)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn mark_merged(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, into: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE persons SET merged_into_person_id = $3 WHERE tenant_id = $1 AND id = $2")
+        .bind(tenant_id)
+        .bind(id)
+        .bind(into)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
