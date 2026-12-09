@@ -6,8 +6,13 @@ import {
   addDependantSchema,
   changeAidRequest,
   changeAidSchema,
+  changeGuarantorRequest,
+  changeGuarantorSchema,
+  changeMainMemberSchema,
   editMembershipSchema,
   editPersonSchema,
+  movePatientRequest,
+  movePatientSchema,
   personToDraft,
   toPersonUpdate,
 } from './model'
@@ -234,5 +239,67 @@ describe('adding a dependant', () => {
       person_id: 'p9',
       dependant_code: '02',
     })
+  })
+})
+
+describe('changing who pays', () => {
+  it('needs someone chosen', () => {
+    expect(
+      issues(changeGuarantorSchema.safeParse({ guarantor: null })),
+    ).toHaveProperty('guarantor')
+    const v = { guarantor: { id: 'p1', label: 'Thandi Dube' } }
+    expect(changeGuarantorSchema.safeParse(v).success).toBe(true)
+    expect(changeGuarantorRequest(v)).toEqual({ guarantor_person_id: 'p1' })
+  })
+})
+
+describe('changing the main member', () => {
+  it('needs someone chosen', () => {
+    expect(
+      issues(changeMainMemberSchema.safeParse({ person_id: '' })),
+    ).toHaveProperty('person_id')
+    expect(
+      changeMainMemberSchema.safeParse({ person_id: 'p1' }).success,
+    ).toBe(true)
+  })
+})
+
+describe('moving a patient', () => {
+  it('a new file of their own needs nothing else', () => {
+    const v = { target: 'new_file' as const, account: null, dependant_code: '' }
+    expect(movePatientSchema.safeParse(v).success).toBe(true)
+    expect(movePatientRequest(v)).toEqual({ new_file: true })
+  })
+
+  it('moving to an existing file needs it chosen; the code is optional', () => {
+    const v = {
+      target: 'existing' as const,
+      account: null,
+      dependant_code: '',
+    }
+    expect(issues(movePatientSchema.safeParse(v))).toHaveProperty('account')
+    const chosen = {
+      ...v,
+      account: { id: 'a2', account_no: 42, label: 'File 42' },
+    }
+    expect(movePatientSchema.safeParse(chosen).success).toBe(true)
+    expect(movePatientRequest(chosen)).toEqual({
+      target_account_id: 'a2',
+      dependant_code: undefined,
+    })
+    expect(
+      movePatientRequest({ ...chosen, dependant_code: ' 03 ' }),
+    ).toEqual({ target_account_id: 'a2', dependant_code: '03' })
+  })
+
+  it('rejects a badly formed code', () => {
+    const v = {
+      target: 'existing' as const,
+      account: { id: 'a2', account_no: 42, label: 'File 42' },
+      dependant_code: '3',
+    }
+    expect(issues(movePatientSchema.safeParse(v))).toHaveProperty(
+      'dependant_code',
+    )
   })
 })

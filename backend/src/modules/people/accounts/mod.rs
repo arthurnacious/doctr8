@@ -9,7 +9,7 @@ pub mod service;
 
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{get, post, put},
 };
 
 use crate::state::AppState;
@@ -19,4 +19,5 @@ pub fn router() -> Router<AppState> {
         .route("/accounts/{id}", get(handler::get).patch(handler::update))
         .route("/accounts/{id}/patients", post(handler::add_patient))
         .route("/accounts/{id}/membership-history", get(handler::membership_history))
+        .route("/accounts/{id}/main-member", put(handler::change_main_member))
 }

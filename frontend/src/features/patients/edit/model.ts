@@ -197,3 +197,89 @@ export function addDependantRequest(v: AddDependantValues) {
     ? { person_id: v.existing?.id ?? '', dependant_code }
     : { person: toPersonInput(v.person), dependant_code }
 }
+
+// -----------------------------------------------------------------------------
+// Changing who pays (the guarantor)
+// -----------------------------------------------------------------------------
+
+export interface ChangeGuarantorValues {
+  guarantor: ExistingPerson | null
+}
+
+export const changeGuarantorSchema = z
+  .object({ guarantor: z.any() })
+  .superRefine((v, ctx) => {
+    if (!v.guarantor)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['guarantor'],
+        message: 'Search for who pays and choose them',
+      })
+  })
+
+/** PATCH /accounts/{id} body. */
+export function changeGuarantorRequest(v: ChangeGuarantorValues) {
+  return { guarantor_person_id: v.guarantor?.id ?? '' }
+}
+
+// -----------------------------------------------------------------------------
+// Changing the main member on a medical aid file
+// -----------------------------------------------------------------------------
+
+export interface ChangeMainMemberValues {
+  person_id: string
+}
+
+export const changeMainMemberSchema = z.object({
+  person_id: z.string().min(1, 'Choose the new main member'),
+})
+
+// -----------------------------------------------------------------------------
+// Moving a patient to another file
+// -----------------------------------------------------------------------------
+
+export interface MovedToAccount {
+  id: string
+  account_no: number
+  label: string
+}
+
+export interface MovePatientValues {
+  target: 'existing' | 'new_file'
+  account: MovedToAccount | null
+  dependant_code: string
+}
+
+export const movePatientSchema = z
+  .object({
+    target: z.enum(['existing', 'new_file']),
+    account: z.any(),
+    dependant_code: z.string(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.target !== 'existing') return
+    if (!v.account)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['account'],
+        message: 'Search for the file to move them to and choose it',
+      })
+    const code = v.dependant_code.trim()
+    if (code && !CODE.test(code))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dependant_code'],
+        message: 'Enter a 2-digit code, e.g. 01, or leave it blank',
+      })
+  })
+
+/** PUT /patients/{id}/move body. */
+export function movePatientRequest(v: MovePatientValues) {
+  const code = v.dependant_code.trim()
+  return v.target === 'new_file'
+    ? { new_file: true }
+    : {
+        target_account_id: v.account?.id ?? '',
+        dependant_code: code || undefined,
+      }
+}

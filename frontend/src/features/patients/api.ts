@@ -109,6 +109,17 @@ export function usePersonSearch(query: string) {
   })
 }
 
+/** Find a file to move a patient onto, by searching the patients on it. */
+export function useAccountSearch(query: string) {
+  const q = query.trim()
+  return useQuery({
+    queryKey: ['patients', 'account-search', q] as const,
+    queryFn: () => searchPatients({ query: q, status: 'active', page: 1 }),
+    enabled: q.length >= 2,
+    placeholderData: keepPreviousData,
+  })
+}
+
 /** One request creates people, membership, account and patients together. */
 export function useCreateFile() {
   const qc = useQueryClient()
@@ -194,6 +205,53 @@ export function useAddDependant(accountId: string) {
       json: body,
     }),
   )
+}
+
+/** PATCH /accounts/{id}: a new guarantor. */
+export function useChangeGuarantor(accountId: string) {
+  return useFileMutation(accountId, (body: { guarantor_person_id: string }) =>
+    api<PatientFile>(`/accounts/${accountId}`, { method: 'PATCH', json: body }),
+  )
+}
+
+/** PUT /accounts/{id}/main-member: swap who holds dependant code 00. */
+export function useChangeMainMember(accountId: string) {
+  return useFileMutation(accountId, (body: { person_id: string }) =>
+    api<PatientFile>(`/accounts/${accountId}/main-member`, {
+      method: 'PUT',
+      json: body,
+    }),
+  )
+}
+
+/**
+ * PUT /patients/{id}/move: to an existing file, or `new_file: true` to spin
+ * off a fresh private one. The response is just the moved patient, so both
+ * the old and new file need refreshing.
+ */
+export function useMovePatient(sourceAccountId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: {
+      patientId: string
+      target_account_id?: string
+      new_file?: boolean
+      dependant_code?: string
+    }) =>
+      api<{ account_id: string }>(`/patients/${v.patientId}/move`, {
+        method: 'PUT',
+        json: {
+          target_account_id: v.target_account_id,
+          new_file: v.new_file,
+          dependant_code: v.dependant_code,
+        },
+      }),
+    onSuccess: (moved) => {
+      void qc.invalidateQueries({ queryKey: patientKeys.file(sourceAccountId) })
+      void qc.invalidateQueries({ queryKey: patientKeys.file(moved.account_id) })
+      void qc.invalidateQueries({ queryKey: patientKeys.lists() })
+    },
+  })
 }
 
 /** PUT /patients/{id}/status. */

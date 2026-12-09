@@ -21,4 +21,5 @@ pub fn router() -> Router<AppState> {
         .route("/patients/search", post(handler::search))
         .route("/patients/{id}", get(handler::get).patch(handler::update))
         .route("/patients/{id}/status", put(handler::set_status))
+        .route("/patients/{id}/move", put(handler::move_patient))
 }

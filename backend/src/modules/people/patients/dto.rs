@@ -181,6 +181,50 @@ pub struct UpdatePatientRequest {
 }
 
 // -----------------------------------------------------------------------------
+// PUT /patients/{id}/move — move a patient to another file. Their history
+// stays with them (same person_id); past invoices stay on the account they
+// were billed to, because invoices aren't touched.
+// -----------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct MovePatientRequest {
+    /// Move to this existing account.
+    #[serde(default)]
+    pub target_account_id: Option<Uuid>,
+    /// Instead, spin off a brand new, private, single-patient account for
+    /// them (e.g. an adult dependant getting their own file). Can't be sent
+    /// with `target_account_id`.
+    #[serde(default)]
+    pub new_file: bool,
+    /// Ignored when `new_file` is set: they become its 00 automatically.
+    #[serde(default)]
+    pub dependant_code: Option<String>,
+}
+
+pub enum MoveTarget {
+    Existing(Uuid),
+    NewFile,
+}
+
+pub struct MovePatient {
+    pub target: MoveTarget,
+    pub dependant_code: Option<String>,
+}
+
+impl MovePatientRequest {
+    pub fn validate(self) -> AppResult<MovePatient> {
+        let target = match (self.target_account_id, self.new_file) {
+            (Some(id), false) => MoveTarget::Existing(id),
+            (None, true) => MoveTarget::NewFile,
+            (None, false) => return Err(AppError::validation("Send target_account_id or new_file")),
+            (Some(_), true) => return Err(AppError::validation("Send target_account_id or new_file, not both")),
+        };
+        let dependant_code = self.dependant_code.as_deref().map(validation::dependant_code).transpose()?;
+        Ok(MovePatient { target, dependant_code })
+    }
+}
+
+// -----------------------------------------------------------------------------
 // POST /patient-files
 //
 // {
@@ -494,6 +538,28 @@ mod tests {
             "medical_aid": {"new": {"scheme_id": Uuid::nil(), "plan_id": Uuid::nil(), "membership_number": "#", "main_member": "guarantor"}}
         }));
         assert!(e.starts_with("medical_aid: membership_number"), "{e}");
+    }
+
+    #[test]
+    fn move_needs_exactly_one_target() {
+        let v = |v| serde_json::from_value::<MovePatientRequest>(v).unwrap().validate();
+        assert!(v(json!({})).is_err(), "neither");
+        assert!(v(json!({"target_account_id": Uuid::nil(), "new_file": true})).is_err(), "both");
+        assert!(matches!(
+            v(json!({"target_account_id": Uuid::from_u128(1)})).unwrap().target,
+            MoveTarget::Existing(id) if id == Uuid::from_u128(1)
+        ));
+        assert!(matches!(v(json!({"new_file": true})).unwrap().target, MoveTarget::NewFile));
+    }
+
+    #[test]
+    fn move_validates_dependant_code() {
+        let v = |v| serde_json::from_value::<MovePatientRequest>(v).unwrap().validate();
+        assert!(v(json!({"target_account_id": Uuid::nil(), "dependant_code": "1"})).is_err());
+        assert_eq!(
+            v(json!({"target_account_id": Uuid::nil(), "dependant_code": "03"})).unwrap().dependant_code.as_deref(),
+            Some("03")
+        );
     }
 
     #[test]

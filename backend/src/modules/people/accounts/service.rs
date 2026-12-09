@@ -84,6 +84,75 @@ impl AccountsService {
         Ok(updated)
     }
 
+    /// Make `new_main_member` the file's main member (dependant code 00),
+    /// swapping codes with whoever held it before. The membership's
+    /// `main_member_person_id` is a fact about the membership itself, so
+    /// this only works while no other account shares it — if one does, the
+    /// swap could leave that other file's 00 out of step with the
+    /// membership, which isn't supported here.
+    pub async fn change_main_member(&self, actor: &TenantUser, id: Uuid, new_main_member: Uuid) -> AppResult<AccountResponse> {
+        let t = actor.tenant_id;
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        let account = find_locked(&mut tx, t, id).await?;
+        let membership_id = account
+            .membership_id
+            .ok_or_else(|| AppError::validation("This file is private: there is no main member to change"))?;
+        if account.main_member_person_id == Some(new_main_member) {
+            return Err(AppError::validation("That person is already the main member"));
+        }
+        let sharing = repo::using_membership(&mut tx, t, membership_id).await?;
+        if sharing.len() > 1 {
+            return Err(AppError::Conflict(
+                "This medical aid membership is shared by more than one file; changing the main member isn't supported here".into(),
+            ));
+        }
+
+        let slots = current_slots(&mut tx, t, id).await?;
+        let new_main_code = slots
+            .iter()
+            .find(|s| s.person_id == new_main_member)
+            .ok_or_else(|| AppError::validation("That person isn't on this file"))?
+            .dependant_code
+            .clone();
+        let old_main = slots.iter().find(|s| s.dependant_code == MAIN_MEMBER).map(|s| s.person_id);
+
+        if let Some(old_main) = old_main {
+            // patients_dependant_code_uq isn't deferred, so the two can't
+            // swap directly: new_main_member steps onto a free code first,
+            // old_main takes the code it's vacating, then new_main_member
+            // moves onto 00 (which old_main has by then vacated).
+            let temp_code = (1..=99)
+                .map(|n| format!("{n:02}"))
+                .find(|c| !slots.iter().any(|s| &s.dependant_code == c))
+                .ok_or_else(|| AppError::validation("No free dependant code is available to use while swapping"))?;
+            patients::repository::update_code_for_person(&mut tx, t, id, new_main_member, &temp_code).await?;
+            patients::repository::update_code_for_person(&mut tx, t, id, old_main, &new_main_code).await?;
+        }
+        patients::repository::update_code_for_person(&mut tx, t, id, new_main_member, MAIN_MEMBER).await?;
+        memberships::repository::update(
+            &mut tx,
+            t,
+            membership_id,
+            &memberships::dto::MembershipChanges { plan_id: None, membership_number: None, main_member_person_id: Some(new_main_member) },
+        )
+        .await?;
+        audit::record(
+            &mut tx,
+            t,
+            actor.user_id,
+            "membership.main_member_changed",
+            "account",
+            id,
+            json!({ "old_main_member_person_id": old_main, "new_main_member_person_id": new_main_member }),
+        )
+        .await?;
+
+        announce_files(&mut tx, &self.bus, t, [id]).await?;
+        let updated = load_account(&mut tx, t, id).await?;
+        tx.commit().await?;
+        Ok(updated)
+    }
+
     /// Every medical aid this account has had, newest first.
     pub async fn membership_history(&self, actor: &TenantUser, id: Uuid) -> AppResult<Vec<MembershipHistoryEntry>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;

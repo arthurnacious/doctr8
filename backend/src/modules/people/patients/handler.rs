@@ -6,7 +6,10 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{CreatePatientFileRequest, FileSettings, PatientPage, PatientResponse, PatientSearchRequest, SetStatusRequest, UpdatePatientRequest},
+    dto::{
+        CreatePatientFileRequest, FileSettings, MovePatientRequest, PatientPage, PatientResponse, PatientSearchRequest,
+        SetStatusRequest, UpdatePatientRequest,
+    },
     service::PatientsService,
 };
 use crate::{
@@ -54,6 +57,15 @@ pub async fn set_status(
     Json(req): Json<SetStatusRequest>,
 ) -> AppResult<Json<PatientResponse>> {
     Ok(Json(svc.set_status(&auth, id, req).await?))
+}
+
+pub async fn move_patient(
+    State(svc): State<PatientsService>,
+    auth: Require<perm::PatientsManage>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<MovePatientRequest>,
+) -> AppResult<Json<PatientResponse>> {
+    Ok(Json(svc.move_patient(&auth, id, req).await?))
 }
 
 /// A patient file (the account) as patient staff see it: who pays, the

@@ -11,8 +11,11 @@ import { Button } from '#/components/ui/Button'
 import { Alert } from '#/components/ui/Field'
 import {
   useAddDependant,
+  useChangeGuarantor,
+  useChangeMainMember,
   useChangeMedicalAid,
   useMembership,
+  useMovePatient,
   useSchemes,
   useUpdateMembership,
   useUpdatePerson,
@@ -22,19 +25,31 @@ import { fullName } from '../format'
 import { PersonFields } from '../new-file/PersonFields'
 import { PersonPicker } from '../new-file/PersonPicker'
 import { emptyPerson, nextCode } from '../new-file/model'
+import { AccountPicker } from './AccountPicker'
 import {
   addDependantRequest,
   addDependantSchema,
   changeAidRequest,
   changeAidSchema,
+  changeGuarantorRequest,
+  changeGuarantorSchema,
+  changeMainMemberSchema,
   cleanMembershipNumber,
   editMembershipSchema,
   editPersonSchema,
+  movePatientRequest,
+  movePatientSchema,
   personToDraft,
   toPersonUpdate,
 } from './model'
 import type { ReactNode, RefObject } from 'react'
-import type { AddDependantValues, ChangeAidValues } from './model'
+import type {
+  AddDependantValues,
+  ChangeAidValues,
+  ChangeGuarantorValues,
+  ChangeMainMemberValues,
+  MovePatientValues,
+} from './model'
 import type { PatientFile, PersonDetails } from '../types'
 
 /** Run a mutation; failures are shown from `mutation.error`, never thrown. */
@@ -500,6 +515,240 @@ export function AddDependantForm({
           )}
         </form.AppField>
       </div>
+    </EditForm>
+  )
+}
+
+// -----------------------------------------------------------------------------
+// Changing who pays (the guarantor)
+// -----------------------------------------------------------------------------
+
+export function ChangeGuarantorForm({
+  file,
+  onDone,
+}: {
+  file: PatientFile
+  onDone: (saved: boolean) => void
+}) {
+  const save = useChangeGuarantor(file.id)
+  const ref = useFocusFirstField()
+  const initial: ChangeGuarantorValues = { guarantor: null }
+  const form = useAppForm({
+    defaultValues: initial,
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: changeGuarantorSchema },
+    onSubmit: async ({ value }) => {
+      const ok = await attempt(() =>
+        save.mutateAsync(changeGuarantorRequest(value)),
+      )
+      if (ok) onDone(true)
+    },
+  })
+  const submitting = useStore(form.store, (s) => s.isSubmitting)
+
+  return (
+    <EditForm
+      label="Change who pays"
+      formRef={ref}
+      onSubmit={() => void form.handleSubmit()}
+      error={save.error}
+      submitting={submitting}
+      submitLabel="Save"
+      onCancel={() => onDone(false)}
+    >
+      <p className="text-sm text-muted">
+        Currently{' '}
+        <span className="font-semibold text-text">
+          {fullName(file.guarantor)}
+        </span>
+        . If this file has medical aid, the new guarantor must be dependant 00
+        here.
+      </p>
+      <form.Field name="guarantor">
+        {(f) => (
+          <PersonPicker
+            label="Who pays"
+            value={f.state.value}
+            onChange={(p) => f.handleChange(p)}
+            error={
+              f.form.state.submissionAttempts > 0
+                ? firstError(f.state.meta.errors)
+                : undefined
+            }
+          />
+        )}
+      </form.Field>
+    </EditForm>
+  )
+}
+
+// -----------------------------------------------------------------------------
+// Changing the main member on a medical aid file
+// -----------------------------------------------------------------------------
+
+export function ChangeMainMemberForm({
+  file,
+  onDone,
+}: {
+  file: PatientFile
+  onDone: (saved: boolean) => void
+}) {
+  const save = useChangeMainMember(file.id)
+  const ref = useFocusFirstField()
+  const currentMainMemberId = file.medical_aid?.main_member_person_id
+  const options = file.patients
+    .filter((p) => p.status === 'active' && p.person_id !== currentMainMemberId)
+    .map((p) => ({
+      value: p.person_id,
+      label: `${fullName(p)} (${p.dependant_code})`,
+    }))
+  const initial: ChangeMainMemberValues = { person_id: '' }
+  const form = useAppForm({
+    defaultValues: initial,
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: changeMainMemberSchema },
+    onSubmit: async ({ value }) => {
+      const ok = await attempt(() =>
+        save.mutateAsync({ person_id: value.person_id }),
+      )
+      if (ok) onDone(true)
+    },
+  })
+  const submitting = useStore(form.store, (s) => s.isSubmitting)
+
+  return (
+    <EditForm
+      label="Change the main member"
+      formRef={ref}
+      onSubmit={() => void form.handleSubmit()}
+      error={save.error}
+      submitting={submitting}
+      submitLabel="Save"
+      onCancel={() => onDone(false)}
+    >
+      {options.length === 0 ? (
+        <p className="text-sm text-muted">
+          There's nobody else on this file to make the main member.
+        </p>
+      ) : (
+        <form.AppField name="person_id">
+          {(f) => (
+            <f.SelectInput
+              label="New main member"
+              placeholder="Choose…"
+              options={options}
+            />
+          )}
+        </form.AppField>
+      )}
+    </EditForm>
+  )
+}
+
+// -----------------------------------------------------------------------------
+// Moving a patient to another file
+// -----------------------------------------------------------------------------
+
+export function MovePatientForm({
+  file,
+  patient,
+  onDone,
+}: {
+  file: PatientFile
+  patient: PatientFile['patients'][number]
+  onDone: (saved: boolean) => void
+}) {
+  const save = useMovePatient(file.id)
+  const ref = useFocusFirstField()
+  const initial: MovePatientValues = {
+    target: 'existing',
+    account: null,
+    dependant_code: '',
+  }
+  const form = useAppForm({
+    defaultValues: initial,
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: movePatientSchema },
+    onSubmit: async ({ value }) => {
+      const ok = await attempt(() =>
+        save.mutateAsync({
+          patientId: patient.patient_id,
+          ...movePatientRequest(value),
+        }),
+      )
+      if (ok) onDone(true)
+    },
+  })
+  const values = useStore(form.store, (s) => s.values)
+  const submitting = useStore(form.store, (s) => s.isSubmitting)
+
+  return (
+    <EditForm
+      label={`Move ${fullName(patient)} to another file`}
+      formRef={ref}
+      onSubmit={() => void form.handleSubmit()}
+      error={save.error}
+      submitting={submitting}
+      submitLabel="Move"
+      onCancel={() => onDone(false)}
+    >
+      <form.AppField name="target">
+        {(f) => (
+          <f.RadioGroupInput
+            legend="Move to"
+            options={[
+              { value: 'existing', label: 'An existing file' },
+              {
+                value: 'new_file',
+                label: 'A new file of their own',
+                hint: 'A private, single-patient file with them as guarantor.',
+              },
+            ]}
+          />
+        )}
+      </form.AppField>
+
+      {values.target === 'existing' && (
+        <>
+          <form.Field name="account">
+            {(f) => (
+              <AccountPicker
+                value={f.state.value}
+                onChange={(a) => f.handleChange(a)}
+                excludeAccountId={file.id}
+                error={
+                  f.form.state.submissionAttempts > 0
+                    ? firstError(f.state.meta.errors)
+                    : undefined
+                }
+              />
+            )}
+          </form.Field>
+          <div className="max-w-48">
+            <form.AppField name="dependant_code">
+              {(f) => (
+                <f.TextInput
+                  label="Dependant code"
+                  hint="Leave blank to use the next free code"
+                  inputMode="numeric"
+                  maxLength={2}
+                  autoComplete="off"
+                />
+              )}
+            </form.AppField>
+          </div>
+        </>
+      )}
+      {values.target === 'new_file' && (
+        <p className="text-sm text-muted">
+          {fullName(patient)} will get their own file, as the guarantor and
+          dependant 00, with no medical aid.
+        </p>
+      )}
+      <p className="text-sm text-muted">
+        Their history stays with them, and past invoices stay on this file —
+        nothing is deleted.
+      </p>
     </EditForm>
   )
 }

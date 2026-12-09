@@ -13,9 +13,12 @@ import {
 } from '#/features/patients/api'
 import {
   AddDependantForm,
+  ChangeGuarantorForm,
+  ChangeMainMemberForm,
   ChangeMedicalAidForm,
   EditMembershipForm,
   EditPersonForm,
+  MovePatientForm,
 } from '#/features/patients/edit/EditForms'
 import { friendlyError } from '#/features/patients/errors'
 import { InvoiceTable } from '#/features/billing/InvoiceTable'
@@ -115,12 +118,7 @@ function PatientFilePage() {
       </header>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Panel title="Who pays">
-          <p className="font-semibold text-text">{fullName(f.guarantor)}</p>
-          <p className="mt-1 text-sm text-muted">
-            Guarantor (the person the account is billed to)
-          </p>
-        </Panel>
+        <WhoPaysPanel file={f} />
         <Panel title="Medical aid">
           <FileMedicalAid file={f} />
         </Panel>
@@ -212,6 +210,7 @@ function PatientFilePage() {
               {tab === 'billing' && <BillingTab accountId={f.id} />}
             </Tabs>
           </div>
+          <MoveControl key={selected.patient_id} file={f} patient={selected} />
         </section>
       )}
     </div>
@@ -327,6 +326,77 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
       </h2>
       {children}
     </section>
+  )
+}
+
+function WhoPaysPanel({ file }: { file: PatientFile }) {
+  const canEdit = useCan('accounts.manage')
+  const e = useEditing<'guarantor'>()
+  if (e.editing === 'guarantor')
+    return (
+      <Panel title="Who pays">
+        <ChangeGuarantorForm
+          file={file}
+          onDone={(ok) => e.close(ok ? 'Who pays changed.' : null)}
+        />
+      </Panel>
+    )
+  return (
+    <Panel title="Who pays">
+      <p className="font-semibold text-text">{fullName(file.guarantor)}</p>
+      <p className="mt-1 text-sm text-muted">
+        Guarantor (the person the account is billed to)
+      </p>
+      {canEdit && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button
+            variant="secondary"
+            ref={e.buttonRef('guarantor')}
+            onClick={() => e.open('guarantor')}
+          >
+            <Pencil className="size-4" aria-hidden="true" />
+            Change who pays
+          </Button>
+          <Saved message={e.saved} />
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+/** Move a non-principal patient to another file (or spin off their own). */
+function MoveControl({
+  file,
+  patient,
+}: {
+  file: PatientFile
+  patient: PatientFile['patients'][number]
+}) {
+  const canEdit = useCan('patients.manage')
+  const e = useEditing<'move'>()
+  if (!canEdit || patient.dependant_code === '00' || patient.status !== 'active')
+    return null
+  if (e.editing === 'move')
+    return (
+      <div className="mt-4 border-t border-border pt-4">
+        <MovePatientForm
+          file={file}
+          patient={patient}
+          onDone={(ok) => e.close(ok ? 'Moved to the other file.' : null)}
+        />
+      </div>
+    )
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+      <Button
+        variant="secondary"
+        ref={e.buttonRef('move')}
+        onClick={() => e.open('move')}
+      >
+        Move to another file
+      </Button>
+      <Saved message={e.saved} />
+    </div>
   )
 }
 
@@ -499,7 +569,7 @@ function MedicalAidTab({
 }) {
   const main = useMainMemberName(file)
   const canEdit = useCan('accounts.manage')
-  const e = useEditing<'membership' | 'change'>()
+  const e = useEditing<'membership' | 'change' | 'main_member'>()
 
   if (e.editing === 'membership')
     return (
@@ -515,6 +585,13 @@ function MedicalAidTab({
         onDone={(ok) => e.close(ok ? 'Medical aid changed.' : null)}
       />
     )
+  if (e.editing === 'main_member')
+    return (
+      <ChangeMainMemberForm
+        file={file}
+        onDone={(ok) => e.close(ok ? 'Main member changed.' : null)}
+      />
+    )
 
   const actions = canEdit && (
     <div className="flex flex-wrap items-center gap-3">
@@ -526,6 +603,15 @@ function MedicalAidTab({
         >
           <Pencil className="size-4" aria-hidden="true" />
           Edit plan or number
+        </Button>
+      )}
+      {file.medical_aid && (
+        <Button
+          variant="secondary"
+          ref={e.buttonRef('main_member')}
+          onClick={() => e.open('main_member')}
+        >
+          Change main member
         </Button>
       )}
       <Button

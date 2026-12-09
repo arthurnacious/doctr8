@@ -1,17 +1,19 @@
 use chrono::Utc;
+use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::{
     dto::{
-        CreatePatientFileRequest, FileSettings, MainMemberRef, MedicalAidSource, Party, PatientListItem, PatientPage,
-        PatientResponse, PatientSearchRequest, PersonSource, SetStatusRequest, UpdatePatientRequest,
-        mask_id_number,
+        CreatePatientFileRequest, FileSettings, MainMemberRef, MedicalAidSource, MovePatientRequest, MoveTarget,
+        Party, PatientListItem, PatientPage, PatientResponse, PatientSearchRequest, PersonSource, SetStatusRequest,
+        UpdatePatientRequest, mask_id_number,
     },
     repository as repo,
 };
 use crate::{
     common::{
+        audit,
         auth::TenantUser,
         db,
         error::{AppError, AppResult, on_unique},
@@ -24,7 +26,7 @@ use crate::{
             accounts::{
                 self,
                 dto::AccountResponse,
-                service::{Slot, check_file_rules, default_dependant_code},
+                service::{MAIN_MEMBER, Slot, check_file_rules, default_dependant_code},
             },
             memberships::{self, dto::NewMembership},
             persons,
@@ -96,6 +98,79 @@ impl PatientsService {
         accounts::service::announce_files(&mut tx, &self.bus, t, [patient.account_id]).await?;
         tx.commit().await?;
         Ok(patient)
+    }
+
+    /// Move a patient to another file: an existing account (e.g. a child
+    /// moving to the other parent's medical aid), or a brand new, private,
+    /// single-patient account of their own (e.g. an adult dependant setting
+    /// up on their own). Their history stays with them (same person_id) and
+    /// past invoices stay on the account they were billed to, because
+    /// invoices aren't touched — only the `patients` row moves. The old row
+    /// is marked inactive, never removed.
+    pub async fn move_patient(&self, actor: &TenantUser, id: Uuid, req: MovePatientRequest) -> AppResult<PatientResponse> {
+        let move_ = req.validate()?;
+        let t = actor.tenant_id;
+        let by = actor.user_id;
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+
+        let patient = find(&mut tx, t, id).await?;
+        if patient.dependant_code == MAIN_MEMBER {
+            return Err(AppError::validation(
+                "The file's principal can't be moved this way: change the guarantor or main member, or close the account, instead",
+            ));
+        }
+
+        let (target_account_id, code) = match move_.target {
+            MoveTarget::Existing(target_account_id) => {
+                if target_account_id == patient.account_id {
+                    return Err(AppError::validation("That patient is already on this file"));
+                }
+                let target = accounts::service::find_locked(&mut tx, t, target_account_id).await?;
+                if target.status != "open" {
+                    return Err(AppError::Conflict("Patients can't be added to a closed account".into()));
+                }
+                let mut slots = accounts::service::current_slots(&mut tx, t, target_account_id).await?;
+                let principal = target.principal();
+                let code = match move_.dependant_code {
+                    Some(c) => c,
+                    None => default_dependant_code(patient.person_id, principal, target.membership_id.is_some(), &slots)?,
+                };
+                slots.push(Slot { person_id: patient.person_id, dependant_code: code.clone() });
+                check_file_rules(FileMode::from_db(&target.file_mode)?, principal, &slots, true)?;
+                (target_account_id, code)
+            }
+            MoveTarget::NewFile => {
+                let account_no = accounts::repository::next_account_no(&mut tx, t).await?;
+                let (new_account_id, _mode) =
+                    accounts::repository::insert(&mut tx, t, account_no, patient.person_id, None, by).await?;
+                (new_account_id, MAIN_MEMBER.to_string())
+            }
+        };
+
+        let new_id = repo::insert(&mut tx, t, patient.person_id, target_account_id, &code, by)
+            .await
+            .map_err(on_unique(PATIENT_UNIQUES))?;
+        repo::set_status(&mut tx, t, id, "inactive").await?;
+
+        audit::record(
+            &mut tx,
+            t,
+            by,
+            "patient.moved",
+            "patient",
+            new_id,
+            json!({
+                "person_id": patient.person_id,
+                "from_account_id": patient.account_id,
+                "to_account_id": target_account_id,
+            }),
+        )
+        .await?;
+
+        accounts::service::announce_files(&mut tx, &self.bus, t, [patient.account_id, target_account_id]).await?;
+        let moved = find(&mut tx, t, new_id).await?;
+        tx.commit().await?;
+        Ok(moved)
     }
 
     pub async fn settings(&self, actor: &TenantUser) -> AppResult<FileSettings> {

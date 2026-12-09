@@ -130,6 +130,13 @@ impl UpdateAccountRequest {
     }
 }
 
+/// PUT /accounts/{id}/main-member body: make this patient the file's main
+/// member (dependant code 00). They must already be on the file.
+#[derive(Deserialize)]
+pub struct ChangeMainMemberRequest {
+    pub person_id: Uuid,
+}
+
 /// Add someone already in the practice (`person_id`) or a new person
 /// (`person`, created in the same transaction so a rejected add leaves no
 /// orphan). Exactly one of the two.

@@ -132,6 +132,27 @@ pub async fn search_page(conn: &mut PgConnection, tenant_id: Uuid, s: &PatientSe
         .await
 }
 
+/// Change one person's dependant code on an account. `patients_dependant_code_uq`
+/// is a plain (non-deferred) unique constraint, so swapping two people's
+/// codes needs an unused code as a stepping stone — see
+/// `accounts::service::change_main_member`, which calls this three times.
+pub async fn update_code_for_person(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+    person_id: Uuid,
+    code: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE patients SET dependant_code = $4 WHERE tenant_id = $1 AND account_id = $2 AND person_id = $3")
+        .bind(tenant_id)
+        .bind(account_id)
+        .bind(person_id)
+        .bind(code)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn set_status(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, status: &str) -> Result<bool, sqlx::Error> {
     let r = sqlx::query(
         "UPDATE patients

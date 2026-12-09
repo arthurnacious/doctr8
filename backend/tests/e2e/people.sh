@@ -175,6 +175,75 @@ check "audit log: one in-place edit recorded" 1 \
 check "audit details carry ids, not personal information" 0 \
   "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE details::text ~* 'Sipho|Dlamini|Nkosi'")"
 
+echo "== moving patients"
+req PATCH /tenants/current "$T" '{"file_mode":"family_per_file"}'
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Parent","last_name":"Move"}}},{"person":{"new":{"first_name":"Kiddo","last_name":"Move"}},"dependant_code":"01"}],"guarantor":{"patient":0}}'
+MOVE_SRC=$(j .id)
+KIDDO_PATIENT=$(jq -r '.patients[] | select(.dependant_code=="01") | .patient_id' <<<"$BODY")
+KIDDO_PERSON=$(jq -r '.patients[] | select(.dependant_code=="01") | .person_id' <<<"$BODY")
+PARENT_PATIENT=$(jq -r '.patients[] | select(.dependant_code=="00") | .patient_id' <<<"$BODY")
+
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Other","last_name":"Parent"}}}],"guarantor":{"patient":0},"medical_aid":{"new":{"scheme_id":"'$SCHEME'","plan_id":"'$PLAN'","membership_number":"MOVE-1","main_member":{"patient":0}}}}'
+MOVE_DST=$(j .id)
+
+req PUT /patients/$KIDDO_PATIENT/move "$T" '{"target_account_id":"'$MOVE_SRC'"}'
+check "moving to the same file -> 422" 422 $CODE
+req PUT /patients/$PARENT_PATIENT/move "$T" '{"target_account_id":"'$MOVE_DST'"}'
+check "can't move the file's principal -> 422" 422 $CODE
+contains "explains why" "principal can't be moved" "$(j .error.message)"
+
+req PUT /patients/$KIDDO_PATIENT/move "$T" '{"target_account_id":"'$MOVE_DST'","dependant_code":"01"}'
+check "move a dependant to another existing file" 200 $CODE
+check "moved patient now on the new account" "$MOVE_DST" "$(j .account_id)"
+check "new dependant code applied" 01 "$(j .dependant_code)"
+
+req GET /accounts/$MOVE_SRC "$T"
+check "old file keeps the moved patient's row (nothing deleted)" 2 "$(j '.patients | length')"
+check "the old row is now inactive" inactive "$(jq -r '.patients[] | select(.person_id=="'$KIDDO_PERSON'") | .status' <<<"$BODY")"
+
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Teen1","last_name":"Move"}}},{"person":{"new":{"first_name":"Teen2","last_name":"Move"}},"dependant_code":"01"}],"guarantor":{"patient":0}}'
+TEEN2_PATIENT=$(jq -r '.patients[] | select(.dependant_code=="01") | .patient_id' <<<"$BODY")
+req PUT /patients/$TEEN2_PATIENT/move "$T" '{"new_file":true}'
+check "spin off a new file for an adult dependant" 200 $CODE
+TEEN2_NEW_ACCOUNT=$(j .account_id)
+check "they are 00 on their own new file" 00 "$(j .dependant_code)"
+req GET /accounts/$TEEN2_NEW_ACCOUNT "$T"
+check "new file is private" null "$(j .medical_aid)"
+check "new file has exactly one patient" 1 "$(j '.patients | length')"
+req PUT /patients/$TEEN2_PATIENT/move "$T" '{"target_account_id":"'$TEEN2_NEW_ACCOUNT'","dependant_code":"02"}'
+check "moving the stale (inactive) row again -> 422 (they're already on that file)" 422 $CODE
+
+check "audit log recorded both moves" 2 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='patient.moved'")"
+
+echo "== changing guarantor and main member"
+req PATCH /tenants/current "$T" '{"file_mode":"patient_per_file"}'
+req POST /persons "$T" '{"first_name":"Original","last_name":"Payer"}'; ORIG_PAYER=$(j .id)
+req POST /persons "$T" '{"first_name":"New","last_name":"Payer"}'; NEW_PAYER=$(j .id)
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Solo","last_name":"Patient"}}}],"guarantor":{"existing":"'$ORIG_PAYER'"}}'
+GUARANTOR_ACC=$(j .id)
+req PATCH /accounts/$GUARANTOR_ACC "$T" '{"guarantor_person_id":"'$NEW_PAYER'"}'
+check "guarantor changed to a different third party" 200 $CODE
+check "new guarantor reflected" "$NEW_PAYER" "$(j .guarantor.id)"
+
+req PUT /accounts/$MOVE_DST/main-member "$T" '{"person_id":"'$KIDDO_PERSON'"}'
+check "promote a dependant to main member (swaps codes with the current one)" 200 $CODE
+check "new main member is 00" 00 "$(jq -r '.patients[] | select(.person_id=="'$KIDDO_PERSON'") | .dependant_code' <<<"$BODY")"
+OTHER_PARENT=$(jq -r '.patients[] | select(.person_id!="'$KIDDO_PERSON'") | .person_id' <<<"$BODY")
+check "the old main member took the vacated code" 01 "$(jq -r '.patients[] | select(.person_id=="'$OTHER_PARENT'") | .dependant_code' <<<"$BODY")"
+check "membership's main member updated too" "$KIDDO_PERSON" "$(j .medical_aid.main_member_person_id)"
+req PUT /accounts/$MOVE_DST/main-member "$T" '{"person_id":"'$KIDDO_PERSON'"}'
+check "promoting the current main member again -> 422" 422 $CODE
+NOBODY=$($PSQL -tAc "SELECT gen_random_uuid()")
+req PUT /accounts/$MOVE_DST/main-member "$T" '{"person_id":"'$NOBODY'"}'
+check "promoting someone not on the file -> 422" 422 $CODE
+req PUT /accounts/$GUARANTOR_ACC/main-member "$T" '{"person_id":"'$NEW_PAYER'"}'
+check "a private file has no main member to change -> 422" 422 $CODE
+
+check "audit log recorded the main member change" 1 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='membership.main_member_changed'")"
+check "audit details carry ids, not personal information" 0 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action IN ('patient.moved','membership.main_member_changed') AND details::text ~* 'Move|Parent|Teen|Payer'")"
+
+req PATCH /tenants/current "$T" '{"file_mode":"debtor_per_visit"}'
+
 echo "== database backstop (bypassing the API)"
 out=$($PSQL -c "INSERT INTO patients (tenant_id, person_id, account_id, dependant_code) VALUES ('$P', '$EXTRA', '$ACC1', '07')" 2>&1)
 contains "trigger: 2nd patient on per-file account" "exactly one patient" "$out"
