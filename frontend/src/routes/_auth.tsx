@@ -18,7 +18,7 @@ function AuthLayout() {
         <ThemeToggle />
       </header>
       <main className="flex min-h-dvh items-center justify-center px-4 py-24">
-        <div className="w-full max-w-sm">
+        <div className="w-full max-w-4xl">
           <Outlet />
         </div>
       </main>

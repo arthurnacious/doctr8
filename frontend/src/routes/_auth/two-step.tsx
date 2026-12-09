@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 
+import { AuthCard } from '#/components/layout/AuthCard'
 import { Button } from '#/components/ui/Button'
 import { Alert, Checkbox, TextField } from '#/components/ui/Field'
 import { errorMessage } from '#/lib/api/errors'
@@ -72,85 +73,87 @@ function TwoStep() {
   }
 
   return (
-    <div>
-      <h1 className="text-2xl font-semibold tracking-tight text-text">
-        Two-step verification
-      </h1>
-      <p className="mt-1.5 text-sm text-muted">
-        {mode === 'code'
-          ? 'Enter the 6-digit code from your authenticator app.'
-          : 'Enter one of the recovery codes you saved when you set up two-step verification.'}
-      </p>
+    <div className="mx-auto w-full max-w-sm">
+      <AuthCard>
+        <h1 className="text-2xl font-semibold tracking-tight text-text">
+          Two-step verification
+        </h1>
+        <p className="mt-1.5 text-sm text-muted">
+          {mode === 'code'
+            ? 'Enter the 6-digit code from your authenticator app.'
+            : 'Enter one of the recovery codes you saved when you set up two-step verification.'}
+        </p>
 
-      {TWO_STEP_STUB_ENABLED && (
-        <div className="mt-6">
-          <Alert tone="info">
-            <strong className="font-semibold text-text">
-              Development stub.
-            </strong>{' '}
-            The API doesn't support two-step verification yet, so this check
-            happens in the browser and isn't secure. Use code{' '}
-            <span className="font-semibold text-text">{STUB_CODE}</span>.
-          </Alert>
-        </div>
-      )}
-
-      <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-5">
-        {error && <Alert>{error}</Alert>}
-
-        {mode === 'code' ? (
-          <TextField
-            key="code"
-            label="6-digit code"
-            name="factor"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9 ]*"
-            maxLength={7}
-            required
-            autoFocus
-            className="[&_input]:text-lg [&_input]:tracking-[0.4em]"
-          />
-        ) : (
-          <TextField
-            key="recovery"
-            label="Recovery code"
-            name="factor"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="ABCD-1234"
-            required
-            autoFocus
-          />
+        {TWO_STEP_STUB_ENABLED && (
+          <div className="mt-6">
+            <Alert tone="info">
+              <strong className="font-semibold text-text">
+                Development stub.
+              </strong>{' '}
+              The API doesn't support two-step verification yet, so this check
+              happens in the browser and isn't secure. Use code{' '}
+              <span className="font-semibold text-text">{STUB_CODE}</span>.
+            </Alert>
+          </div>
         )}
 
-        <Checkbox
-          label="Don't ask again on this device for 30 days"
-          name="remember_device"
-        />
+        <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-5">
+          {error && <Alert>{error}</Alert>}
 
-        <Button type="submit" busy={busy} fullWidth>
-          {busy ? 'Checking…' : 'Verify'}
-        </Button>
+          {mode === 'code' ? (
+            <TextField
+              key="code"
+              label="6-digit code"
+              name="factor"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9 ]*"
+              maxLength={7}
+              required
+              autoFocus
+              className="[&_input]:text-lg [&_input]:tracking-[0.4em]"
+            />
+          ) : (
+            <TextField
+              key="recovery"
+              label="Recovery code"
+              name="factor"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="ABCD-1234"
+              required
+              autoFocus
+            />
+          )}
 
-        <div className="flex flex-col gap-1">
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setMode(mode === 'code' ? 'recovery' : 'code')
-              setError(null)
-            }}
-          >
-            {mode === 'code'
-              ? 'Use a recovery code instead'
-              : 'Use my authenticator app instead'}
+          <Checkbox
+            label="Don't ask again on this device for 30 days"
+            name="remember_device"
+          />
+
+          <Button type="submit" busy={busy} fullWidth>
+            {busy ? 'Checking…' : 'Verify'}
           </Button>
-          <Button variant="ghost" onClick={onCancel}>
-            Back to sign in
-          </Button>
-        </div>
-      </form>
+
+          <div className="flex flex-col gap-1">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setMode(mode === 'code' ? 'recovery' : 'code')
+                setError(null)
+              }}
+            >
+              {mode === 'code'
+                ? 'Use a recovery code instead'
+                : 'Use my authenticator app instead'}
+            </Button>
+            <Button variant="ghost" onClick={onCancel}>
+              Back to sign in
+            </Button>
+          </div>
+        </form>
+      </AuthCard>
     </div>
   )
 }
