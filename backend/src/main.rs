@@ -243,7 +243,7 @@ async fn seed_patients(
     for (i, (first, last)) in SAMPLE_PATIENTS.iter().cycle().take(count as usize).enumerate() {
         let req = serde_json::from_value(serde_json::json!({
             "patients": [{ "person": { "new": { "first_name": first, "last_name": last } } }],
-            "guarantor": "guarantor",
+            "guarantor": { "patient": 0 },
         }))?;
         let file = patients.create_file(&actor, req).await?;
         println!("  patient: {first} {last} (file {})", file.account_no);
