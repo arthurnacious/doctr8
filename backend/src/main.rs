@@ -9,10 +9,13 @@ mod route_tests;
 mod ws_tests;
 
 use anyhow::Context;
+use chrono::{DateTime, Duration, Utc};
 use clap::{Parser, Subcommand};
+use rand::Rng;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
+use uuid::Uuid;
 
 use crate::{config::Config, state::AppState};
 
@@ -29,17 +32,26 @@ enum Command {
     /// Apply pending migrations from ./migrations, as the schema owner
     /// (MIGRATION_DATABASE_URL), never as the runtime role.
     Migrate,
-    /// Dev-only: create a throwaway owner, practice and sample patients to
-    /// sign in with locally. Refuses anywhere APP_ENV isn't "development".
-    /// Override the owner/practice with SEED_EMAIL, SEED_PASSWORD,
-    /// SEED_PRACTICE and SEED_SLUG.
+    /// Dev-only: create a throwaway owner, practice, staff and sample
+    /// patients to sign in with locally. Refuses anywhere APP_ENV isn't
+    /// "development". Override the owner/practice with SEED_EMAIL,
+    /// SEED_PASSWORD, SEED_PRACTICE and SEED_SLUG.
     Seed {
         /// How many sample patients (each on their own file) to create.
         #[arg(long, default_value_t = 3)]
         patients: u32,
-        /// Skip uploading a sample document (needs object storage running).
+        /// How many additional staff members (with roles) to create.
+        #[arg(long, default_value_t = 0)]
+        staff: u32,
+        /// Spread created_at/updated_at over this many days of history.
+        #[arg(long, default_value_t = 730)]
+        days: u32,
+        /// Skip uploading sample documents (needs object storage running).
         #[arg(long)]
         no_documents: bool,
+        /// Skip backdating timestamps: everything is created "now".
+        #[arg(long)]
+        no_backdate: bool,
     },
 }
 
@@ -61,7 +73,9 @@ async fn main() -> anyhow::Result<()> {
 
     match Cli::parse().command {
         Some(Command::Migrate) => return migrate().await,
-        Some(Command::Seed { patients, no_documents }) => return seed(patients, !no_documents).await,
+        Some(Command::Seed { patients, staff, days, no_documents, no_backdate }) => {
+            return seed(patients, staff, days, !no_documents, !no_backdate).await;
+        }
         None => {}
     }
 
@@ -143,15 +157,19 @@ async fn migrate() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Create a throwaway owner user, a practice, and a few sample patients so
-/// there's something to click through on a fresh local database. Goes
-/// through the real services (not raw SQL), so passwords are hashed,
-/// permissions granted and audit entries recorded exactly as they would be
-/// for a real signup.
+/// Create a throwaway owner user, a practice, a pile of staff members and
+/// sample patients so there's something real to click through (and page,
+/// filter and search) on a fresh local database. Goes through the real
+/// services (not raw SQL), so passwords are hashed, permissions granted and
+/// audit entries recorded exactly as they would be for a real signup.
+/// Afterwards, unless `backdate` is false, every row's created_at/updated_at
+/// (and inactive_at/deleted_at/joined_at where they exist) is spread across
+/// `history_days` of history, so the data doesn't look like it all landed in
+/// the same second.
 ///
 /// Refuses unless APP_ENV=development: this must never run against a real
 /// deployment.
-async fn seed(patient_count: u32, with_document: bool) -> anyhow::Result<()> {
+async fn seed(patient_count: u32, staff_count: u32, history_days: u32, with_document: bool, backdate: bool) -> anyhow::Result<()> {
     if std::env::var("APP_ENV").as_deref() != Ok("development") {
         anyhow::bail!(
             "refusing to seed: set APP_ENV=development (this must never run against a real deployment)"
@@ -193,7 +211,7 @@ async fn seed(patient_count: u32, with_document: bool) -> anyhow::Result<()> {
 
     let actor = common::auth::AuthUser {
         user_id: user.id,
-        session_id: uuid::Uuid::new_v4(),
+        session_id: Uuid::new_v4(),
         tenant_id: None,
         permissions: Default::default(),
     };
@@ -210,55 +228,481 @@ async fn seed(patient_count: u32, with_document: bool) -> anyhow::Result<()> {
 
     println!("Seeded a dev user and practice:\n  email:    {email}\n  password: {password}\n  practice: {practice}");
 
+    let now = Utc::now();
+    let mut rng = rand::thread_rng();
+    let mut bd = Backdater::default();
+    let founding = backdated(&mut rng, now, history_days);
+    bd.tenants.push((tenant.id, founding, now));
+    bd.users.push((user.id, founding, now, None));
+
     if patient_count > 0 {
-        seed_patients(pool, &config, tenant.id, user.id, patient_count, with_document).await?;
+        println!("Seeding {patient_count} patients...");
+        seed_patients(pool.clone(), &config, tenant.id, user.id, patient_count, with_document, now, history_days, &mut rng, &mut bd)
+            .await?;
     }
+    if staff_count > 0 {
+        println!("Seeding {staff_count} staff members...");
+        seed_staff(pool, tenant.id, user.id, staff_count, &slug, &password, now, history_days, &mut rng, &mut bd).await?;
+    }
+
+    if backdate {
+        println!("Backdating timestamps across {history_days} days of history...");
+        apply_backdate(tenant.id, bd).await?;
+    }
+
+    println!("Done.");
     Ok(())
 }
 
-const SAMPLE_PATIENTS: &[(&str, &str)] =
-    &[("Thabo", "Nkosi"), ("Lerato", "Dlamini"), ("Naledi", "Mokoena"), ("Sipho", "Khumalo"), ("Zanele", "Mthembu")];
+// Two name pools of coprime length (45 and 47): cycling both at different
+// strides covers 45*47 = 2115 distinct combinations before any repeat, which
+// comfortably covers a seed in the thousands. Beyond that, repeats happen —
+// which is realistic; real populations have same-name people too.
+const FIRST_NAMES: &[&str] = &[
+    "Thabo", "Lerato", "Naledi", "Sipho", "Zanele", "Nomvula", "Palesa", "Thandiwe", "Boitumelo", "Karabo", "Lindiwe", "Nkosana",
+    "Ayanda", "Kagiso", "Tshepo", "Refilwe", "Mpho", "Itumeleng", "Katlego", "Lesedi", "Tumi", "Bongani", "Nomsa", "Sibusiso",
+    "Precious", "Vusi", "Zodwa", "Phumzile", "Nonhlanhla", "Siyabonga", "Thulani", "Nolwazi", "Andile", "Mandla", "Busisiwe",
+    "Khanyisile", "Sindiswa", "Nokuthula", "Mbali", "Lungile", "Thabang", "Omphile", "Rethabile", "Keabetswe", "Amogelang",
+];
+const LAST_NAMES: &[&str] = &[
+    "Nkosi", "Dlamini", "Mokoena", "Khumalo", "Mthembu", "Ndlovu", "Sithole", "Zulu", "Mahlangu", "Mabaso", "Cele", "Buthelezi",
+    "Shabalala", "Mkhize", "Zungu", "Hlongwane", "Radebe", "Masondo", "Mnguni", "Gumede", "Mahlalela", "Mazibuko", "Qwabe", "Dube",
+    "Majola", "Ngubane", "Khoza", "Tshabalala", "Sibiya", "Mahlobo", "Vilakazi", "Ntuli", "Mavuso", "Gumbi", "Jali", "Luthuli",
+    "Mthiyane", "Nxumalo", "Moloi", "Sebake", "Modise", "Motaung", "Nthoba", "Mahlase", "Tau", "Pheko", "Setlhare",
+];
 
-/// A fresh, private file per sample patient (works under any file mode),
-/// and a sample document on the first one.
+fn sample_name(i: u32) -> (&'static str, &'static str) {
+    let first = FIRST_NAMES[i as usize % FIRST_NAMES.len()];
+    let last = LAST_NAMES[(i as usize * 17) % LAST_NAMES.len()];
+    (first, last)
+}
+
+const DOC_SAMPLES: &[(&str, &str, &str)] = &[
+    ("id_document", "sa-id.pdf", "Certified copy of ID"),
+    ("proof_of_address", "proof-of-address.pdf", "Municipal account"),
+    ("medical_aid_card", "medical-aid-card.pdf", "Front and back of card"),
+    ("referral_letter", "referral.pdf", "GP referral"),
+    ("report", "report.pdf", "Specialist report"),
+    ("consent_form", "consent.pdf", "Signed consent form"),
+];
+
+/// A fresh, private file per sample patient (works under any file mode), a
+/// sample document on some of them, and a few marked inactive.
+#[allow(clippy::too_many_arguments)]
 async fn seed_patients(
     pool: sqlx::PgPool,
     config: &Config,
-    tenant_id: uuid::Uuid,
-    user_id: uuid::Uuid,
+    tenant_id: Uuid,
+    user_id: Uuid,
     count: u32,
     with_document: bool,
+    now: DateTime<Utc>,
+    history_days: u32,
+    rng: &mut impl Rng,
+    bd: &mut Backdater,
 ) -> anyhow::Result<()> {
+    use modules::people::{documents, patients};
+
     let actor = common::auth::TenantUser {
         user_id,
-        session_id: uuid::Uuid::new_v4(),
+        session_id: Uuid::new_v4(),
         tenant_id,
         permissions: common::permission::Permission::ALL.iter().copied().collect(),
     };
     let events = common::ws::EventBus::new();
-    let patients = modules::people::patients::service::PatientsService::new(pool.clone(), events.clone());
-    let documents =
-        modules::people::documents::service::DocumentsService::new(pool, events, common::storage::ObjectStore::new(&config.s3));
+    let patients_svc = patients::service::PatientsService::new(pool.clone(), events.clone());
+    let documents_svc = documents::service::DocumentsService::new(pool, events, common::storage::ObjectStore::new(&config.s3));
 
-    for (i, (first, last)) in SAMPLE_PATIENTS.iter().cycle().take(count as usize).enumerate() {
+    for i in 0..count {
+        let (first, last) = sample_name(i);
         let req = serde_json::from_value(serde_json::json!({
             "patients": [{ "person": { "new": { "first_name": first, "last_name": last } } }],
             "guarantor": { "patient": 0 },
         }))?;
-        let file = patients.create_file(&actor, req).await?;
-        println!("  patient: {first} {last} (file {})", file.account_no);
+        let file = patients_svc.create_file(&actor, req).await?;
+        let patient = &file.patients[0];
 
-        if with_document && i == 0 {
-            let upload = modules::people::documents::dto::DocumentUpload {
-                doc_type: "id_document".to_owned(),
-                note: Some("Seeded sample document".to_owned()),
-                filename: Some("sample-id.pdf".to_owned()),
+        let created_at = backdated(rng, now, history_days);
+        let updated_at = touched_after(rng, created_at, now);
+        bd.persons.push((patient.person_id, created_at, updated_at));
+        bd.accounts.push((file.id, created_at, updated_at));
+
+        // ~8% of patients have since moved away or passed on.
+        let inactive_at = if rng.gen_range(0..100) < 8 {
+            patients_svc
+                .set_status(&actor, patient.patient_id, patients::dto::SetStatusRequest { status: patients::dto::PatientStatus::Inactive })
+                .await?;
+            Some(touched_after(rng, created_at, now))
+        } else {
+            None
+        };
+        bd.patients.push((patient.patient_id, created_at, updated_at, inactive_at));
+
+        // ~15% of patients have a document on file.
+        if with_document && rng.gen_range(0..100) < 15 {
+            let (doc_type, filename, note) = DOC_SAMPLES[rng.gen_range(0..DOC_SAMPLES.len())];
+            let upload = documents::dto::DocumentUpload {
+                doc_type: doc_type.to_owned(),
+                note: Some(note.to_owned()),
+                filename: Some(filename.to_owned()),
                 bytes: b"%PDF-1.4\n%seeded sample document\n".to_vec(),
             };
-            documents.upload(&actor, file.patients[0].person_id, upload).await?;
-            println!("    + sample document uploaded");
+            let doc = documents_svc.upload(&actor, patient.person_id, upload).await?;
+            let doc_created = touched_after(rng, created_at, now);
+            // ~15% of those documents have since been removed again.
+            let deleted_at = (rng.gen_range(0..100) < 15).then(|| touched_after(rng, doc_created, now));
+            if deleted_at.is_some() {
+                documents_svc.delete(&actor, doc.id).await?;
+            }
+            let doc_updated = deleted_at.unwrap_or_else(|| touched_after(rng, doc_created, now));
+            bd.documents.push((doc.id, doc_created, doc_updated, deleted_at));
+        }
+
+        if (i + 1) % 100 == 0 || i + 1 == count {
+            println!("  ...{} patients", i + 1);
         }
     }
+    Ok(())
+}
+
+/// A handful of realistic practice roles, plus `count` staff members spread
+/// across them with a realistic mix of membership statuses.
+const ROLE_DEFS: &[(&str, &[&str])] = &[
+    ("Reception", &["patients.view", "patients.manage", "accounts.view", "documents.view"]),
+    ("Billing clerk", &["patients.view", "billing.view", "billing.manage", "payments.manage", "journals.manage"]),
+    ("Clinician", &["patients.view", "patients.manage", "documents.view", "documents.manage"]),
+    ("Office manager", &["practice.view", "members.view", "members.invite", "roles.view"]),
+];
+
+#[allow(clippy::too_many_arguments)]
+async fn seed_staff(
+    pool: sqlx::PgPool,
+    tenant_id: Uuid,
+    owner_id: Uuid,
+    count: u32,
+    slug: &str,
+    password: &str,
+    now: DateTime<Utc>,
+    history_days: u32,
+    rng: &mut impl Rng,
+    bd: &mut Backdater,
+) -> anyhow::Result<()> {
+    use modules::access::{roles, users};
+
+    let actor = common::auth::TenantUser {
+        user_id: owner_id,
+        session_id: Uuid::new_v4(),
+        tenant_id,
+        permissions: common::permission::Permission::ALL.iter().copied().collect(),
+    };
+    let roles_svc = roles::service::RolesService::new(pool.clone());
+    let users_svc = users::service::UsersService::new(pool.clone());
+
+    let mut role_ids = Vec::with_capacity(ROLE_DEFS.len());
+    for (name, perms) in ROLE_DEFS {
+        let role = roles_svc
+            .create(
+                &actor,
+                roles::dto::CreateRoleRequest {
+                    name: (*name).to_owned(),
+                    description: None,
+                    permissions: perms.iter().map(|p| (*p).to_owned()).collect(),
+                },
+            )
+            .await?;
+        let created_at = backdated(rng, now, history_days);
+        bd.roles.push((role.id, created_at, created_at));
+        role_ids.push(role.id);
+    }
+
+    for i in 0..count {
+        // Offset clear of the patient name range so a run with both looks
+        // less like everyone shares a name pool.
+        let (first, last) = sample_name(i.wrapping_add(10_000));
+        let user = users_svc
+            .register(users::dto::RegisterRequest {
+                email: format!("staff{i}.{slug}@doctr8.local"),
+                full_name: format!("{first} {last}"),
+                password: password.to_owned(),
+            })
+            .await?;
+
+        let created_at = backdated(rng, now, history_days);
+        let roll = rng.gen_range(0..100);
+        let status = if roll < 80 {
+            "active"
+        } else if roll < 93 {
+            "invited"
+        } else if roll < 98 {
+            "suspended"
+        } else {
+            "removed"
+        };
+        let joined_at = (status != "invited").then(|| touched_after(rng, created_at, now));
+        let last_login_at =
+            (status == "active" && rng.gen_bool(0.7)).then(|| touched_after(rng, joined_at.unwrap_or(created_at), now));
+
+        let role_id = role_ids[rng.gen_range(0..role_ids.len())];
+        let mut tx = common::db::begin(&pool, actor.scope()).await?;
+        users::repository::insert_membership(&mut tx, tenant_id, user.id, status).await?;
+        users::repository::add_member_role(&mut tx, tenant_id, user.id, role_id, owner_id).await?;
+        tx.commit().await?;
+
+        let updated_at = touched_after(rng, created_at, now);
+        bd.users.push((user.id, created_at, updated_at, last_login_at));
+        bd.memberships.push((user.id, created_at, updated_at, joined_at));
+        bd.membership_roles.push((user.id, role_id, created_at));
+
+        if (i + 1) % 100 == 0 || i + 1 == count {
+            println!("  ...{} staff", i + 1);
+        }
+    }
+    Ok(())
+}
+
+/// A moment somewhere in the last `window_days`, skewed toward more recent:
+/// practices pick up members and patients faster as they grow, so the tail
+/// further back should be thinner.
+fn backdated(rng: &mut impl Rng, now: DateTime<Utc>, window_days: u32) -> DateTime<Utc> {
+    let frac: f64 = rng.gen_range(0.0..1.0_f64).powf(1.8);
+    let secs_ago = (frac * window_days as f64 * 86_400.0) as i64;
+    now - Duration::seconds(secs_ago)
+}
+
+/// Some moment after `from`, never later than `now`: a later edit, status
+/// change or login, within about two months of the original event.
+fn touched_after(rng: &mut impl Rng, from: DateTime<Utc>, now: DateTime<Utc>) -> DateTime<Utc> {
+    let max_days = (now - from).num_days().clamp(0, 60);
+    if max_days == 0 {
+        return from;
+    }
+    (from + Duration::days(rng.gen_range(0..=max_days))).min(now)
+}
+
+// id, created_at, updated_at
+type Simple = (Uuid, DateTime<Utc>, DateTime<Utc>);
+// id, created_at, updated_at, a 4th nullable timestamp (last_login_at /
+// inactive_at / deleted_at / joined_at, depending on the table)
+type WithNullable = (Uuid, DateTime<Utc>, DateTime<Utc>, Option<DateTime<Utc>>);
+
+/// Collects the backdated timestamps produced while seeding, applied in one
+/// pass at the end (see [`apply_backdate`]).
+#[derive(Default)]
+struct Backdater {
+    tenants: Vec<Simple>,
+    users: Vec<WithNullable>,
+    persons: Vec<Simple>,
+    accounts: Vec<Simple>,
+    patients: Vec<WithNullable>,
+    documents: Vec<WithNullable>,
+    memberships: Vec<WithNullable>,
+    membership_roles: Vec<(Uuid, Uuid, DateTime<Utc>)>, // user_id, role_id, assigned_at
+    roles: Vec<Simple>,
+}
+
+/// Backdates every timestamp collected while seeding, in one connection as
+/// the schema owner (MIGRATION_DATABASE_URL — the same superuser `migrate`
+/// uses), since the runtime role's `touch_*` triggers would otherwise stamp
+/// `updated_at` back to the real time on every UPDATE. Dev-only: the trigger
+/// disable/enable brackets everything in one transaction, and `seed` itself
+/// already refuses outside APP_ENV=development.
+async fn apply_backdate(tenant_id: Uuid, bd: Backdater) -> anyhow::Result<()> {
+    let url = std::env::var("MIGRATION_DATABASE_URL")
+        .context("MIGRATION_DATABASE_URL must be set to backdate seed data (same superuser connection `migrate` uses)")?;
+    let pool = PgPoolOptions::new().max_connections(1).connect(&url).await.context("connecting as migration user")?;
+    let mut tx = pool.begin().await?;
+
+    const TOUCHED_TABLES: &[&str] = &["tenants", "users", "persons", "accounts", "patients", "documents", "memberships", "roles"];
+    for table in TOUCHED_TABLES {
+        sqlx::query(&format!("ALTER TABLE {table} DISABLE TRIGGER USER")).execute(&mut *tx).await?;
+    }
+
+    if !bd.tenants.is_empty() {
+        let (mut ids, mut created, mut updated) = (vec![], vec![], vec![]);
+        for (id, c, u) in bd.tenants {
+            ids.push(id);
+            created.push(c);
+            updated.push(u);
+        }
+        sqlx::query(
+            "UPDATE tenants AS t SET created_at = d.created_at, updated_at = d.updated_at
+             FROM UNNEST($1::uuid[], $2::timestamptz[], $3::timestamptz[]) AS d(id, created_at, updated_at)
+             WHERE t.id = d.id",
+        )
+        .bind(ids)
+        .bind(created)
+        .bind(updated)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bd.roles.is_empty() {
+        let (mut ids, mut created, mut updated) = (vec![], vec![], vec![]);
+        for (id, c, u) in bd.roles {
+            ids.push(id);
+            created.push(c);
+            updated.push(u);
+        }
+        sqlx::query(
+            "UPDATE roles AS t SET created_at = d.created_at, updated_at = d.updated_at
+             FROM UNNEST($1::uuid[], $2::timestamptz[], $3::timestamptz[]) AS d(id, created_at, updated_at)
+             WHERE t.id = d.id",
+        )
+        .bind(ids)
+        .bind(created)
+        .bind(updated)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bd.persons.is_empty() {
+        let (mut ids, mut created, mut updated) = (vec![], vec![], vec![]);
+        for (id, c, u) in bd.persons {
+            ids.push(id);
+            created.push(c);
+            updated.push(u);
+        }
+        sqlx::query(
+            "UPDATE persons AS t SET created_at = d.created_at, updated_at = d.updated_at
+             FROM UNNEST($1::uuid[], $2::timestamptz[], $3::timestamptz[]) AS d(id, created_at, updated_at)
+             WHERE t.id = d.id",
+        )
+        .bind(ids)
+        .bind(created)
+        .bind(updated)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bd.accounts.is_empty() {
+        let (mut ids, mut created, mut updated) = (vec![], vec![], vec![]);
+        for (id, c, u) in bd.accounts {
+            ids.push(id);
+            created.push(c);
+            updated.push(u);
+        }
+        sqlx::query(
+            "UPDATE accounts AS t SET created_at = d.created_at, updated_at = d.updated_at
+             FROM UNNEST($1::uuid[], $2::timestamptz[], $3::timestamptz[]) AS d(id, created_at, updated_at)
+             WHERE t.id = d.id",
+        )
+        .bind(ids)
+        .bind(created)
+        .bind(updated)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bd.patients.is_empty() {
+        let (mut ids, mut created, mut updated, mut inactive) = (vec![], vec![], vec![], vec![]);
+        for (id, c, u, ia) in bd.patients {
+            ids.push(id);
+            created.push(c);
+            updated.push(u);
+            inactive.push(ia);
+        }
+        sqlx::query(
+            "UPDATE patients AS t SET created_at = d.created_at, updated_at = d.updated_at, inactive_at = d.inactive_at
+             FROM UNNEST($1::uuid[], $2::timestamptz[], $3::timestamptz[], $4::timestamptz[]) AS d(id, created_at, updated_at, inactive_at)
+             WHERE t.id = d.id",
+        )
+        .bind(ids)
+        .bind(created)
+        .bind(updated)
+        .bind(inactive)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bd.documents.is_empty() {
+        let (mut ids, mut created, mut updated, mut deleted) = (vec![], vec![], vec![], vec![]);
+        for (id, c, u, da) in bd.documents {
+            ids.push(id);
+            created.push(c);
+            updated.push(u);
+            deleted.push(da);
+        }
+        sqlx::query(
+            "UPDATE documents AS t SET created_at = d.created_at, updated_at = d.updated_at, deleted_at = d.deleted_at
+             FROM UNNEST($1::uuid[], $2::timestamptz[], $3::timestamptz[], $4::timestamptz[]) AS d(id, created_at, updated_at, deleted_at)
+             WHERE t.id = d.id",
+        )
+        .bind(ids)
+        .bind(created)
+        .bind(updated)
+        .bind(deleted)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bd.users.is_empty() {
+        let (mut ids, mut created, mut updated, mut last_login) = (vec![], vec![], vec![], vec![]);
+        for (id, c, u, ll) in bd.users {
+            ids.push(id);
+            created.push(c);
+            updated.push(u);
+            last_login.push(ll);
+        }
+        sqlx::query(
+            "UPDATE users AS t SET created_at = d.created_at, updated_at = d.updated_at, last_login_at = d.last_login_at
+             FROM UNNEST($1::uuid[], $2::timestamptz[], $3::timestamptz[], $4::timestamptz[]) AS d(id, created_at, updated_at, last_login_at)
+             WHERE t.id = d.id",
+        )
+        .bind(ids)
+        .bind(created)
+        .bind(updated)
+        .bind(last_login)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bd.memberships.is_empty() {
+        let (mut uids, mut created, mut updated, mut joined) = (vec![], vec![], vec![], vec![]);
+        for (uid, c, u, j) in bd.memberships {
+            uids.push(uid);
+            created.push(c);
+            updated.push(u);
+            joined.push(j);
+        }
+        sqlx::query(
+            "UPDATE memberships AS m SET created_at = d.created_at, updated_at = d.updated_at, joined_at = d.joined_at
+             FROM UNNEST($2::uuid[], $3::timestamptz[], $4::timestamptz[], $5::timestamptz[]) AS d(user_id, created_at, updated_at, joined_at)
+             WHERE m.tenant_id = $1 AND m.user_id = d.user_id",
+        )
+        .bind(tenant_id)
+        .bind(uids)
+        .bind(created)
+        .bind(updated)
+        .bind(joined)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if !bd.membership_roles.is_empty() {
+        let (mut uids, mut rids, mut assigned) = (vec![], vec![], vec![]);
+        for (uid, rid, a) in bd.membership_roles {
+            uids.push(uid);
+            rids.push(rid);
+            assigned.push(a);
+        }
+        sqlx::query(
+            "UPDATE membership_roles AS mr SET assigned_at = d.assigned_at
+             FROM UNNEST($2::uuid[], $3::uuid[], $4::timestamptz[]) AS d(user_id, role_id, assigned_at)
+             WHERE mr.tenant_id = $1 AND mr.user_id = d.user_id AND mr.role_id = d.role_id",
+        )
+        .bind(tenant_id)
+        .bind(uids)
+        .bind(rids)
+        .bind(assigned)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    for table in TOUCHED_TABLES {
+        sqlx::query(&format!("ALTER TABLE {table} ENABLE TRIGGER USER")).execute(&mut *tx).await?;
+    }
+
+    tx.commit().await?;
     Ok(())
 }
 
