@@ -229,6 +229,12 @@ pub async fn repoint(conn: &mut PgConnection, tenant_id: Uuid, from: Uuid, to: U
         .bind(tenant_id)
         .bind(from)
         .bind(to)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("UPDATE documents SET person_id = $3 WHERE tenant_id = $1 AND person_id = $2")
+        .bind(tenant_id)
+        .bind(from)
+        .bind(to)
         .execute(conn)
         .await?;
     Ok(())

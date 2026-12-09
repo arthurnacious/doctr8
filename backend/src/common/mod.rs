@@ -8,6 +8,7 @@ pub mod guard;
 pub mod jwt;
 pub mod password;
 pub mod permission;
+pub mod storage;
 pub mod validation;
 pub mod ws;
 

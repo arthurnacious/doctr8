@@ -19,6 +19,23 @@ pub struct Config {
     pub session_ttl_secs: i64,
     /// `Secure` flag on the refresh cookie. Only disable for local HTTP dev.
     pub cookie_secure: bool,
+    /// Object storage for patient documents (an S3-compatible endpoint;
+    /// MinIO locally). Defaults match `docker-compose.yml`'s dev MinIO.
+    pub s3: S3Config,
+}
+
+#[derive(Clone)]
+pub struct S3Config {
+    pub endpoint: String,
+    pub region: String,
+    pub bucket: String,
+    pub access_key: String,
+    pub secret_key: String,
+    /// MinIO (and most self-hosted S3-compatible stores) need path-style
+    /// addressing: `endpoint/bucket/key` instead of `bucket.endpoint/key`.
+    pub force_path_style: bool,
+    /// How long a download link stays valid.
+    pub download_ttl_secs: u64,
 }
 
 impl Config {
@@ -48,6 +65,15 @@ impl Config {
             refresh_token_ttl_secs: parse(&get, "REFRESH_TOKEN_TTL_SECS", 14 * 24 * 3600)?,
             session_ttl_secs: parse(&get, "SESSION_TTL_SECS", 30 * 24 * 3600)?,
             cookie_secure: parse(&get, "COOKIE_SECURE", true)?,
+            s3: S3Config {
+                endpoint: optional("S3_ENDPOINT", "http://127.0.0.1:9000"),
+                region: optional("S3_REGION", "us-east-1"),
+                bucket: optional("S3_BUCKET", "doctr8-documents"),
+                access_key: optional("S3_ACCESS_KEY", "minioadmin"),
+                secret_key: optional("S3_SECRET_KEY", "minioadmin"),
+                force_path_style: parse(&get, "S3_FORCE_PATH_STYLE", true)?,
+                download_ttl_secs: parse(&get, "S3_DOWNLOAD_TTL_SECS", 300)?,
+            },
         };
         if config.access_token_ttl_secs <= 0 || config.refresh_token_ttl_secs <= 0 || config.session_ttl_secs <= 0 {
             bail!("token and session lifetimes must be positive");
@@ -100,6 +126,18 @@ mod tests {
         assert_eq!(c.session_ttl_secs, 30 * 24 * 3600);
         assert!(c.cookie_secure, "cookies must be Secure unless explicitly disabled");
         assert_eq!(c.database_role, None);
+        assert_eq!(c.s3.endpoint, "http://127.0.0.1:9000");
+        assert_eq!(c.s3.bucket, "doctr8-documents");
+        assert!(c.s3.force_path_style);
+        assert_eq!(c.s3.download_ttl_secs, 300);
+    }
+
+    #[test]
+    fn s3_overrides() {
+        let c = with(&[("S3_ENDPOINT", "http://minio.internal:9000"), ("S3_BUCKET", "docs"), ("S3_FORCE_PATH_STYLE", "false")]).unwrap();
+        assert_eq!(c.s3.endpoint, "http://minio.internal:9000");
+        assert_eq!(c.s3.bucket, "docs");
+        assert!(!c.s3.force_path_style);
     }
 
     #[test]

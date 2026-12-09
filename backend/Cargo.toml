@@ -7,11 +7,14 @@ publish = false
 [dependencies]
 anyhow = "1"
 argon2 = "0.5"
-axum = { version = "0.8", features = ["macros", "ws"] }
+aws-config = { version = "1", default-features = false, features = ["rt-tokio"] }
+aws-sdk-s3 = "1"
+axum = { version = "0.8", features = ["macros", "ws", "multipart"] }
 axum-extra = { version = "0.10", features = ["cookie"] }
 base64 = "0.22"
 dotenvy = "0.15"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+infer = "0.16"
 jsonwebtoken = "9"
 rand = "0.8"
 rust_decimal = { version = "1", features = ["serde"] }

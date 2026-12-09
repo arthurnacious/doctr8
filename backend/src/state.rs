@@ -4,7 +4,7 @@ use axum::extract::FromRef;
 use sqlx::PgPool;
 
 use crate::{
-    common::{jwt::JwtKeys, ws::EventBus},
+    common::{jwt::JwtKeys, storage::ObjectStore, ws::EventBus},
     config::Config,
     modules::{
         access::{
@@ -17,8 +17,9 @@ use crate::{
         },
         coding::service::CodingService,
         people::{
-            accounts::service::AccountsService, memberships::service::MembershipsService,
-            patients::service::PatientsService, persons::service::PersonsService,
+            accounts::service::AccountsService, documents::service::DocumentsService,
+            memberships::service::MembershipsService, patients::service::PatientsService,
+            persons::service::PersonsService,
         },
     },
 };
@@ -44,6 +45,7 @@ pub struct AppState {
     pub drafts: DraftsService,
     pub transactions: TransactionsService,
     pub statements: StatementsService,
+    pub documents: DocumentsService,
 }
 
 impl AppState {
@@ -72,7 +74,8 @@ impl AppState {
             invoices: InvoicesService::new(pool.clone(), events.clone()),
             drafts: DraftsService::new(pool.clone(), events.clone()),
             transactions: TransactionsService::new(pool.clone(), events.clone()),
-            statements: StatementsService::new(pool),
+            statements: StatementsService::new(pool.clone()),
+            documents: DocumentsService::new(pool, events.clone(), ObjectStore::new(&config.s3)),
             events,
             jwt,
             config,

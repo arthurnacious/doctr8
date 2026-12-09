@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::{
     common::{auth::TenantUser, jwt::JwtKeys, permission::Permission},
-    config::Config,
+    config::{Config, S3Config},
 };
 
 pub const SECRET: &str = "unit-test-secret-unit-test-secret-0123";
@@ -30,6 +30,15 @@ pub fn config() -> Config {
         refresh_token_ttl_secs: 3600,
         session_ttl_secs: 7200,
         cookie_secure: true,
+        s3: S3Config {
+            endpoint: "http://127.0.0.1:1".into(),
+            region: "us-east-1".into(),
+            bucket: "doctr8-test".into(),
+            access_key: "test".into(),
+            secret_key: "test".into(),
+            force_path_style: true,
+            download_ttl_secs: 300,
+        },
     }
 }
 
