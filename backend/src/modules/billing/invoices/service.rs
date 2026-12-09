@@ -310,8 +310,12 @@ pub async fn post_invoice(tx: &mut PgConnection, bus: &EventBus, actor: &TenantU
         resolved.push((tariff_code_id, l.description.clone().unwrap_or(default_description), place_of_service));
     }
 
+    // Snapshot which membership applied on the invoice date, so a later
+    // medical aid change never rewrites a bill already raised.
+    let membership_id = people::accounts::repository::membership_on(&mut *tx, t, inv.account_id, inv.invoice_date).await?;
+
     let invoice_no = repo::next_number(&mut *tx, t, "invoice").await?;
-    let invoice_id = repo::insert_invoice(&mut *tx, t, inv, invoice_no, actor.user_id).await?;
+    let invoice_id = repo::insert_invoice(&mut *tx, t, inv, invoice_no, membership_id, actor.user_id).await?;
     for (i, (l, (tariff_code_id, description, pos))) in inv.lines.iter().zip(&resolved).enumerate() {
         let nappi = match &l.item {
             LineItem::Nappi(n) => Some(n.as_str()),

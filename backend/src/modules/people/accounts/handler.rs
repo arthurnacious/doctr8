@@ -6,7 +6,7 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{AccountResponse, AddPatientRequest, UpdateAccountRequest},
+    dto::{AccountResponse, AddPatientRequest, MembershipHistoryEntry, UpdateAccountRequest},
     service::AccountsService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -35,4 +35,12 @@ pub async fn add_patient(
     Json(req): Json<AddPatientRequest>,
 ) -> AppResult<(StatusCode, Json<AccountResponse>)> {
     Ok((StatusCode::CREATED, Json(svc.add_patient(&auth, id, req).await?)))
+}
+
+pub async fn membership_history(
+    State(svc): State<AccountsService>,
+    auth: Require<perm::AccountsView>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<Vec<MembershipHistoryEntry>>> {
+    Ok(Json(svc.membership_history(&auth, id).await?))
 }

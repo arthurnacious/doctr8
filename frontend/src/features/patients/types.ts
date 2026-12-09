@@ -97,6 +97,21 @@ export interface PersonDetails {
   updated_at: string
 }
 
+/**
+ * One period an account was covered by a given membership. Newest first;
+ * `valid_to: null` is the current one.
+ * GET /accounts/{id}/membership-history
+ */
+export interface MembershipHistoryEntry {
+  membership_id: string
+  scheme_name: string
+  plan_name: string
+  membership_number: string
+  main_member_person_id: string
+  valid_from: string
+  valid_to: string | null
+}
+
 export interface Scheme {
   id: string
   name: string

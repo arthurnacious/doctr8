@@ -141,6 +141,40 @@ req PATCH /accounts/$ACC_FAM "$T" '{"guarantor_person_id":"'$EXTRA'","membership
 check "making family file private with a different guarantor breaks 00 -> 422" 422 $CODE
 req PATCH /accounts/$ACC1 "$T" '{"status":"closed"}'; check "close account" closed "$(j .status)"
 
+echo "== medical aid history"
+req GET /accounts/$ACC_MA/membership-history "$T"
+check "two periods recorded: NM-1 current, AB123 closed" 2 "$(jq length <<<"$BODY")"
+check "newest first, current has no end date" null "$(jq -r '.[0].valid_to' <<<"$BODY")"
+check "current period is NM-1" NM1 "$(jq -r '.[0].membership_number' <<<"$BODY")"
+check "earlier period (AB123) is closed" AB123 "$(jq -r '.[1].membership_number' <<<"$BODY")"
+check "closed period has an end date" false "$(jq -r '.[1].valid_to == null' <<<"$BODY")"
+
+req PATCH /accounts/$ACC_MA "$T" '{"new_membership":{"scheme_id":"'$SCHEME'","plan_id":"'$PLAN'","membership_number":"too-early"},"effective_date":"2000-01-01"}'
+check "effective_date before the current period's start -> 422" 422 $CODE
+contains "explains why" "before the current one" "$(j .error.message)"
+
+TODAY=$($PSQL -tAc "SELECT CURRENT_DATE")
+req PATCH /accounts/$ACC_MA "$T" '{"new_membership":{"scheme_id":"'$SCHEME'","plan_id":"'$PLAN'","membership_number":"nm-2"},"effective_date":"'$TODAY'"}'
+check "medical aid changed again, effective today" 200 $CODE
+NM2_ID=$(j .medical_aid.membership_id)
+req GET /accounts/$ACC_MA/membership-history "$T"
+check "now three periods" 3 "$(jq length <<<"$BODY")"
+check "NM-1 is now closed too" 1 "$(jq -r '[.[] | select(.membership_number=="NM1" and .valid_to != null)] | length' <<<"$BODY")"
+check "NM-2 is the current one" NM-2 "$(jq -r '.[0].membership_number' <<<"$BODY")"
+
+req PATCH /medical-aid-memberships/$NM2_ID "$T" '{"plan_id":"'$PLAN'","membership_number":"NM-2-fixed"}'
+check "editing the current membership in place" 200 $CODE
+req GET /accounts/$ACC_MA/membership-history "$T"
+check "still three periods: an in-place edit isn't a new period" 3 "$(jq length <<<"$BODY")"
+check "in-place edit shows on the current period" NM-2-FIXED "$(jq -r '.[0].membership_number' <<<"$BODY")"
+
+check "audit log: three medical aid changes recorded for this account" 3 \
+  "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='membership.changed' AND entity_id='$ACC_MA'")"
+check "audit log: one in-place edit recorded" 1 \
+  "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='membership.edited' AND entity_id='$NM2_ID'")"
+check "audit details carry ids, not personal information" 0 \
+  "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE details::text ~* 'Sipho|Dlamini|Nkosi'")"
+
 echo "== database backstop (bypassing the API)"
 out=$($PSQL -c "INSERT INTO patients (tenant_id, person_id, account_id, dependant_code) VALUES ('$P', '$EXTRA', '$ACC1', '07')" 2>&1)
 contains "trigger: 2nd patient on per-file account" "exactly one patient" "$out"

@@ -9,6 +9,7 @@ import { api } from '#/lib/api/client'
 import type { CreateFileRequest } from './new-file/model'
 import type {
   FileMode,
+  MembershipHistoryEntry,
   PatientFile,
   PatientPage,
   PatientSearchParams,
@@ -33,6 +34,8 @@ export const patientKeys = {
   person: (personId: string) => ['patients', 'person', personId] as const,
   memberships: () => ['patients', 'membership'] as const,
   membership: (id: string) => ['patients', 'membership', id] as const,
+  membershipHistory: (accountId: string) =>
+    ['patients', 'membership-history', accountId] as const,
   settings: () => ['patients', 'settings'] as const,
   schemes: () => ['medical-schemes'] as const,
   personSearch: (q: string) => ['patients', 'person-search', q] as const,
@@ -134,6 +137,9 @@ function useFileMutation<TVars>(
     onSuccess: (file) => {
       qc.setQueryData(patientKeys.file(accountId), file)
       void qc.invalidateQueries({ queryKey: patientKeys.lists() })
+      void qc.invalidateQueries({
+        queryKey: patientKeys.membershipHistory(accountId),
+      })
     },
   })
 }
@@ -166,6 +172,9 @@ export function useUpdateMembership(membershipId: string, accountId: string) {
       qc.setQueryData(patientKeys.membership(membershipId), membership)
       void qc.invalidateQueries({ queryKey: patientKeys.file(accountId) })
       void qc.invalidateQueries({ queryKey: patientKeys.lists() })
+      void qc.invalidateQueries({
+        queryKey: patientKeys.membershipHistory(accountId),
+      })
     },
   })
 }
@@ -219,5 +228,16 @@ export function useMembership(membershipId: string | undefined) {
     queryKey: patientKeys.membership(membershipId ?? ''),
     queryFn: () => api<Membership>(`/medical-aid-memberships/${membershipId}`),
     enabled: Boolean(membershipId),
+  })
+}
+
+/** GET /accounts/{id}/membership-history: every medical aid this file has had. */
+export function useMembershipHistory(accountId: string) {
+  return useQuery({
+    queryKey: patientKeys.membershipHistory(accountId),
+    queryFn: () =>
+      api<Array<MembershipHistoryEntry>>(
+        `/accounts/${accountId}/membership-history`,
+      ),
   })
 }

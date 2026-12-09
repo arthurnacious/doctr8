@@ -21,6 +21,7 @@ describe('realtime → query invalidation', () => {
     expect(keys()).toEqual([
       ['patients', 'list'],
       ['patients', 'file', 'a1'],
+      ['patients', 'membership-history', 'a1'],
       ['patients', 'person'],
       ['patients', 'membership'],
     ])

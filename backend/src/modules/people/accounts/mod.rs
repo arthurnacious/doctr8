@@ -18,4 +18,5 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/accounts/{id}", get(handler::get).patch(handler::update))
         .route("/accounts/{id}/patients", post(handler::add_patient))
+        .route("/accounts/{id}/membership-history", get(handler::membership_history))
 }

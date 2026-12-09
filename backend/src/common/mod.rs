@@ -1,5 +1,6 @@
 //! Cross-cutting code shared by every module.
 
+pub mod audit;
 pub mod auth;
 pub mod db;
 pub mod error;

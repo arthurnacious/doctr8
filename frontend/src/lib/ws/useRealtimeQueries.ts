@@ -41,6 +41,9 @@ export function invalidateFor(qc: QueryClient, msg: RealtimeMessage): void {
       void qc.invalidateQueries({
         queryKey: ['patients', 'file', msg.account_id],
       })
+      void qc.invalidateQueries({
+        queryKey: ['patients', 'membership-history', msg.account_id],
+      })
     }
     // A person's details may have changed; refetch whichever are on screen.
     void qc.invalidateQueries({ queryKey: ['patients', 'person'] })

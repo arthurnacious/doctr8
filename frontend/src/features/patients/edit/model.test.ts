@@ -137,25 +137,34 @@ describe('medical aid', () => {
     expect(Object.keys(e).sort()).toEqual(['membership_number', 'plan_id'])
   })
 
-  it('private needs nothing else', () => {
+  it('private needs an effective date but nothing else', () => {
     const v = {
       kind: 'private' as const,
       scheme_id: '',
       plan_id: '',
       membership_number: '',
+      effective_date: '2026-01-01',
     }
     expect(changeAidSchema.safeParse(v).success).toBe(true)
-    expect(changeAidRequest(v)).toEqual({ membership_id: null })
+    expect(changeAidRequest(v)).toEqual({
+      membership_id: null,
+      effective_date: '2026-01-01',
+    })
+    expect(
+      Object.keys(issues(changeAidSchema.safeParse({ ...v, effective_date: '' }))),
+    ).toEqual(['effective_date'])
   })
 
-  it('a new medical aid needs scheme, plan and number', () => {
+  it('a new medical aid needs scheme, plan, number and an effective date', () => {
     const v = {
       kind: 'medical_aid' as const,
       scheme_id: '',
       plan_id: '',
       membership_number: '',
+      effective_date: '',
     }
     expect(Object.keys(issues(changeAidSchema.safeParse(v))).sort()).toEqual([
+      'effective_date',
       'membership_number',
       'plan_id',
       'scheme_id',
@@ -166,6 +175,7 @@ describe('medical aid', () => {
         scheme_id: 's',
         plan_id: 'p',
         membership_number: ' ab 1 ',
+        effective_date: '2026-01-01',
       }),
     ).toEqual({
       new_membership: {
@@ -173,6 +183,7 @@ describe('medical aid', () => {
         plan_id: 'p',
         membership_number: 'AB1',
       },
+      effective_date: '2026-01-01',
     })
   })
 })

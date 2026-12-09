@@ -273,6 +273,7 @@ export function ChangeMedicalAidForm({
     scheme_id: '',
     plan_id: '',
     membership_number: '',
+    effective_date: new Date().toISOString().slice(0, 10),
   }
   const form = useAppForm({
     defaultValues: initial,
@@ -379,6 +380,21 @@ export function ChangeMedicalAidForm({
           on this file.
         </p>
       )}
+      <div className="max-w-48">
+        <form.AppField name="effective_date">
+          {(f) => (
+            <f.TextInput
+              label="Effective date"
+              type="date"
+              hint={
+                file.medical_aid
+                  ? 'The current medical aid closes the day before.'
+                  : undefined
+              }
+            />
+          )}
+        </form.AppField>
+      </div>
     </EditForm>
   )
 }

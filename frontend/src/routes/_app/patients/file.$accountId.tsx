@@ -6,6 +6,7 @@ import { Button } from '#/components/ui/Button'
 import { Alert } from '#/components/ui/Field'
 import { Tabs } from '#/components/ui/Tabs'
 import {
+  useMembershipHistory,
   usePatientFile,
   usePerson,
   useSetPatientStatus,
@@ -545,6 +546,7 @@ function MedicalAidTab({
         <p className="text-sm text-muted">
           This file is private: there is no medical aid.
         </p>
+        <MembershipHistory accountId={file.id} />
       </div>
     )
   }
@@ -563,7 +565,38 @@ function MedicalAidTab({
           <span className="tabular-nums">{dependantCode}</span>
         </Field>
       </dl>
+      <MembershipHistory accountId={file.id} />
     </div>
+  )
+}
+
+/** Past medical aid on this file. Hidden entirely when there's none yet
+ * (a brand new file with only its current membership, or none at all). */
+function MembershipHistory({ accountId }: { accountId: string }) {
+  const history = useMembershipHistory(accountId)
+  if (history.isError)
+    return <Alert>{errorMessage(history.error)}</Alert>
+  const past = history.data?.filter((p) => p.valid_to !== null) ?? []
+  if (past.length === 0) return null
+  return (
+    <details className="group">
+      <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-text">
+        Medical aid history ({past.length})
+      </summary>
+      <ul className="mt-3 flex flex-col gap-3 border-l border-border pl-4">
+        {past.map((p) => (
+          <li key={`${p.membership_id}-${p.valid_from}`} className="text-sm">
+            <p className="font-semibold text-text">
+              {p.scheme_name} · {p.plan_name}
+            </p>
+            <p className="font-mono text-muted">{p.membership_number}</p>
+            <p className="text-muted">
+              {formatDate(p.valid_from)} – {formatDate(p.valid_to)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 

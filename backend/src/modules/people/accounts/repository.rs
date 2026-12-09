@@ -1,8 +1,8 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::AccountPatient;
+use super::dto::{AccountPatient, MembershipHistoryEntry};
 
 #[derive(sqlx::FromRow)]
 pub struct AccountRow {
@@ -163,4 +163,113 @@ pub async fn using_membership(conn: &mut PgConnection, tenant_id: Uuid, membersh
         .bind(membership_id)
         .fetch_all(conn)
         .await
+}
+
+// -----------------------------------------------------------------------------
+// Medical aid membership history (account_memberships)
+// -----------------------------------------------------------------------------
+
+/// Every period this account was covered by a membership, newest first.
+pub async fn membership_history(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<Vec<MembershipHistoryEntry>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT am.membership_id, s.name AS scheme_name, pl.name AS plan_name,
+                m.membership_number, m.main_member_person_id, am.valid_from, am.valid_to
+           FROM account_memberships am
+           JOIN medical_aid_memberships m ON m.tenant_id = am.tenant_id AND m.id = am.membership_id
+           JOIN medical_schemes s         ON s.id = m.scheme_id
+           JOIN medical_scheme_plans pl   ON pl.id = m.plan_id
+          WHERE am.tenant_id = $1 AND am.account_id = $2
+          ORDER BY am.valid_from DESC",
+    )
+    .bind(tenant_id)
+    .bind(account_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// The account's open (current) membership period, if any.
+pub async fn current_membership_period(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<Option<(Uuid, NaiveDate)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT membership_id, valid_from FROM account_memberships
+          WHERE tenant_id = $1 AND account_id = $2 AND valid_to IS NULL",
+    )
+    .bind(tenant_id)
+    .bind(account_id)
+    .fetch_optional(conn)
+    .await
+}
+
+/// Close the account's open period. Does nothing if it has none.
+pub async fn close_current_membership_period(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+    valid_to: NaiveDate,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE account_memberships SET valid_to = $3
+          WHERE tenant_id = $1 AND account_id = $2 AND valid_to IS NULL",
+    )
+    .bind(tenant_id)
+    .bind(account_id)
+    .bind(valid_to)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Start a new open period for the account. The caller must have closed
+/// (or never opened) the previous one first, or the deferred constraint
+/// trigger will reject the transaction at commit.
+pub async fn start_membership_period(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+    membership_id: Uuid,
+    valid_from: NaiveDate,
+    created_by: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO account_memberships (tenant_id, account_id, membership_id, valid_from, created_by)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(tenant_id)
+    .bind(account_id)
+    .bind(membership_id)
+    .bind(valid_from)
+    .bind(created_by)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The membership that applied to this account on a given date (for
+/// snapshotting onto a bill raised on that date). `None` on a private
+/// account, or before any membership history exists for it.
+pub async fn membership_on(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+    on_date: NaiveDate,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT membership_id FROM account_memberships
+          WHERE tenant_id = $1 AND account_id = $2
+            AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)
+          ORDER BY valid_from DESC
+          LIMIT 1",
+    )
+    .bind(tenant_id)
+    .bind(account_id)
+    .bind(on_date)
+    .fetch_optional(conn)
+    .await
 }

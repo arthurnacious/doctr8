@@ -1,15 +1,20 @@
 use std::collections::HashSet;
 
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
+use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::{
-    dto::{AccountResponse, AddPatientRequest, MedicalAidRef, NewPatientPerson, PersonRef, UpdateAccountRequest},
+    dto::{
+        AccountResponse, AddPatientRequest, MedicalAidRef, MembershipHistoryEntry, NewPatientPerson, PersonRef,
+        UpdateAccountRequest,
+    },
     repository::{self as repo, AccountRow},
 };
 use crate::{
     common::{
+        audit,
         auth::TenantUser,
         db,
         error::{AppError, AppResult},
@@ -70,10 +75,22 @@ impl AccountsService {
 
         repo::update(&mut tx, t, id, req.guarantor_person_id, req.membership_id, req.status.map(|s| s.as_str()))
             .await?;
+        if let Some(new_membership_id) = req.membership_id {
+            apply_membership_change(&mut tx, t, actor.user_id, id, new_membership_id, req.effective_date).await?;
+        }
         announce_files(&mut tx, &self.bus, t, [id]).await?;
         let updated = load_account(&mut tx, t, id).await?;
         tx.commit().await?;
         Ok(updated)
+    }
+
+    /// Every medical aid this account has had, newest first.
+    pub async fn membership_history(&self, actor: &TenantUser, id: Uuid) -> AppResult<Vec<MembershipHistoryEntry>> {
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        find(&mut tx, actor.tenant_id, id).await?; // 404 if the account doesn't exist
+        let history = repo::membership_history(&mut tx, actor.tenant_id, id).await?;
+        tx.commit().await?;
+        Ok(history)
     }
 
     /// Add an existing or new person as a patient on an existing account.
@@ -211,6 +228,69 @@ pub async fn announce_files(
             bus.publish(conn, &Event::new(tenant_id, EventKind::PatientFileChanged, id).account(id)).await?;
         }
     }
+    Ok(())
+}
+
+/// Close the account's current membership period (if any) and open a new
+/// one, recording the change in the audit log. Does nothing if the
+/// membership isn't actually changing.
+async fn apply_membership_change(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    actor_user_id: Uuid,
+    account_id: Uuid,
+    new_membership_id: Option<Uuid>,
+    effective_date: Option<NaiveDate>,
+) -> AppResult<()> {
+    let current = repo::current_membership_period(conn, tenant_id, account_id).await?;
+    if current.map(|(m, _)| m) == new_membership_id {
+        return Ok(());
+    }
+    let valid_from = effective_date.unwrap_or_else(|| Utc::now().date_naive());
+    if let Some((_, old_valid_from)) = current
+        && valid_from < old_valid_from
+    {
+        return Err(AppError::validation("The new medical aid's start date can't be before the current one's"));
+    }
+    if let Some((_, old_valid_from)) = current {
+        // Contiguous with the new period, except when both start the same
+        // day (a same-day correction), where the old period just ends that
+        // day too rather than being given a negative length.
+        let valid_to = if valid_from > old_valid_from { valid_from.pred_opt().unwrap_or(old_valid_from) } else { old_valid_from };
+        repo::close_current_membership_period(conn, tenant_id, account_id, valid_to).await?;
+    }
+    if let Some(mid) = new_membership_id {
+        repo::start_membership_period(conn, tenant_id, account_id, mid, valid_from, actor_user_id).await?;
+    }
+    audit::record(
+        conn,
+        tenant_id,
+        actor_user_id,
+        "membership.changed",
+        "account",
+        account_id,
+        json!({
+            "old_membership_id": current.map(|(m, _)| m),
+            "new_membership_id": new_membership_id,
+            "valid_from": valid_from,
+        }),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Open the first membership period for a newly created account. Only for
+/// `PatientsService::create_file`, which knows the account has no history
+/// yet — everywhere else goes through `apply_membership_change`.
+pub async fn open_initial_membership_period(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    actor_user_id: Uuid,
+    account_id: Uuid,
+    membership_id: Uuid,
+) -> AppResult<()> {
+    repo::start_membership_period(conn, tenant_id, account_id, membership_id, Utc::now().date_naive(), actor_user_id)
+        .await?;
     Ok(())
 }
 

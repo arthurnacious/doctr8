@@ -26,11 +26,19 @@ pub async fn invoice_account(conn: &mut PgConnection, tenant_id: Uuid, invoice_i
         .await
 }
 
-pub async fn insert_invoice(conn: &mut PgConnection, tenant_id: Uuid, inv: &NewInvoice, invoice_no: i64, by: Uuid) -> Result<Uuid, sqlx::Error> {
+pub async fn insert_invoice(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    inv: &NewInvoice,
+    invoice_no: i64,
+    membership_id: Option<Uuid>,
+    by: Uuid,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO invoices (tenant_id, account_id, patient_id, invoice_no, invoice_date, treating_provider_id,
-                               referring_provider_id, service_centre_id, authorisation_number, total_cents, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
+                               referring_provider_id, service_centre_id, authorisation_number, total_cents,
+                               membership_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
     )
     .bind(tenant_id)
     .bind(inv.account_id)
@@ -42,6 +50,7 @@ pub async fn insert_invoice(conn: &mut PgConnection, tenant_id: Uuid, inv: &NewI
     .bind(inv.service_centre_id)
     .bind(&inv.authorisation_number)
     .bind(inv.total_cents())
+    .bind(membership_id)
     .bind(by)
     .fetch_one(conn)
     .await

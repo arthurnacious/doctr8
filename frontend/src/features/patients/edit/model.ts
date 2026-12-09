@@ -106,6 +106,9 @@ export interface ChangeAidValues {
   scheme_id: string
   plan_id: string
   membership_number: string
+  /** When the change takes effect. The current membership (if any) closes
+   * the day before. */
+  effective_date: string
 }
 
 export const changeAidSchema = z
@@ -114,11 +117,13 @@ export const changeAidSchema = z
     scheme_id: z.string(),
     plan_id: z.string(),
     membership_number: z.string(),
+    effective_date: z.string(),
   })
   .superRefine((v, ctx) => {
-    if (v.kind === 'private') return
     const issue = (path: string, message: string) =>
       ctx.addIssue({ code: 'custom', path: [path], message })
+    if (!v.effective_date) issue('effective_date', 'Choose the effective date')
+    if (v.kind === 'private') return
     if (!v.scheme_id) issue('scheme_id', 'Choose the medical scheme')
     if (!v.plan_id) issue('plan_id', 'Choose the plan')
     if (!MEMBERSHIP.test(v.membership_number.replace(/\s+/g, '')))
@@ -128,13 +133,14 @@ export const changeAidSchema = z
 /** PATCH /accounts/{id} body. */
 export function changeAidRequest(v: ChangeAidValues) {
   return v.kind === 'private'
-    ? { membership_id: null }
+    ? { membership_id: null, effective_date: v.effective_date }
     : {
         new_membership: {
           scheme_id: v.scheme_id,
           plan_id: v.plan_id,
           membership_number: cleanMembershipNumber(v.membership_number),
         },
+        effective_date: v.effective_date,
       }
 }
 

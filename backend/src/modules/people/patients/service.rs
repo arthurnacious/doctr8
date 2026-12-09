@@ -197,6 +197,9 @@ impl PatientsService {
         let (account_id, mode) =
             accounts::repository::insert(&mut tx, t, account_no, guarantor, membership_id, by).await?;
         let mode = FileMode::from_db(&mode)?;
+        if let Some(mid) = membership_id {
+            accounts::service::open_initial_membership_period(&mut tx, t, by, account_id, mid).await?;
+        }
 
         // 4. Patients, checked against the file-mode rules first.
         let mut slots: Vec<Slot> = Vec::with_capacity(patient_ids.len());

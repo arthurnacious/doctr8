@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -12,6 +13,7 @@ use super::{
 };
 use crate::{
     common::{
+        audit,
         auth::TenantUser,
         db,
         error::{AppError, AppResult, on_unique},
@@ -95,6 +97,20 @@ impl MembershipsService {
         repo::update(&mut tx, actor.tenant_id, id, &changes)
             .await
             .map_err(on_unique(MEMBERSHIP_UNIQUES))?;
+        audit::record(
+            &mut tx,
+            actor.tenant_id,
+            actor.user_id,
+            "membership.edited",
+            "medical_aid_membership",
+            id,
+            json!({
+                "plan_id_changed": changes.plan_id.is_some(),
+                "membership_number_changed": changes.membership_number.is_some(),
+                "main_member_changed": changes.main_member_person_id.is_some(),
+            }),
+        )
+        .await?;
         let files = accounts::repository::using_membership(&mut tx, actor.tenant_id, id).await?;
         accounts::service::announce_files(&mut tx, &self.bus, actor.tenant_id, files).await?;
         let membership = load(&mut tx, actor.tenant_id, id).await?;
