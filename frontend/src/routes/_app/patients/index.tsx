@@ -8,6 +8,7 @@ import { Copy, Plus, Search } from 'lucide-react'
 
 import { Button } from '#/components/ui/Button'
 import { Alert, TextField } from '#/components/ui/Field'
+import { SegmentedControl } from '#/components/ui/SegmentedControl'
 import { usePatientList } from '#/features/patients/api'
 import { pageCount, pageSummary } from '#/features/patients/format'
 import { useListQuery } from '#/features/patients/listQuery'
@@ -112,27 +113,15 @@ function PatientList() {
             <Search className="mr-3 size-4 text-subtle" aria-hidden="true" />
           }
         />
-        <fieldset className="md:mb-7">
-          <legend className="mb-1.5 text-sm font-medium text-text">Show</legend>
-          <div className="flex rounded-lg border border-border bg-card p-0.5">
-            {STATUS_OPTIONS.map((o) => (
-              <label
-                key={o.value}
-                className="flex min-h-10 cursor-pointer items-center rounded-md px-3 text-sm text-muted has-[:checked]:bg-raised has-[:checked]:text-text has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
-              >
-                <input
-                  type="radio"
-                  name="status"
-                  value={o.value}
-                  checked={status === o.value}
-                  onChange={() => setSearch({ status: o.value, page: 1 })}
-                  className="sr-only"
-                />
-                {o.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className="md:mb-7">
+          <SegmentedControl
+            legend="Show"
+            name="status"
+            options={STATUS_OPTIONS}
+            value={status}
+            onChange={(next) => setSearch({ status: next, page: 1 })}
+          />
+        </div>
       </div>
 
       {list.isError ? (
