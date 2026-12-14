@@ -23,6 +23,11 @@ pub enum EventKind {
     /// guarantor or medical aid. `id` and `account_id` are the account.
     #[serde(rename = "patient_file.changed")]
     PatientFileChanged,
+    /// A payment, invoice, booking or claim event that moves one of the
+    /// dashboard's numbers. Carries no entity id of its own — `id` is the
+    /// tenant id — since it just tells open dashboards to refetch.
+    #[serde(rename = "dashboard.changed")]
+    DashboardChanged,
 }
 
 impl EventKind {
@@ -34,6 +39,7 @@ impl EventKind {
         Self::RemittanceAllocated,
         Self::AccountBalanceChanged,
         Self::PatientFileChanged,
+        Self::DashboardChanged,
     ];
 
     /// A connection only receives the event if its token holds this.
@@ -46,6 +52,7 @@ impl EventKind {
             | Self::RemittanceAllocated
             | Self::AccountBalanceChanged => Permission::BillingView,
             Self::PatientFileChanged => Permission::PatientsView,
+            Self::DashboardChanged => Permission::ReportsView,
         }
     }
 
@@ -54,7 +61,11 @@ impl EventKind {
     pub const fn tenant_wide(self) -> bool {
         matches!(
             self,
-            Self::ClaimStatusChanged | Self::RemittanceReceived | Self::RemittanceAllocated | Self::PatientFileChanged
+            Self::ClaimStatusChanged
+                | Self::RemittanceReceived
+                | Self::RemittanceAllocated
+                | Self::PatientFileChanged
+                | Self::DashboardChanged
         )
     }
 }
@@ -139,10 +150,15 @@ mod tests {
         assert!(!EventKind::AccountBalanceChanged.tenant_wide(), "balances only go to open account screens");
         assert!(!EventKind::InvoiceCreated.tenant_wide());
         for k in EventKind::ALL {
-            let expected = if *k == EventKind::PatientFileChanged { Permission::PatientsView } else { Permission::BillingView };
+            let expected = match *k {
+                EventKind::PatientFileChanged => Permission::PatientsView,
+                EventKind::DashboardChanged => Permission::ReportsView,
+                _ => Permission::BillingView,
+            };
             assert_eq!(k.required_permission(), expected, "{k:?}");
         }
         assert!(EventKind::PatientFileChanged.tenant_wide(), "patient lists refresh too");
+        assert!(EventKind::DashboardChanged.tenant_wide(), "every open dashboard refetches");
     }
 
     #[test]

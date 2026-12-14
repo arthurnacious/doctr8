@@ -120,6 +120,10 @@ async fn main() -> anyhow::Result<()> {
     let events = common::ws::EventBus::new();
     tokio::spawn(events.clone().listen(pool.clone()));
 
+    // Rolls up yesterday's dashboard numbers for every tenant once now (in
+    // case the last run was missed) and again after every local midnight.
+    tokio::spawn(modules::reporting::service::run_nightly_rollup_loop(pool.clone()));
+
     let bind_addr = config.bind_addr.clone();
     // Spans record method + path only. Query strings and headers are never
     // logged: they can carry patient details or tokens.

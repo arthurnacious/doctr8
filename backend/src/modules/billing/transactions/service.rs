@@ -108,6 +108,7 @@ impl TransactionsService {
         let id = post(&mut tx, t, actor.user_id, &n).await?;
 
         self.bus.publish(&mut tx, &Event::balance_changed(t, p.account_id)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = load(&mut tx, t, id).await?;
         tx.commit().await?;
         Ok(out)
@@ -146,6 +147,7 @@ impl TransactionsService {
         let id = post(&mut tx, t, actor.user_id, &n).await?;
 
         self.bus.publish(&mut tx, &Event::balance_changed(t, r.account_id)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = load(&mut tx, t, id).await?;
         tx.commit().await?;
         Ok(out)
@@ -176,6 +178,7 @@ impl TransactionsService {
         let id = post(&mut tx, t, actor.user_id, &n).await?;
 
         self.bus.publish(&mut tx, &Event::balance_changed(t, j.account_id)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = load(&mut tx, t, id).await?;
         tx.commit().await?;
         Ok(out)
@@ -215,6 +218,7 @@ impl TransactionsService {
         let id = post(&mut tx, t, actor.user_id, &n).await?;
 
         self.bus.publish(&mut tx, &Event::balance_changed(t, account_id)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = load(&mut tx, t, id).await?;
         tx.commit().await?;
         Ok(out)
@@ -246,6 +250,7 @@ impl TransactionsService {
             let e = Event::new(t, EventKind::RemittanceAllocated, remittance_id).account(original.account_id);
             self.bus.publish(&mut tx, &e).await?;
         }
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = load(&mut tx, t, rid).await?;
         tx.commit().await?;
         Ok(out)
@@ -289,6 +294,7 @@ impl TransactionsService {
         }
         let id = repo::insert_remittance(&mut tx, t, &r, actor.user_id).await.map_err(on_unique(REMITTANCE_UNIQUES))?;
         self.bus.publish(&mut tx, &Event::new(t, EventKind::RemittanceReceived, id)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = load_remittance(&mut tx, t, id).await?;
         tx.commit().await?;
         Ok(out)
@@ -355,6 +361,7 @@ impl TransactionsService {
         }
         self.bus.publish(&mut tx, &Event::new(t, EventKind::RemittanceAllocated, id).account(account_id)).await?;
         self.bus.publish(&mut tx, &Event::balance_changed(t, account_id)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
 
         let out = load_remittance(&mut tx, t, id).await?;
         tx.commit().await?;

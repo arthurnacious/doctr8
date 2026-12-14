@@ -138,6 +138,7 @@ impl InvoicesService {
 
         self.bus.publish(&mut tx, &Event::new(t, EventKind::InvoiceCredited, invoice_id).account(account_id).invoice(invoice_id)).await?;
         self.bus.publish(&mut tx, &Event::balance_changed(t, account_id)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = load(&mut tx, t, invoice_id).await?;
         tx.commit().await?;
         Ok(out)
@@ -179,6 +180,7 @@ impl InvoicesService {
         transactions::service::post(&mut tx, t, actor.user_id, &record).await?;
 
         self.bus.publish(&mut tx, &claim_event(t, claim_id, invoice_id, account_id, ClaimStatus::Submitted)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = repo::find_claim(&mut tx, t, claim_id).await?.ok_or(AppError::NotFound("claim"))?;
         tx.commit().await?;
         Ok(out)
@@ -196,6 +198,7 @@ impl InvoicesService {
         }
         repo::set_claim_status(&mut tx, t, claim_id, req.status.as_str(), reason.as_deref()).await?;
         self.bus.publish(&mut tx, &claim_event(t, claim_id, claim.invoice_id, claim.account_id, req.status)).await?;
+        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
         let out = repo::find_claim(&mut tx, t, claim_id).await?.ok_or(AppError::NotFound("claim"))?;
         tx.commit().await?;
         Ok(out)
@@ -353,6 +356,7 @@ pub async fn post_invoice(tx: &mut PgConnection, bus: &EventBus, actor: &TenantU
 
     bus.publish(&mut *tx, &Event::new(t, EventKind::InvoiceCreated, invoice_id).account(inv.account_id).invoice(invoice_id)).await?;
     bus.publish(&mut *tx, &Event::balance_changed(t, inv.account_id)).await?;
+    bus.publish(&mut *tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
 
     Ok(invoice_id)
 }

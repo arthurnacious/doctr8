@@ -25,6 +25,7 @@ use crate::{
             memberships::service::MembershipsService, patients::service::PatientsService,
             persons::service::PersonsService,
         },
+        reporting::service::ReportingService,
     },
 };
 
@@ -54,6 +55,7 @@ pub struct AppState {
     pub appointment_types: AppointmentTypesService,
     pub locations: LocationsService,
     pub schedules: SchedulesService,
+    pub reporting: ReportingService,
 }
 
 impl AppState {
@@ -87,6 +89,7 @@ impl AppState {
             appointment_types: AppointmentTypesService::new(pool.clone()),
             locations: LocationsService::new(pool.clone()),
             schedules: SchedulesService::new(pool.clone()),
+            reporting: ReportingService::new(pool.clone()),
             documents: DocumentsService::new(pool, events.clone(), ObjectStore::new(&config.s3)),
             events,
             jwt,

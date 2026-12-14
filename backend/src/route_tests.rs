@@ -150,6 +150,16 @@ fn routes() -> Vec<(Method, String, Guard)> {
         r(Method::GET, "/working-hour-exceptions", Requires(P::DiaryView)),
         r(Method::POST, "/locations/{location_id}/working-hour-exceptions", Requires(P::BookingManageSettings)),
         r(Method::DELETE, "/working-hour-exceptions/{id}", Requires(P::BookingManageSettings)),
+        r(Method::GET, "/reports/kpis", Requires(P::ReportsView)),
+        r(Method::GET, "/reports/cashflow", Requires(P::ReportsView)),
+        r(Method::GET, "/reports/registrations", Requires(P::ReportsView)),
+        r(Method::GET, "/reports/debtors-ageing", Requires(P::ReportsView)),
+        r(Method::GET, "/reports/claims-funnel", Requires(P::ReportsView)),
+        r(Method::GET, "/reports/claims-funnel/rejection-reasons", Requires(P::ReportsView)),
+        r(Method::GET, "/reports/revenue/practitioners", Requires(P::ReportsFinancial)),
+        r(Method::GET, "/reports/revenue/medical-aids", Requires(P::ReportsView)),
+        r(Method::GET, "/reports/revenue/tariffs", Requires(P::ReportsView)),
+        r(Method::GET, "/reports/revenue/icd10-chapters", Requires(P::ReportsView)),
     ]
 }
 

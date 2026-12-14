@@ -3,6 +3,7 @@ pub mod billing;
 pub mod booking;
 pub mod coding;
 pub mod people;
+pub mod reporting;
 
 use axum::{Router, routing::get};
 
@@ -16,5 +17,6 @@ pub fn router() -> Router<AppState> {
         .merge(coding::router())
         .merge(billing::router())
         .merge(booking::router())
+        .merge(reporting::router())
         .merge(crate::common::ws::router())
 }

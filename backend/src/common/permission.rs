@@ -79,6 +79,8 @@ define_permissions! {
     AppointmentsManage     => "appointments.manage"     : "Move or cancel any appointment, not just the ones you booked",
     AppointmentsOverbook   => "appointments.overbook"   : "Book an appointment over an already-booked slot",
     BookingManageSettings  => "booking.manage_settings" : "Manage appointment types, locations, rooms and working hours",
+    ReportsView     => "reports.view"      : "View practice reports and dashboards",
+    ReportsFinancial => "reports.financial" : "View revenue broken down by practitioner",
 }
 
 impl Serialize for Permission {
