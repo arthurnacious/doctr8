@@ -15,6 +15,10 @@ use crate::{
             drafts::service::DraftsService, invoices::service::InvoicesService, providers::service::ProvidersService,
             statements::service::StatementsService, transactions::service::TransactionsService,
         },
+        booking::{
+            appointment_types::service::AppointmentTypesService, locations::service::LocationsService,
+            schedules::service::SchedulesService,
+        },
         coding::service::CodingService,
         people::{
             accounts::service::AccountsService, consent::service::ConsentService, documents::service::DocumentsService,
@@ -47,6 +51,9 @@ pub struct AppState {
     pub statements: StatementsService,
     pub documents: DocumentsService,
     pub consent: ConsentService,
+    pub appointment_types: AppointmentTypesService,
+    pub locations: LocationsService,
+    pub schedules: SchedulesService,
 }
 
 impl AppState {
@@ -77,6 +84,9 @@ impl AppState {
             transactions: TransactionsService::new(pool.clone(), events.clone()),
             statements: StatementsService::new(pool.clone()),
             consent: ConsentService::new(pool.clone(), events.clone()),
+            appointment_types: AppointmentTypesService::new(pool.clone()),
+            locations: LocationsService::new(pool.clone()),
+            schedules: SchedulesService::new(pool.clone()),
             documents: DocumentsService::new(pool, events.clone(), ObjectStore::new(&config.s3)),
             events,
             jwt,

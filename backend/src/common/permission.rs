@@ -74,6 +74,11 @@ define_permissions! {
     DocumentsManage => "documents.manage" : "Upload and remove patient documents",
     ConsentView     => "consent.view"     : "View a patient's POPIA consent history",
     ConsentManage   => "consent.manage"   : "Record a patient's consent or its withdrawal",
+    DiaryView              => "diary.view"              : "View the appointment diary",
+    AppointmentsBook       => "appointments.book"       : "Book appointments",
+    AppointmentsManage     => "appointments.manage"     : "Move or cancel any appointment, not just the ones you booked",
+    AppointmentsOverbook   => "appointments.overbook"   : "Book an appointment over an already-booked slot",
+    BookingManageSettings  => "booking.manage_settings" : "Manage appointment types, locations, rooms and working hours",
 }
 
 impl Serialize for Permission {

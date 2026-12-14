@@ -134,6 +134,22 @@ fn routes() -> Vec<(Method, String, Guard)> {
         r(Method::POST, "/remittances/{id}/allocations", Requires(P::PaymentsManage)),
         // billing: statements
         r(Method::GET, "/accounts/{id}/statement", Requires(P::BillingView)),
+        // booking: setup data
+        r(Method::GET, "/appointment-types", Requires(P::DiaryView)),
+        r(Method::POST, "/appointment-types", Requires(P::BookingManageSettings)),
+        r(Method::PUT, "/appointment-types/{id}", Requires(P::BookingManageSettings)),
+        r(Method::GET, "/locations", Requires(P::DiaryView)),
+        r(Method::POST, "/locations", Requires(P::BookingManageSettings)),
+        r(Method::PUT, "/locations/{id}", Requires(P::BookingManageSettings)),
+        r(Method::GET, "/locations/{location_id}/rooms", Requires(P::DiaryView)),
+        r(Method::POST, "/locations/{location_id}/rooms", Requires(P::BookingManageSettings)),
+        r(Method::PUT, "/rooms/{id}", Requires(P::BookingManageSettings)),
+        r(Method::GET, "/providers/{provider_id}/working-hours", Requires(P::DiaryView)),
+        r(Method::POST, "/providers/{provider_id}/working-hours", Requires(P::BookingManageSettings)),
+        r(Method::DELETE, "/working-hours/{id}", Requires(P::BookingManageSettings)),
+        r(Method::GET, "/working-hour-exceptions", Requires(P::DiaryView)),
+        r(Method::POST, "/locations/{location_id}/working-hour-exceptions", Requires(P::BookingManageSettings)),
+        r(Method::DELETE, "/working-hour-exceptions/{id}", Requires(P::BookingManageSettings)),
     ]
 }
 
