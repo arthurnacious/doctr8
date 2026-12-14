@@ -3,9 +3,10 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, FileText, Pencil, Plus } from 'lucide-react'
 
 import { Button } from '#/components/ui/Button'
-import { Alert } from '#/components/ui/Field'
+import { Alert, TextField } from '#/components/ui/Field'
 import { Tabs } from '#/components/ui/Tabs'
 import {
+  useMarkDeceased,
   useMembershipHistory,
   usePatientFile,
   usePerson,
@@ -22,6 +23,7 @@ import {
 } from '#/features/patients/edit/EditForms'
 import { friendlyError } from '#/features/patients/errors'
 import { DocumentsTab } from '#/features/patients/documents/DocumentsTab'
+import { ConsentTab } from '#/features/patients/consent/ConsentTab'
 import { InvoiceTable } from '#/features/billing/InvoiceTable'
 import { useAccountInvoices } from '#/features/billing/api'
 import { AccountPayment } from '#/features/billing/corrections/InvoiceActions'
@@ -31,6 +33,7 @@ import {
   FILE_MODE_HELP,
   FILE_MODE_LABELS,
   ID_TYPE_LABELS,
+  INACTIVE_REASON_LABELS,
   SEX_LABELS,
   formatAddress,
   formatDate,
@@ -39,12 +42,17 @@ import {
 import { ApiError, errorMessage } from '#/lib/api/errors'
 import { useCan } from '#/lib/auth/session'
 import type { ReactNode } from 'react'
-import type { PatientFile, PersonDetails } from '#/features/patients/types'
+import type {
+  InactiveReason,
+  PatientFile,
+  PersonDetails,
+} from '#/features/patients/types'
 
 const TABS = [
   { id: 'details', label: 'Details' },
   { id: 'medical-aid', label: 'Medical aid' },
   { id: 'documents', label: 'Documents' },
+  { id: 'consent', label: 'Consent' },
   { id: 'visits', label: 'Visits' },
   { id: 'billing', label: 'Billing' },
 ] as const
@@ -206,6 +214,9 @@ function PatientFilePage() {
               )}
               {tab === 'documents' && (
                 <DocumentsTab key={selected.person_id} personId={selected.person_id} />
+              )}
+              {tab === 'consent' && (
+                <ConsentTab key={selected.person_id} personId={selected.person_id} />
               )}
               {tab === 'visits' && (
                 <p className="py-6 text-sm text-muted">
@@ -731,7 +742,9 @@ function AddDependant({
   )
 }
 
-/** Active/inactive, with a confirmation step before marking inactive. */
+type StatusAction = 'inactive' | 'deceased'
+
+/** Active/inactive, with a confirmation step before marking inactive or deceased. */
 function StatusControl({
   accountId,
   patient,
@@ -741,22 +754,28 @@ function StatusControl({
 }) {
   const canEdit = useCan('patients.manage')
   const set = useSetPatientStatus(accountId)
-  const [confirming, setConfirming] = useState(false)
+  const deceased = useMarkDeceased(accountId)
+  const [confirming, setConfirming] = useState<StatusAction | null>(null)
+  const [reason, setReason] = useState<InactiveReason>('moved')
+  const [dateOfDeath, setDateOfDeath] = useState(todayInSA())
   if (!canEdit) return null
-
-  const change = (status: 'active' | 'inactive') =>
-    set.mutate(
-      { patientId: patient.patient_id, status },
-      { onSuccess: () => setConfirming(false) },
-    )
 
   if (patient.status === 'inactive') {
     return (
       <div className="flex flex-col items-end gap-2">
+        {patient.inactive_reason && (
+          <p className="text-sm text-muted">
+            {INACTIVE_REASON_LABELS[patient.inactive_reason]}
+            {patient.date_of_death &&
+              ` · ${formatDate(patient.date_of_death)}`}
+          </p>
+        )}
         <Button
           variant="secondary"
           busy={set.isPending}
-          onClick={() => change('active')}
+          onClick={() =>
+            set.mutate({ patientId: patient.patient_id, status: 'active' })
+          }
         >
           Mark active
         </Button>
@@ -766,9 +785,54 @@ function StatusControl({
   }
   if (!confirming) {
     return (
-      <Button variant="secondary" onClick={() => setConfirming(true)}>
-        Mark inactive
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        <Button variant="secondary" onClick={() => setConfirming('inactive')}>
+          Mark inactive
+        </Button>
+        <Button variant="secondary" onClick={() => setConfirming('deceased')}>
+          Mark deceased
+        </Button>
+      </div>
+    )
+  }
+  if (confirming === 'deceased') {
+    return (
+      <div
+        role="group"
+        aria-label="Confirm marking deceased"
+        className="flex w-full flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:max-w-md"
+      >
+        <p className="text-sm text-text">
+          Mark {fullName(patient)} deceased? Every active file for this person
+          will be marked inactive. This can't be undone.
+        </p>
+        <TextField
+          label="Date of death"
+          type="date"
+          value={dateOfDeath}
+          max={todayInSA()}
+          onChange={(e) => setDateOfDeath(e.target.value)}
+        />
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="danger"
+            busy={deceased.isPending}
+            onClick={() =>
+              deceased.mutate(
+                { patientId: patient.patient_id, date_of_death: dateOfDeath },
+                { onSuccess: () => setConfirming(null) },
+              )
+            }
+            autoFocus
+          >
+            Mark deceased
+          </Button>
+          <Button variant="secondary" onClick={() => setConfirming(null)}>
+            Cancel
+          </Button>
+        </div>
+        {deceased.error ? <Alert>{friendlyError(deceased.error)}</Alert> : null}
+      </div>
     )
   }
   return (
@@ -781,16 +845,38 @@ function StatusControl({
         Mark {fullName(patient)} inactive? They stay on this file and can be
         found with the Inactive filter. You can mark them active again.
       </p>
+      <div>
+        <label
+          htmlFor="inactive-reason"
+          className="mb-1.5 block text-sm font-medium text-text"
+        >
+          Reason
+        </label>
+        <select
+          id="inactive-reason"
+          value={reason}
+          onChange={(e) => setReason(e.target.value as InactiveReason)}
+          className="block min-h-11 w-full max-w-48 rounded-lg border border-border bg-card px-3 text-base text-text hover:border-border-strong"
+        >
+          <option value="moved">Moved</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
       <div className="flex flex-wrap gap-3">
         <Button
           variant="danger"
           busy={set.isPending}
-          onClick={() => change('inactive')}
+          onClick={() =>
+            set.mutate(
+              { patientId: patient.patient_id, status: 'inactive', reason },
+              { onSuccess: () => setConfirming(null) },
+            )
+          }
           autoFocus
         >
           Mark inactive
         </Button>
-        <Button variant="secondary" onClick={() => setConfirming(false)}>
+        <Button variant="secondary" onClick={() => setConfirming(null)}>
           Cancel
         </Button>
       </div>

@@ -9,6 +9,7 @@ import { api } from '#/lib/api/client'
 import type { CreateFileRequest } from './new-file/model'
 import type {
   FileMode,
+  InactiveReason,
   MembershipHistoryEntry,
   PatientFile,
   PatientPage,
@@ -254,14 +255,34 @@ export function useMovePatient(sourceAccountId: string) {
   })
 }
 
-/** PUT /patients/{id}/status. */
+/** PUT /patients/{id}/status. A reason only makes sense alongside "inactive". */
 export function useSetPatientStatus(accountId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { patientId: string; status: PatientStatus }) =>
+    mutationFn: (v: {
+      patientId: string
+      status: PatientStatus
+      reason?: InactiveReason
+    }) =>
       api(`/patients/${v.patientId}/status`, {
         method: 'PUT',
-        json: { status: v.status },
+        json: { status: v.status, reason: v.reason },
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: patientKeys.file(accountId) })
+      void qc.invalidateQueries({ queryKey: patientKeys.lists() })
+    },
+  })
+}
+
+/** PUT /patients/{id}/deceased: marks every active file this person has. */
+export function useMarkDeceased(accountId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { patientId: string; date_of_death: string }) =>
+      api(`/patients/${v.patientId}/deceased`, {
+        method: 'PUT',
+        json: { date_of_death: v.date_of_death },
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: patientKeys.file(accountId) })

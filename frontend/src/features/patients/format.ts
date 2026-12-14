@@ -1,5 +1,12 @@
 /** Display helpers for patient data. Pure functions; never log their input. */
-import type { DocType, FileMode, IdType, Sex } from './types'
+import type {
+  ConsentType,
+  DocType,
+  FileMode,
+  IdType,
+  InactiveReason,
+  Sex,
+} from './types'
 
 const dateFormat = new Intl.DateTimeFormat('en-ZA', {
   day: '2-digit',
@@ -111,6 +118,18 @@ export const DOC_TYPE_LABELS: Record<DocType, string> = {
   referral_letter: 'Referral letter',
   report: 'Report',
   consent_form: 'Consent form',
+  other: 'Other',
+}
+
+export const CONSENT_TYPE_LABELS: Record<ConsentType, string> = {
+  processing: 'Processing personal information',
+  share_with_medical_aid: 'Sharing with medical aid',
+  marketing: 'Marketing communication',
+}
+
+export const INACTIVE_REASON_LABELS: Record<InactiveReason, string> = {
+  moved: 'Moved',
+  deceased: 'Deceased',
   other: 'Other',
 }
 

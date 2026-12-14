@@ -63,6 +63,7 @@ test.describe('patient file', () => {
       'Details',
       'Medical aid',
       'Documents',
+      'Consent',
       'Visits',
       'Billing',
     ])
@@ -80,6 +81,12 @@ test.describe('patient file', () => {
     // Reception can't see documents either.
     await expect(page.getByRole('tabpanel')).toHaveText(
       "You don't have access to documents in this practice.",
+    )
+
+    await page.keyboard.press('ArrowRight')
+    // Nor POPIA consent records.
+    await expect(page.getByRole('tabpanel')).toHaveText(
+      "You don't have access to POPIA consent records in this practice.",
     )
 
     await page.keyboard.press('ArrowRight')

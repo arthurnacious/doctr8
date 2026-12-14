@@ -2,6 +2,7 @@
 
 export type PatientStatus = 'active' | 'inactive'
 export type StatusFilter = PatientStatus | 'all'
+export type InactiveReason = 'moved' | 'deceased' | 'other'
 
 export interface MainMemberRef {
   person_id: string
@@ -65,6 +66,9 @@ export interface PatientFile {
     last_name: string
     dependant_code: string
     status: PatientStatus
+    /** moved | deceased | other | null */
+    inactive_reason: InactiveReason | null
+    date_of_death: string | null
   }>
   created_at: string
   updated_at: string
@@ -176,4 +180,22 @@ export interface Document {
 export interface DownloadLink {
   url: string
   expires_in_secs: number
+}
+
+export type ConsentType = 'processing' | 'share_with_medical_aid' | 'marketing'
+export type ConsentStatus = 'given' | 'withdrawn'
+
+/**
+ * One consent event, given or withdrawn. Append-only: the current state for
+ * a consent_type is just its latest row (the list comes back newest first).
+ * GET/POST /persons/{id}/consent
+ */
+export interface ConsentRecord {
+  id: string
+  person_id: string
+  consent_type: ConsentType
+  status: ConsentStatus
+  note: string | null
+  recorded_by: string | null
+  recorded_at: string
 }
