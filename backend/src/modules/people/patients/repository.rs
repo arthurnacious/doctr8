@@ -29,7 +29,8 @@ pub async fn insert(
 
 pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<PatientResponse>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT pt.id, pt.person_id, pt.account_id, a.account_no, pt.dependant_code, pt.status, pt.created_at, pt.updated_at
+        "SELECT pt.id, pt.person_id, pt.account_id, a.account_no, pt.dependant_code, pt.status, pt.inactive_reason,
+                pt.created_at, pt.updated_at
            FROM patients pt
            JOIN accounts a ON a.tenant_id = pt.tenant_id AND a.id = pt.account_id
           WHERE pt.tenant_id = $1 AND pt.id = $2",
@@ -153,16 +154,24 @@ pub async fn update_code_for_person(
     Ok(())
 }
 
-pub async fn set_status(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, status: &str) -> Result<bool, sqlx::Error> {
+pub async fn set_status(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    status: &str,
+    reason: Option<&str>,
+) -> Result<bool, sqlx::Error> {
     let r = sqlx::query(
         "UPDATE patients
             SET status = $3,
-                inactive_at = CASE WHEN $3 = 'inactive' THEN COALESCE(inactive_at, now()) ELSE NULL END
+                inactive_at = CASE WHEN $3 = 'inactive' THEN COALESCE(inactive_at, now()) ELSE NULL END,
+                inactive_reason = CASE WHEN $3 = 'inactive' THEN $4 ELSE NULL END
           WHERE tenant_id = $1 AND id = $2",
     )
     .bind(tenant_id)
     .bind(id)
     .bind(status)
+    .bind(reason)
     .execute(conn)
     .await?;
     Ok(r.rows_affected() == 1)

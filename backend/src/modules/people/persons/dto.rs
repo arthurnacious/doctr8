@@ -198,6 +198,9 @@ pub struct PersonResponse {
     pub last_name: String,
     pub preferred_name: Option<String>,
     pub date_of_birth: Option<NaiveDate>,
+    /// Set once by `mark_deceased`; never cleared, and untouched by editing
+    /// the rest of the person's details.
+    pub date_of_death: Option<NaiveDate>,
     pub sex: Option<String>,
     pub id_type: Option<String>,
     pub id_number: Option<String>,

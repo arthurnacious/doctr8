@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        CreatePatientFileRequest, FileSettings, MainMemberRef, MedicalAidSource, MovePatientRequest, MoveTarget,
-        Party, PatientListItem, PatientPage, PatientResponse, PatientSearchRequest, PersonSource, SetStatusRequest,
-        UpdatePatientRequest, mask_id_number,
+        CreatePatientFileRequest, DeceasedRequest, FileSettings, MainMemberRef, MedicalAidSource, MovePatientRequest,
+        MoveTarget, Party, PatientListItem, PatientPage, PatientResponse, PatientSearchRequest, PersonSource,
+        SetStatusRequest, UpdatePatientRequest, mask_id_number,
     },
     repository as repo,
 };
@@ -89,15 +89,69 @@ impl PatientsService {
 
     /// Mark a patient active or inactive. Nothing is removed from the file.
     pub async fn set_status(&self, actor: &TenantUser, id: Uuid, req: SetStatusRequest) -> AppResult<PatientResponse> {
+        let set = req.validate()?;
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        if !repo::set_status(&mut tx, t, id, req.status.as_str()).await? {
+        let reason = set.reason.map(|r| r.as_str());
+        if !repo::set_status(&mut tx, t, id, set.status.as_str(), reason).await? {
             return Err(AppError::NotFound("patient"));
         }
         let patient = find(&mut tx, t, id).await?;
+        audit::record(
+            &mut tx,
+            t,
+            actor.user_id,
+            "patient.status_changed",
+            "patient",
+            id,
+            json!({ "status": patient.status, "reason": reason }),
+        )
+        .await?;
         accounts::service::announce_files(&mut tx, &self.bus, t, [patient.account_id]).await?;
         tx.commit().await?;
         Ok(patient)
+    }
+
+    /// Record a person's death: every patient row still active for them
+    /// (they can appear on more than one file) is marked inactive with
+    /// reason "deceased", and the date is recorded against the person
+    /// itself, since it's true everywhere they appear.
+    pub async fn mark_deceased(&self, actor: &TenantUser, id: Uuid, req: DeceasedRequest) -> AppResult<PatientResponse> {
+        let date_of_death = req.validate()?;
+        let t = actor.tenant_id;
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        let patient = find(&mut tx, t, id).await?;
+
+        let person = persons::repository::find(&mut tx, t, patient.person_id).await?.ok_or(AppError::NotFound("person"))?;
+        if let Some(dob) = person.date_of_birth
+            && date_of_death < dob
+        {
+            return Err(AppError::validation("Date of death can't be before date of birth"));
+        }
+        persons::repository::set_date_of_death(&mut tx, t, patient.person_id, date_of_death).await?;
+
+        let affected = persons::repository::active_patient_ids_for_person(&mut tx, t, patient.person_id).await?;
+        let mut account_ids = std::collections::BTreeSet::new();
+        for patient_id in &affected {
+            repo::set_status(&mut tx, t, *patient_id, "inactive", Some("deceased")).await?;
+            let p = find(&mut tx, t, *patient_id).await?;
+            account_ids.insert(p.account_id);
+        }
+
+        audit::record(
+            &mut tx,
+            t,
+            actor.user_id,
+            "person.deceased",
+            "person",
+            patient.person_id,
+            json!({ "date_of_death": date_of_death, "patients_affected": affected.len() }),
+        )
+        .await?;
+        accounts::service::announce_files(&mut tx, &self.bus, t, account_ids).await?;
+        let result = find(&mut tx, t, id).await?;
+        tx.commit().await?;
+        Ok(result)
     }
 
     /// Move a patient to another file: an existing account (e.g. a child
@@ -150,7 +204,7 @@ impl PatientsService {
         let new_id = repo::insert(&mut tx, t, patient.person_id, target_account_id, &code, by)
             .await
             .map_err(on_unique(PATIENT_UNIQUES))?;
-        repo::set_status(&mut tx, t, id, "inactive").await?;
+        repo::set_status(&mut tx, t, id, "inactive", Some("moved")).await?;
 
         audit::record(
             &mut tx,

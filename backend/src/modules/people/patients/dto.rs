@@ -144,6 +144,10 @@ pub struct FileSettings {
 #[derive(Deserialize)]
 pub struct SetStatusRequest {
     pub status: PatientStatus,
+    /// Only meaningful (and only ever stored) alongside `Inactive`; sent
+    /// with `Active` is a validation error, not silently ignored.
+    #[serde(default)]
+    pub reason: Option<InactiveReason>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -162,6 +166,58 @@ impl PatientStatus {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InactiveReason {
+    Moved,
+    Deceased,
+    Other,
+}
+
+impl InactiveReason {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Moved => "moved",
+            Self::Deceased => "deceased",
+            Self::Other => "other",
+        }
+    }
+}
+
+pub struct SetStatus {
+    pub status: PatientStatus,
+    pub reason: Option<InactiveReason>,
+}
+
+impl SetStatusRequest {
+    pub fn validate(self) -> AppResult<SetStatus> {
+        if self.status == PatientStatus::Active && self.reason.is_some() {
+            return Err(AppError::validation("reason can only be given when marking a patient inactive"));
+        }
+        Ok(SetStatus { status: self.status, reason: self.reason })
+    }
+}
+
+/// POST /patients/{id}/deceased — a person's death, reflected on every
+/// patient row they appear on, not just this one.
+#[derive(Deserialize)]
+pub struct DeceasedRequest {
+    pub date_of_death: NaiveDate,
+}
+
+impl DeceasedRequest {
+    pub fn validate(self) -> AppResult<NaiveDate> {
+        let today = Utc::now().date_naive();
+        if self.date_of_death > today {
+            return Err(AppError::validation("Date of death can't be in the future"));
+        }
+        if self.date_of_death < NaiveDate::from_ymd_opt(1900, 1, 1).unwrap() {
+            return Err(AppError::validation("Date of death is too far in the past"));
+        }
+        Ok(self.date_of_death)
+    }
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct PatientResponse {
     pub id: Uuid,
@@ -171,6 +227,8 @@ pub struct PatientResponse {
     pub dependant_code: String,
     /// active | inactive
     pub status: String,
+    /// moved | deceased | other | null
+    pub inactive_reason: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

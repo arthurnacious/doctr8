@@ -46,7 +46,7 @@ curl -sf "127.0.0.1:$API_PORT/health" >/dev/null || { echo "API did not start:";
 
 set +e
 status=0
-for suite in access people billing documents; do
+for suite in access people billing documents consent; do
   echo "##### $suite"
   "$ROOT/tests/e2e/$suite.sh" "http://127.0.0.1:$API_PORT" "$PSQL" | tee "$WORK/$suite.result"
   grep -q 'RESULT: .* 0 failed' "$WORK/$suite.result" || status=1
@@ -54,7 +54,7 @@ done
 
 # Personal details used by the suites must never reach the API log.
 echo "##### privacy"
-PII='Nkosi|Thandi|Dlamini|Mokoena|Khumalo|Zanele|Mthembu|Bongani|12 Long St|9002150123088|8507045000086|8001015009087|1203105000086|0825551234|thabo@example|Palesa'
+PII='Nkosi|Thandi|Dlamini|Mokoena|Khumalo|Zanele|Mthembu|Bongani|12 Long St|9002150123088|8507045000086|8001015009087|1203105000086|0825551234|thabo@example|Palesa|Mokhele'
 if grep -Eiq "$PII" "$WORK/api.log"; then
   echo "  FAIL personal details found in API log:"; grep -Eio "$PII" "$WORK/api.log" | sort | uniq -c
   status=1

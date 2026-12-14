@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        CreatePatientFileRequest, FileSettings, MovePatientRequest, PatientPage, PatientResponse, PatientSearchRequest,
-        SetStatusRequest, UpdatePatientRequest,
+        CreatePatientFileRequest, DeceasedRequest, FileSettings, MovePatientRequest, PatientPage, PatientResponse,
+        PatientSearchRequest, SetStatusRequest, UpdatePatientRequest,
     },
     service::PatientsService,
 };
@@ -66,6 +66,15 @@ pub async fn move_patient(
     Json(req): Json<MovePatientRequest>,
 ) -> AppResult<Json<PatientResponse>> {
     Ok(Json(svc.move_patient(&auth, id, req).await?))
+}
+
+pub async fn mark_deceased(
+    State(svc): State<PatientsService>,
+    auth: Require<perm::PatientsManage>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<DeceasedRequest>,
+) -> AppResult<Json<PatientResponse>> {
+    Ok(Json(svc.mark_deceased(&auth, id, req).await?))
 }
 
 /// A patient file (the account) as patient staff see it: who pays, the

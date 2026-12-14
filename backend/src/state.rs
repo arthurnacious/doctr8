@@ -17,7 +17,7 @@ use crate::{
         },
         coding::service::CodingService,
         people::{
-            accounts::service::AccountsService, documents::service::DocumentsService,
+            accounts::service::AccountsService, consent::service::ConsentService, documents::service::DocumentsService,
             memberships::service::MembershipsService, patients::service::PatientsService,
             persons::service::PersonsService,
         },
@@ -46,6 +46,7 @@ pub struct AppState {
     pub transactions: TransactionsService,
     pub statements: StatementsService,
     pub documents: DocumentsService,
+    pub consent: ConsentService,
 }
 
 impl AppState {
@@ -75,6 +76,7 @@ impl AppState {
             drafts: DraftsService::new(pool.clone(), events.clone()),
             transactions: TransactionsService::new(pool.clone(), events.clone()),
             statements: StatementsService::new(pool.clone()),
+            consent: ConsentService::new(pool.clone(), events.clone()),
             documents: DocumentsService::new(pool, events.clone(), ObjectStore::new(&config.s3)),
             events,
             jwt,

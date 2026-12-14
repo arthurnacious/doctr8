@@ -1,9 +1,10 @@
+use chrono::NaiveDate;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::dto::{DuplicateCandidate, NewPerson, PersonFile, PersonResponse, PersonSummary, SearchTerms};
 
-const COLUMNS: &str = "id, title, first_name, last_name, preferred_name, date_of_birth, sex,
+const COLUMNS: &str = "id, title, first_name, last_name, preferred_name, date_of_birth, date_of_death, sex,
     id_type, id_number, id_country, email::text AS email, mobile, home_phone,
     address_line1, address_line2, suburb, city, postal_code, merged_into_person_id, created_at, updated_at";
 
@@ -235,6 +236,12 @@ pub async fn repoint(conn: &mut PgConnection, tenant_id: Uuid, from: Uuid, to: U
         .bind(tenant_id)
         .bind(from)
         .bind(to)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("UPDATE consent_records SET person_id = $3 WHERE tenant_id = $1 AND person_id = $2")
+        .bind(tenant_id)
+        .bind(from)
+        .bind(to)
         .execute(conn)
         .await?;
     Ok(())
@@ -248,4 +255,35 @@ pub async fn mark_merged(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, int
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Records the fact against the person: true everywhere they appear, not
+/// just on one file. Never cleared once set.
+pub async fn set_date_of_death(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    date_of_death: NaiveDate,
+) -> Result<bool, sqlx::Error> {
+    let r = sqlx::query("UPDATE persons SET date_of_death = $3 WHERE tenant_id = $1 AND id = $2")
+        .bind(tenant_id)
+        .bind(id)
+        .bind(date_of_death)
+        .execute(conn)
+        .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// Every patient row still active for this person (they can appear on more
+/// than one file), so a death is reflected wherever they're seen.
+pub async fn active_patient_ids_for_person(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM patients WHERE tenant_id = $1 AND person_id = $2 AND status = 'active'")
+        .bind(tenant_id)
+        .bind(person_id)
+        .fetch_all(conn)
+        .await
 }

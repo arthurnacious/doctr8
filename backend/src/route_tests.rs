@@ -83,6 +83,10 @@ fn routes() -> Vec<(Method, String, Guard)> {
         r(Method::GET, "/patient-files/{id}", Requires(P::PatientsView)),
         r(Method::GET, "/patient-files/settings", Requires(P::PatientsView)),
         r(Method::PUT, "/patients/{id}/status", Requires(P::PatientsManage)),
+        r(Method::PUT, "/patients/{id}/move", Requires(P::PatientsManage)),
+        r(Method::PUT, "/patients/{id}/deceased", Requires(P::PatientsManage)),
+        r(Method::POST, "/persons/{id}/consent", Requires(P::ConsentManage)),
+        r(Method::GET, "/persons/{id}/consent", Requires(P::ConsentView)),
         // coding reference
         r(Method::GET, "/coding/icd10", InPractice),
         r(Method::GET, "/coding/tariffs", InPractice),

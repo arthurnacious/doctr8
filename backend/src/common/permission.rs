@@ -72,6 +72,8 @@ define_permissions! {
     PeopleMerge    => "people.merge"     : "Find duplicate people and merge their records",
     DocumentsView   => "documents.view"   : "View patient documents",
     DocumentsManage => "documents.manage" : "Upload and remove patient documents",
+    ConsentView     => "consent.view"     : "View a patient's POPIA consent history",
+    ConsentManage   => "consent.manage"   : "Record a patient's consent or its withdrawal",
 }
 
 impl Serialize for Permission {

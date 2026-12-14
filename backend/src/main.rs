@@ -327,11 +327,25 @@ async fn seed_patients(
         bd.persons.push((patient.person_id, created_at, updated_at));
         bd.accounts.push((file.id, created_at, updated_at));
 
-        // ~8% of patients have since moved away or passed on.
+        // ~8% of patients have since moved away, passed on, or otherwise
+        // stopped being seen.
         let inactive_at = if rng.gen_range(0..100) < 8 {
-            patients_svc
-                .set_status(&actor, patient.patient_id, patients::dto::SetStatusRequest { status: patients::dto::PatientStatus::Inactive })
-                .await?;
+            let roll = rng.gen_range(0..100);
+            if roll < 20 {
+                let date_of_death = touched_after(rng, created_at, now).date_naive();
+                patients_svc
+                    .mark_deceased(&actor, patient.patient_id, patients::dto::DeceasedRequest { date_of_death })
+                    .await?;
+            } else {
+                let reason = if roll < 60 { patients::dto::InactiveReason::Moved } else { patients::dto::InactiveReason::Other };
+                patients_svc
+                    .set_status(
+                        &actor,
+                        patient.patient_id,
+                        patients::dto::SetStatusRequest { status: patients::dto::PatientStatus::Inactive, reason: Some(reason) },
+                    )
+                    .await?;
+            }
             Some(touched_after(rng, created_at, now))
         } else {
             None

@@ -311,6 +311,25 @@ req POST /patients/search "$T" '{"query":"nkosi","status":"inactive"}'; check "i
 req POST /patients/search "$T" '{"query":"nkosi","status":"all"}'; check "all filter" 3 "$(j .total)"
 req GET /accounts/$ACC_FAM "$T"; check "file view shows each patient's status" active "$(j '.patients[0].status')"
 req PUT /patients/$LWAZI/status "$T" '{"status":"active"}'; check "reactivated" active "$(j .status)"
+
+echo "== inactive reason, and deceased"
+req PUT /patients/$LWAZI/status "$T" '{"status":"inactive","reason":"moved"}'
+check "inactive with a reason" "inactive moved" "$(j '"\(.status) \(.inactive_reason)"')"
+req PUT /patients/$LWAZI/status "$T" '{"status":"active","reason":"moved"}'
+check "reason with active status is rejected" 422 $CODE
+req PUT /patients/$LWAZI/status "$T" '{"status":"active"}'
+check "reactivated clears the reason" null "$(j .inactive_reason)"
+
+LWAZI_PERSON=$($PSQL -tAc "SELECT person_id FROM patients WHERE id = '$LWAZI'")
+DOD=$(date -u -d '-30 days' +%F)
+req PUT /patients/$LWAZI/deceased "$T" "{\"date_of_death\":\"$DOD\"}"
+check "marked deceased" "inactive deceased" "$(j '"\(.status) \(.inactive_reason)"')"
+check "date of death recorded on the person" "$DOD" "$($PSQL -tAc "SELECT date_of_death FROM persons WHERE id = '$LWAZI_PERSON'")"
+req PUT /patients/$LWAZI/deceased "$T" '{"date_of_death":"2999-01-01"}'
+check "a future date of death is rejected" 422 $CODE
+req PUT /patients/$LWAZI/status "$T" '{"status":"active"}'
+check "a mistaken deceased marking can still be reactivated" active "$(j .status)"
+check "but the date of death itself is never cleared" "$DOD" "$($PSQL -tAc "SELECT date_of_death FROM persons WHERE id = '$LWAZI_PERSON'")"
 req GET /patient-files/settings "$T"; check "file mode for the new-file flow" debtor_per_visit "$(j .file_mode)"
 req GET /patient-files/$ACC_FAM "$T"; check "patient staff can open a file" "4 FAM-1" "$(j '"\(.patients | length) \(.medical_aid.membership_number)"')"
 req POST /patients/search "$T" '{}'; check "empty query lists everyone, paged" 25 "$(j .page_size)"

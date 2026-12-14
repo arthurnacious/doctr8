@@ -7,6 +7,7 @@
 //! accidentally `?`-formatted into a log line.
 
 pub mod accounts;
+pub mod consent;
 pub mod documents;
 pub mod memberships;
 pub mod patients;
@@ -23,4 +24,5 @@ pub fn router() -> Router<AppState> {
         .merge(accounts::router())
         .merge(patients::router())
         .merge(documents::router())
+        .merge(consent::router())
 }
