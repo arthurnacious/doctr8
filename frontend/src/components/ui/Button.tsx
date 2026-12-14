@@ -7,7 +7,7 @@ const base =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-on-accent hover:bg-accent-hover',
+  primary: 'bg-accent-solid text-on-accent hover:bg-accent-solid-hover',
   secondary:
     'border border-border bg-card text-text hover:border-border-strong hover:bg-raised',
   ghost: 'text-text hover:bg-raised',

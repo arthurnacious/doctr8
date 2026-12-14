@@ -87,7 +87,7 @@ function PatientList() {
           {canCreate && (
             <Link
               to="/patients/new"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-solid px-4 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover"
             >
               <Plus className="size-4" aria-hidden="true" />
               New file
@@ -216,7 +216,7 @@ function EmptyList({
         <div className="mt-4">
           <Link
             to="/patients/new"
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-solid px-4 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover"
           >
             <Plus className="size-4" aria-hidden="true" />
             New file

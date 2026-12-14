@@ -5,56 +5,87 @@
  * Design tokens. Every colour is a CSS variable so themes are one swap.
  * Dark is the default; [data-theme='light'] on <html> switches to light.
  * Flat colours only: no gradients, glows or decorative effects.
+ *
+ * Brand: iris (buttons, links, focus, active nav, the main chart series),
+ * periwinkle (secondary series, selected states, soft highlights — fills
+ * and backgrounds, not text: it doesn't read at 4.5:1 on either page
+ * colour) and coral (sparingly: the one number that needs attention).
+ *
+ * Status colours (success/warning/danger) are given a brighter, literal
+ * value for dark mode, where they're read as text against a near-black
+ * page, and a deepened variant of the same hue for light mode, where the
+ * literal value doesn't hit 4.5:1 against a near-white one — the same
+ * reason the brand iris has both a lighter "text" value (links, focus,
+ * nav, chart lines — safe as foreground on the page) and a slightly
+ * deeper "solid" value (button fills, which carry white text).
  */
 :root {
   color-scheme: dark;
 
-  /* surfaces (Tailwind neutral scale) */
-  --color-page: #0a0a0a; /* neutral-950 */
-  --color-panel: #171717; /* neutral-900 */
-  --color-card: #262626; /* neutral-800 — cards and inputs */
-  --color-raised: #404040; /* neutral-700 — hover, raised */
-  --color-border: #404040; /* neutral-700 */
-  --color-border-strong: #525252; /* neutral-600 */
+  /* surfaces */
+  --color-page: #0b0a1f;
+  --color-panel: #14132e; /* the app shell: sidebar, big panels */
+  --color-card: #181935; /* cards and inputs */
+  --color-raised: #1d1c3d; /* hover, raised */
+  --color-border: #2a2950;
+  --color-border-strong: #3a3870;
 
   /* text */
-  --color-text: #f5f5f5; /* neutral-100 */
-  --color-text-muted: #a3a3a3; /* neutral-400 */
-  --color-text-subtle: #737373; /* neutral-500 */
+  --color-text: #f4f4fb;
+  --color-text-muted: #a9a8c8;
+  --color-text-subtle: #8886ae;
 
-  /* the one accent */
-  --color-accent: #3ee26c;
-  --color-accent-hover: #34c85e;
-  --color-on-accent: #04210d;
+  /* brand: iris */
+  --color-accent: #7472ff; /* links, focus rings, active nav, chart lines */
+  --color-accent-solid: #5d5bf6; /* button fills (carries white text) */
+  --color-accent-solid-hover: #4a49c5;
+  --color-on-accent: #ffffff;
+
+  /* brand: periwinkle and coral */
+  --color-secondary: #9db2ff;
+  --color-coral: #ff6a3d;
+  --color-on-coral: #14123b;
 
   /* feedback */
-  --color-danger: #f87171;
-  --color-danger-surface: #2a1414;
-  --color-focus: #3ee26c;
+  --color-success: #12b76a;
+  --color-success-surface: #0e2a20;
+  --color-warning: #f5b700;
+  --color-warning-surface: #2e2408;
+  --color-danger: #e8585d;
+  --color-danger-surface: #2a1416;
+  --color-focus: #7472ff;
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --color-page: #fafafa; /* neutral-50 */
+  --color-page: #f6f7fc;
   --color-panel: #ffffff;
-  --color-card: #f5f5f5; /* neutral-100 */
-  --color-raised: #e5e5e5; /* neutral-200 */
-  --color-border: #e5e5e5; /* neutral-200 */
-  --color-border-strong: #d4d4d4; /* neutral-300 */
+  --color-card: #fafbfe;
+  --color-raised: #ecedf7;
+  --color-border: #e2e4f0;
+  --color-border-strong: #c7cbe3;
 
-  --color-text: #171717; /* neutral-900 */
-  --color-text-muted: #525252; /* neutral-600 */
-  --color-text-subtle: #737373; /* neutral-500 */
+  --color-text: #14123b; /* ink */
+  --color-text-muted: #4a4870;
+  --color-text-subtle: #69698d;
 
-  /* Same green; buttons keep dark text on it. */
-  --color-accent: #3ee26c;
-  --color-accent-hover: #34c85e;
-  --color-on-accent: #04210d;
+  --color-accent: #3d3bf3;
+  --color-accent-solid: #3d3bf3; /* no light/dark split needed here */
+  --color-accent-solid-hover: #2f2dd1;
+  --color-on-accent: #ffffff;
 
-  --color-danger: #b91c1c;
-  --color-danger-surface: #fef2f2;
-  --color-focus: #15803d; /* darker green for contrast on light surfaces */
+  --color-secondary: #9db2ff;
+  --color-coral: #ff6a3d;
+  --color-on-coral: #14123b;
+
+  --color-success: #0c7745;
+  --color-success-surface: #e7f8ef;
+  --color-warning: #876500;
+  --color-warning-surface: #fdf3d6;
+  --color-danger: #952f32;
+  --color-danger-surface: #fcebec;
+  --color-focus: #3d3bf3;
 }
 
 /* Expose the tokens to Tailwind: bg-page, bg-panel, text-muted, border-border ... */
@@ -71,8 +102,16 @@
   --color-muted: var(--color-text-muted);
   --color-subtle: var(--color-text-subtle);
   --color-accent: var(--color-accent);
-  --color-accent-hover: var(--color-accent-hover);
+  --color-accent-solid: var(--color-accent-solid);
+  --color-accent-solid-hover: var(--color-accent-solid-hover);
   --color-on-accent: var(--color-on-accent);
+  --color-secondary: var(--color-secondary);
+  --color-coral: var(--color-coral);
+  --color-on-coral: var(--color-on-coral);
+  --color-success: var(--color-success);
+  --color-success-surface: var(--color-success-surface);
+  --color-warning: var(--color-warning);
+  --color-warning-surface: var(--color-warning-surface);
   --color-danger: var(--color-danger);
   --color-danger-surface: var(--color-danger-surface);
   --color-focus: var(--color-focus);
@@ -128,8 +167,8 @@
     --color-text: #171717;
     --color-text-muted: #404040;
     --color-text-subtle: #525252;
-    /* The accent green, darkened so small headings stay legible on paper. */
-    --color-accent: #15803d;
+    /* The light-mode iris: already dark enough to stay legible on paper. */
+    --color-accent: #3d3bf3;
   }
 
   @page {

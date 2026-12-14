@@ -105,15 +105,36 @@ These are rules, not suggestions. Review against them.
 - Every colour is a CSS variable in `src/styles.css`, exposed to Tailwind as
   `bg-page`, `bg-panel`, `bg-card`, `bg-raised`, `border-border`,
   `border-border-strong`, `text-text`, `text-muted`, `text-subtle`,
-  `bg-accent`, `text-on-accent`, `text-danger` and so on. Don't use raw
-  Tailwind colours (`bg-neutral-800`) or hex values in components.
-- Dark surfaces: neutral-950 page, neutral-900 panels, neutral-800 cards and
-  inputs, neutral-700/600 for borders, hovers and raised elements.
+  `bg-accent-solid`, `text-on-accent`, `text-danger` and so on. Don't use raw
+  Tailwind colours (`bg-indigo-800`) or hex values in components.
+- Dark surfaces (default): page `#0B0A1F`, panel `#14132E`, cards and inputs
+  `#181935`, raised/hover `#1D1C3D`, borders `#2A2950`/`#3A3870`.
+- Light surfaces: page `#F6F7FC`, panel `#FFFFFF`, cards `#FAFBFE`, raised
+  `#ECEDF7`, borders `#E2E4F0`/`#C7CBE3`.
 
-**Accent**
+**Brand**
 
-- One accent green, `#3EE26C`, used for primary buttons, focus states and key
-  numbers only. Text on green is dark (`#04210D`, `text-on-accent`).
+The mark is two people forming an infinity (`Logo`, `public/brand/`). Colours:
+
+- **Iris** `#3D3BF3` (dark mode `#7472FF`) — primary buttons, links, focus
+  rings, active nav, the main chart series. `text-accent`/`border-accent`
+  use this lighter, page-safe value; `bg-accent-solid` is a separate, a
+  little deeper value used only for solid button fills (`#5D5BF6` in dark
+  mode), because the literal dark-mode iris doesn't give white button text
+  4.5:1 against it. Text on an iris button is white (`text-on-accent`).
+- **Periwinkle** `#9DB2FF` — secondary series, selected states, soft
+  highlights. Same value in both themes. It's a fill colour, not a text
+  colour: it doesn't reach 4.5:1 as text on either page colour.
+- **Coral** `#FF6A3D` — used sparingly: notifications, the one number that
+  needs attention, the logo head. Text on coral is ink (`text-on-coral`).
+- **Ink** `#14123B` — light mode's body text colour.
+- Status colours differ slightly by theme, for the same contrast reason as
+  iris: dark mode reads the brighter literal value as text on a near-black
+  page (`success` `#12B76A`, `warning` `#F5B700`, `danger` `#E8585D`); light
+  mode uses a deepened variant of the same hue, because the literal value
+  doesn't hit 4.5:1 as text on a near-white page (`success` `#0C7745`,
+  `warning` `#876500`, `danger` `#952F32`). Never rely on colour alone:
+  pair with an icon or a label.
 
 **Flat**
 
@@ -141,7 +162,7 @@ These are rules, not suggestions. Review against them.
 
 - Printed pages are A4, white with dark text whatever the theme
   (`@media print` in `styles.css`). Mark screen-only UI with `no-print`;
-  green on paper is for small headings only.
+  iris on paper is for small headings only.
 - Repeating page headers and page numbers use `@page` margin boxes
   (`PrintPageSetup`): Chromium-based browsers print them, others don't.
 
