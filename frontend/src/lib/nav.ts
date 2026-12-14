@@ -37,8 +37,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     label: 'Diary',
     to: '/diary',
     icon: CalendarDays,
-    // No booking permissions yet; the diary shows patients.
-    requires: { anyOf: ['patients.view'] },
+    requires: { anyOf: ['diary.view'] },
   },
   {
     label: 'Patients',
@@ -74,6 +73,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
         'members.view',
         'roles.view',
         'providers.manage',
+        'booking.manage_settings',
       ],
     },
   },

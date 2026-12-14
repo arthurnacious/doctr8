@@ -12,14 +12,15 @@ describe('navigation', () => {
   })
 
   it('shows sections the user may see', () => {
-    expect(labels(['patients.view'])).toEqual([
-      'Dashboard',
-      'Diary',
-      'Patients',
-    ])
+    expect(labels(['patients.view'])).toEqual(['Dashboard', 'Patients'])
+    expect(labels(['diary.view'])).toEqual(['Dashboard', 'Diary'])
     expect(labels(['billing.view'])).toEqual(['Dashboard', 'Billing', 'Claims'])
     expect(labels(['journals.manage'])).toEqual(['Dashboard', 'Finance'])
     expect(labels(['roles.view'])).toEqual(['Dashboard', 'Settings'])
+    expect(labels(['booking.manage_settings'])).toEqual([
+      'Dashboard',
+      'Settings',
+    ])
   })
 
   it('shows everything to an owner, in order', () => {

@@ -25,6 +25,11 @@ export const PERMISSIONS = [
   'documents.manage',
   'consent.view',
   'consent.manage',
+  'diary.view',
+  'appointments.book',
+  'appointments.manage',
+  'appointments.overbook',
+  'booking.manage_settings',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

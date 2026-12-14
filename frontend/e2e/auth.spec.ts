@@ -129,7 +129,7 @@ test('reception: one practice skips the chooser; navigation follows permissions;
   await expect(
     page.getByRole('heading', { name: 'Welcome, Front' }),
   ).toBeVisible()
-  await expect(navLinks(page)).toHaveText(['Dashboard', 'Diary', 'Patients'])
+  await expect(navLinks(page)).toHaveText(['Dashboard', 'Patients'])
 
   // Typing a forbidden section's URL doesn't get them in.
   await page.goto('/billing')
