@@ -325,6 +325,10 @@ DOD=$(date -u -d '-30 days' +%F)
 req PUT /patients/$LWAZI/deceased "$T" "{\"date_of_death\":\"$DOD\"}"
 check "marked deceased" "inactive deceased" "$(j '"\(.status) \(.inactive_reason)"')"
 check "date of death recorded on the person" "$DOD" "$($PSQL -tAc "SELECT date_of_death FROM persons WHERE id = '$LWAZI_PERSON'")"
+LWAZI_ACCOUNT=$($PSQL -tAc "SELECT account_id FROM patients WHERE id = '$LWAZI'")
+req GET /patient-files/$LWAZI_ACCOUNT "$T"
+check "the file view shows the reason and date of death too" "inactive deceased $DOD" \
+  "$(j '.patients[] | select(.patient_id=="'"$LWAZI"'") | "\(.status) \(.inactive_reason) \(.date_of_death)"')"
 req PUT /patients/$LWAZI/deceased "$T" '{"date_of_death":"2999-01-01"}'
 check "a future date of death is rejected" 422 $CODE
 req PUT /patients/$LWAZI/status "$T" '{"status":"active"}'

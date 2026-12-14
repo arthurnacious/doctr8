@@ -52,6 +52,9 @@ pub struct AccountPatient {
     pub last_name: String,
     pub dependant_code: String,
     pub status: String,
+    /// moved | deceased | other | null
+    pub inactive_reason: Option<String>,
+    pub date_of_death: Option<chrono::NaiveDate>,
 }
 
 /// One period this account was covered by a given membership. Newest first;
