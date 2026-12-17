@@ -160,6 +160,11 @@ fn routes() -> Vec<(Method, String, Guard)> {
         r(Method::GET, "/reports/revenue/medical-aids", Requires(P::ReportsView)),
         r(Method::GET, "/reports/revenue/tariffs", Requires(P::ReportsView)),
         r(Method::GET, "/reports/revenue/icd10-chapters", Requires(P::ReportsView)),
+        r(Method::POST, "/patients/{patient_id}/encounters", Requires(P::EncountersManage)),
+        r(Method::GET, "/persons/{person_id}/encounters", Requires(P::PatientsView)),
+        r(Method::GET, "/encounters/{id}", Requires(P::PatientsView)),
+        r(Method::POST, "/encounters/{id}/complete", Requires(P::EncountersManage)),
+        r(Method::POST, "/encounters/{id}/cancel", Requires(P::EncountersManage)),
     ]
 }
 

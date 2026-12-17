@@ -24,7 +24,7 @@ req POST /users "" '{"email":"billing@clinic.co.za","full_name":"Dr Billing","pa
 req POST /auth/login "" '{"email":"billing@clinic.co.za","password":"a very good password"}' "$J/owner"; T=$(j .access_token)
 req POST /tenants "$T" '{"name":"Billing Clinic","slug":"billing-clinic","pcns_number":"1234567"}'; P=$(j .id)
 req POST /auth/switch-practice "" "{\"tenant_id\":\"$P\"}" "$J/owner"; T=$(j .access_token)
-check "owner has all 29 permissions" 29 "$(jq '.permissions | length' <<<"$BODY")"
+check "owner has all 30 permissions" 30 "$(jq '.permissions | length' <<<"$BODY")"
 
 $PSQL -q <<'SQL'
 INSERT INTO icd10_codes (code, description) VALUES

@@ -1,6 +1,7 @@
 pub mod access;
 pub mod billing;
 pub mod booking;
+pub mod clinical;
 pub mod coding;
 pub mod people;
 pub mod reporting;
@@ -17,6 +18,7 @@ pub fn router() -> Router<AppState> {
         .merge(coding::router())
         .merge(billing::router())
         .merge(booking::router())
+        .merge(clinical::router())
         .merge(reporting::router())
         .merge(crate::common::ws::router())
 }

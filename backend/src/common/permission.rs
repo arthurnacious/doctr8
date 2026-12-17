@@ -81,6 +81,7 @@ define_permissions! {
     BookingManageSettings  => "booking.manage_settings" : "Manage appointment types, locations, rooms and working hours",
     ReportsView     => "reports.view"      : "View practice reports and dashboards",
     ReportsFinancial => "reports.financial" : "View revenue broken down by practitioner",
+    EncountersManage => "encounters.manage" : "Start, complete or cancel a patient consultation",
 }
 
 impl Serialize for Permission {

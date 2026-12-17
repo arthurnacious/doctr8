@@ -28,6 +28,10 @@ pub enum EventKind {
     /// tenant id — since it just tells open dashboards to refetch.
     #[serde(rename = "dashboard.changed")]
     DashboardChanged,
+    /// An encounter started, completed or was cancelled. `account_id` is
+    /// the patient's account, `status` the encounter's new status.
+    #[serde(rename = "encounter.status_changed")]
+    EncounterStatusChanged,
 }
 
 impl EventKind {
@@ -40,6 +44,7 @@ impl EventKind {
         Self::AccountBalanceChanged,
         Self::PatientFileChanged,
         Self::DashboardChanged,
+        Self::EncounterStatusChanged,
     ];
 
     /// A connection only receives the event if its token holds this.
@@ -51,7 +56,7 @@ impl EventKind {
             | Self::RemittanceReceived
             | Self::RemittanceAllocated
             | Self::AccountBalanceChanged => Permission::BillingView,
-            Self::PatientFileChanged => Permission::PatientsView,
+            Self::PatientFileChanged | Self::EncounterStatusChanged => Permission::PatientsView,
             Self::DashboardChanged => Permission::ReportsView,
         }
     }
@@ -66,6 +71,7 @@ impl EventKind {
                 | Self::RemittanceAllocated
                 | Self::PatientFileChanged
                 | Self::DashboardChanged
+                | Self::EncounterStatusChanged
         )
     }
 }
@@ -151,7 +157,7 @@ mod tests {
         assert!(!EventKind::InvoiceCreated.tenant_wide());
         for k in EventKind::ALL {
             let expected = match *k {
-                EventKind::PatientFileChanged => Permission::PatientsView,
+                EventKind::PatientFileChanged | EventKind::EncounterStatusChanged => Permission::PatientsView,
                 EventKind::DashboardChanged => Permission::ReportsView,
                 _ => Permission::BillingView,
             };
@@ -159,6 +165,7 @@ mod tests {
         }
         assert!(EventKind::PatientFileChanged.tenant_wide(), "patient lists refresh too");
         assert!(EventKind::DashboardChanged.tenant_wide(), "every open dashboard refetches");
+        assert!(EventKind::EncounterStatusChanged.tenant_wide(), "diary screens refresh too");
     }
 
     #[test]
