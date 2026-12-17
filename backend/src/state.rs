@@ -19,7 +19,10 @@ use crate::{
             appointment_types::service::AppointmentTypesService, locations::service::LocationsService,
             schedules::service::SchedulesService,
         },
-        clinical::encounters::service::EncountersService,
+        clinical::{
+            allergies::service::AllergiesService, chronic_conditions::service::ChronicConditionsService,
+            encounters::service::EncountersService, notes::service::NotesService, vitals::service::VitalsService,
+        },
         coding::service::CodingService,
         people::{
             accounts::service::AccountsService, consent::service::ConsentService, documents::service::DocumentsService,
@@ -58,6 +61,10 @@ pub struct AppState {
     pub schedules: SchedulesService,
     pub reporting: ReportingService,
     pub encounters: EncountersService,
+    pub notes: NotesService,
+    pub vitals: VitalsService,
+    pub allergies: AllergiesService,
+    pub chronic_conditions: ChronicConditionsService,
 }
 
 impl AppState {
@@ -93,6 +100,10 @@ impl AppState {
             schedules: SchedulesService::new(pool.clone()),
             reporting: ReportingService::new(pool.clone()),
             encounters: EncountersService::new(pool.clone(), events.clone()),
+            notes: NotesService::new(pool.clone()),
+            vitals: VitalsService::new(pool.clone()),
+            allergies: AllergiesService::new(pool.clone()),
+            chronic_conditions: ChronicConditionsService::new(pool.clone()),
             documents: DocumentsService::new(pool, events.clone(), ObjectStore::new(&config.s3)),
             events,
             jwt,

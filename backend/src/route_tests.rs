@@ -165,6 +165,23 @@ fn routes() -> Vec<(Method, String, Guard)> {
         r(Method::GET, "/encounters/{id}", Requires(P::PatientsView)),
         r(Method::POST, "/encounters/{id}/complete", Requires(P::EncountersManage)),
         r(Method::POST, "/encounters/{id}/cancel", Requires(P::EncountersManage)),
+        r(Method::GET, "/encounters/{encounter_id}/note", Requires(P::ClinicalNotesView)),
+        r(Method::PUT, "/encounters/{encounter_id}/note", Requires(P::ClinicalNotesWrite)),
+        r(Method::POST, "/encounters/{encounter_id}/note/sign", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/encounters/{encounter_id}/note/addenda", Requires(P::ClinicalNotesView)),
+        r(Method::POST, "/encounters/{encounter_id}/note/addenda", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/note-templates", Requires(P::ClinicalNotesWrite)),
+        r(Method::POST, "/note-templates", Requires(P::ClinicalNotesWrite)),
+        r(Method::PATCH, "/note-templates/{id}", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/encounters/{encounter_id}/vitals", Requires(P::ClinicalNotesView)),
+        r(Method::PUT, "/encounters/{encounter_id}/vitals", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/persons/{person_id}/vitals", Requires(P::ClinicalNotesView)),
+        r(Method::GET, "/persons/{person_id}/allergies", Requires(P::ClinicalNotesView)),
+        r(Method::POST, "/persons/{person_id}/allergies", Requires(P::ClinicalNotesWrite)),
+        r(Method::PATCH, "/allergies/{id}", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/persons/{person_id}/chronic-conditions", Requires(P::ClinicalNotesView)),
+        r(Method::POST, "/persons/{person_id}/chronic-conditions", Requires(P::ClinicalNotesWrite)),
+        r(Method::PATCH, "/chronic-conditions/{id}", Requires(P::ClinicalNotesWrite)),
     ]
 }
 

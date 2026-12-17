@@ -82,6 +82,8 @@ define_permissions! {
     ReportsView     => "reports.view"      : "View practice reports and dashboards",
     ReportsFinancial => "reports.financial" : "View revenue broken down by practitioner",
     EncountersManage => "encounters.manage" : "Start, complete or cancel a patient consultation",
+    ClinicalNotesView  => "clinical_notes.view"  : "View consultation notes, vitals, allergies and chronic conditions",
+    ClinicalNotesWrite => "clinical_notes.write" : "Write and sign consultation notes, record vitals, manage allergies and chronic conditions",
 }
 
 impl Serialize for Permission {
