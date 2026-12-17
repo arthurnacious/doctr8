@@ -1,12 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '#/lib/api/client'
-import type { Encounter } from './types'
+import type {
+  Addendum,
+  Allergy,
+  ChronicCondition,
+  Encounter,
+  Note,
+  NoteDraft,
+  NoteTemplate,
+  Severity,
+  Vitals,
+  VitalsDraft,
+  VitalsTrendPoint,
+} from './types'
 
 export const clinicalKeys = {
   all: ['clinical'] as const,
   visits: (personId: string) => ['clinical', 'visits', personId] as const,
   encounter: (id: string) => ['clinical', 'encounter', id] as const,
+  note: (encounterId: string) => ['clinical', 'note', encounterId] as const,
+  addenda: (encounterId: string) =>
+    ['clinical', 'addenda', encounterId] as const,
+  templates: ['clinical', 'templates'] as const,
+  vitals: (encounterId: string) => ['clinical', 'vitals', encounterId] as const,
+  vitalsTrend: (personId: string) =>
+    ['clinical', 'vitals-trend', personId] as const,
+  allergies: (personId: string) => ['clinical', 'allergies', personId] as const,
+  conditions: (personId: string) =>
+    ['clinical', 'chronic-conditions', personId] as const,
 }
 
 /** Every encounter for this person, newest first — the patient file's Visits tab. */
@@ -60,5 +82,201 @@ export function useCancelEncounter(id: string) {
       qc.setQueryData(clinicalKeys.encounter(id), encounter)
       void qc.invalidateQueries({ queryKey: ['clinical', 'visits'] })
     },
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Notes
+// -----------------------------------------------------------------------------
+
+export function useNote(encounterId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.note(encounterId),
+    queryFn: () => api<Note | null>(`/encounters/${encounterId}/note`),
+  })
+}
+
+/** Autosave: create-or-update the draft. The server rejects it once signed. */
+export function useSaveNote(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (draft: NoteDraft) =>
+      api<Note>(`/encounters/${encounterId}/note`, {
+        method: 'PUT',
+        json: draft,
+      }),
+    onSuccess: (note) => qc.setQueryData(clinicalKeys.note(encounterId), note),
+  })
+}
+
+export function useSignNote(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<Note>(`/encounters/${encounterId}/note/sign`, { method: 'POST' }),
+    onSuccess: (note) => qc.setQueryData(clinicalKeys.note(encounterId), note),
+  })
+}
+
+export function useAddenda(encounterId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: clinicalKeys.addenda(encounterId),
+    queryFn: () =>
+      api<Array<Addendum>>(`/encounters/${encounterId}/note/addenda`),
+    enabled,
+  })
+}
+
+export function useAddAddendum(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: string) =>
+      api<Addendum>(`/encounters/${encounterId}/note/addenda`, {
+        method: 'POST',
+        json: { body },
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.addenda(encounterId),
+      }),
+  })
+}
+
+export function useNoteTemplates() {
+  return useQuery({
+    queryKey: clinicalKeys.templates,
+    queryFn: () => api<Array<NoteTemplate>>('/note-templates'),
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Vitals
+// -----------------------------------------------------------------------------
+
+export function useVitals(encounterId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.vitals(encounterId),
+    queryFn: () => api<Vitals | null>(`/encounters/${encounterId}/vitals`),
+  })
+}
+
+export function useSaveVitals(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (draft: VitalsDraft) =>
+      api<Vitals>(`/encounters/${encounterId}/vitals`, {
+        method: 'PUT',
+        json: draft,
+      }),
+    onSuccess: (vitals) =>
+      qc.setQueryData(clinicalKeys.vitals(encounterId), vitals),
+  })
+}
+
+export function useVitalsTrend(personId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.vitalsTrend(personId),
+    queryFn: () => api<Array<VitalsTrendPoint>>(`/persons/${personId}/vitals`),
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Allergies
+// -----------------------------------------------------------------------------
+
+export function useAllergies(personId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.allergies(personId),
+    queryFn: () => api<Array<Allergy>>(`/persons/${personId}/allergies`),
+  })
+}
+
+export function useAddAllergy(personId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      substance: string
+      severity: Severity
+      onset_date?: string | null
+    }) =>
+      api<Allergy>(`/persons/${personId}/allergies`, {
+        method: 'POST',
+        json: body,
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: clinicalKeys.allergies(personId) }),
+  })
+}
+
+export function useUpdateAllergy(personId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...body
+    }: {
+      id: string
+      substance?: string
+      severity?: Severity
+      onset_date?: string | null
+      is_active?: boolean
+    }) => api<Allergy>(`/allergies/${id}`, { method: 'PATCH', json: body }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: clinicalKeys.allergies(personId) }),
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Chronic conditions
+// -----------------------------------------------------------------------------
+
+export function useChronicConditions(personId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.conditions(personId),
+    queryFn: () =>
+      api<Array<ChronicCondition>>(`/persons/${personId}/chronic-conditions`),
+  })
+}
+
+export function useAddChronicCondition(personId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      condition: string
+      severity?: Severity | null
+      onset_date?: string | null
+    }) =>
+      api<ChronicCondition>(`/persons/${personId}/chronic-conditions`, {
+        method: 'POST',
+        json: body,
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.conditions(personId),
+      }),
+  })
+}
+
+export function useUpdateChronicCondition(personId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...body
+    }: {
+      id: string
+      condition?: string
+      severity?: Severity | null
+      onset_date?: string | null
+      is_active?: boolean
+    }) =>
+      api<ChronicCondition>(`/chronic-conditions/${id}`, {
+        method: 'PATCH',
+        json: body,
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.conditions(personId),
+      }),
   })
 }

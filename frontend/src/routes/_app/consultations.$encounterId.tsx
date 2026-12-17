@@ -12,6 +12,9 @@ import {
   ENCOUNTER_STATUS_CLASS,
   ENCOUNTER_STATUS_LABELS,
 } from '#/features/clinical/format'
+import { NotesSection } from '#/features/clinical/NotesSection'
+import { PatientBanner } from '#/features/clinical/PatientBanner'
+import { VitalsSection } from '#/features/clinical/VitalsSection'
 import { formatDateTime } from '#/features/patients/format'
 import { ApiError, errorMessage } from '#/lib/api/errors'
 import { requirePermission } from '#/lib/auth/guards'
@@ -64,18 +67,16 @@ function ConsultationPage() {
         patientId={e.patient.patient_id}
       />
 
+      <PatientBanner
+        personId={e.patient.person_id}
+        accountId={e.patient.account_id}
+        dependantCode={e.patient.dependant_code}
+      />
+
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-text">
-            {e.patient.first_name} {e.patient.last_name}{' '}
-            <span className="text-base font-normal text-muted">
-              · dependant {e.patient.dependant_code}
-            </span>
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            {e.practitioner} · {e.location}
-          </p>
-        </div>
+        <p className="text-sm text-muted">
+          {e.practitioner} · {e.location}
+        </p>
         <span className={`text-sm ${ENCOUNTER_STATUS_CLASS[e.status]}`}>
           {ENCOUNTER_STATUS_LABELS[e.status]}
         </span>
@@ -94,9 +95,11 @@ function ConsultationPage() {
         </div>
       </section>
 
+      <NotesSection encounterId={e.id} />
+      <VitalsSection encounterId={e.id} personId={e.patient.person_id} />
+
       <p className="text-sm text-muted">
-        Notes, vitals, diagnoses and prescriptions aren't built yet — they're
-        next.
+        Diagnoses, prescriptions and billing aren't built yet — they're next.
       </p>
 
       {(complete.isError || cancel.isError) && (

@@ -75,3 +75,122 @@ test.describe('clinical: encounters', () => {
     await expect(page.getByText('No visits recorded yet.')).toBeVisible()
   })
 })
+
+async function startConsultation(page: Page, first: string) {
+  const { accountId } = await patientFile(first)
+  await signInAs(page, 'owner@e2e.test', '/patients')
+  await openFromList(page, `Consult, ${first}`)
+  await page.getByRole('button', { name: 'Start consultation' }).click()
+  await page.getByLabel('Practitioner').selectOption({ label: 'Dr T Doctor' })
+  await page.getByLabel('Location').selectOption({ index: 1 })
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page).toHaveURL(/\/consultations\//)
+  return accountId
+}
+
+test.describe('clinical: consultation notes, vitals and allergies', () => {
+  test('notes autosave, survive a reload, lock after signing, and allow an addendum', async ({
+    page,
+  }) => {
+    await startConsultation(page, 'Thuli')
+
+    await page.getByLabel('Subjective').fill('Sore throat for 2 days')
+    await page.getByLabel('Plan').fill('Fluids and rest')
+    await page.waitForTimeout(3000)
+    await page.reload()
+    await expect(page.getByLabel('Subjective')).toHaveValue(
+      'Sore throat for 2 days',
+    )
+
+    await page.getByRole('button', { name: 'Sign note' }).click()
+    await page.getByRole('button', { name: 'Sign', exact: true }).click()
+    await expect(page.getByText(/Signed by/)).toBeVisible()
+    // Signed: the sections render as read-only text, not editable textareas.
+    await expect(page.getByLabel('Subjective')).toHaveCount(0)
+    await expect(page.getByText('Sore throat for 2 days')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Add addendum' }).click()
+    await page.getByRole('textbox').last().fill('Called back: feeling better')
+    await page.getByRole('button', { name: 'Save addendum' }).click()
+    await expect(page.getByText('Called back: feeling better')).toBeVisible()
+  })
+
+  test('vitals autosave, survive a reload, flag an out-of-range reading and show the BMI', async ({
+    page,
+  }) => {
+    await startConsultation(page, 'Palesa')
+
+    await page.getByLabel('Systolic BP').fill('180')
+    await page.getByLabel('Weight').fill('70')
+    await page.getByLabel('Height').fill('170')
+    await page.waitForTimeout(3000)
+    await page.reload()
+
+    await expect(page.getByLabel('Systolic BP')).toHaveValue('180')
+    await expect(page.getByLabel('Systolic BP')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    await expect(page.getByText('24.2')).toBeVisible()
+  })
+
+  test('record an allergy and a chronic condition from the consultation banner', async ({
+    page,
+  }) => {
+    await startConsultation(page, 'Zanele')
+
+    await page.getByRole('button', { name: 'Add' }).first().click()
+    await page.getByLabel('Substance').fill('Penicillin')
+    await page.getByLabel('Severity').selectOption('severe')
+    await page.getByRole('button', { name: 'Save' }).first().click()
+    await expect(page.getByText('Penicillin')).toBeVisible()
+    await expect(page.getByText('Severe')).toBeVisible()
+
+    // The second "Add" button left on the page is Chronic conditions'.
+    await page.getByRole('button', { name: 'Add' }).nth(1).click()
+    await page.getByLabel('Condition').fill('Asthma')
+    await page.getByRole('button', { name: 'Save' }).first().click()
+    await expect(page.getByText('Asthma')).toBeVisible()
+  })
+
+  test("reception (no clinical_notes.view) can't see notes or vitals", async ({
+    page,
+  }) => {
+    const { api, headers } = await apiAs('owner@e2e.test', 'Practice A')
+    const location = await (
+      await api.post('/locations', { headers, data: { name: 'Sipho Branch' } })
+    ).json()
+    const doctors = await (await api.get('/providers', { headers })).json()
+    const doc = (doctors as Array<{ id: string; last_name: string }>).find(
+      (d) => d.last_name === 'Doctor',
+    )!
+    const file = await (
+      await api.post('/patient-files', {
+        headers,
+        data: {
+          patients: [
+            { person: { new: { first_name: 'Sipho', last_name: 'Consult' } } },
+          ],
+          guarantor: { patient: 0 },
+        },
+      })
+    ).json()
+    const encounter = await (
+      await api.post(`/patients/${file.patients[0].patient_id}/encounters`, {
+        headers,
+        data: { practitioner_id: doc.id, location_id: location.id },
+      })
+    ).json()
+    await api.dispose()
+
+    await signInAs(page, 'reception@e2e.test', `/consultations/${encounter.id}`)
+    await expect(
+      page.getByText(
+        "You don't have access to clinical notes in this practice.",
+      ),
+    ).toBeVisible()
+    await expect(
+      page.getByText("You don't have access to vitals in this practice."),
+    ).toBeVisible()
+  })
+})
