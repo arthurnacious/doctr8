@@ -1,0 +1,153 @@
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
+
+import { Button } from '#/components/ui/Button'
+import { Alert } from '#/components/ui/Field'
+import {
+  useCancelEncounter,
+  useCompleteEncounter,
+  useEncounter,
+} from '#/features/clinical/api'
+import {
+  ENCOUNTER_STATUS_CLASS,
+  ENCOUNTER_STATUS_LABELS,
+} from '#/features/clinical/format'
+import { formatDateTime } from '#/features/patients/format'
+import { ApiError, errorMessage } from '#/lib/api/errors'
+import { requirePermission } from '#/lib/auth/guards'
+import { useCan } from '#/lib/auth/session'
+import { useFollowAccount } from '#/lib/ws/useRealtime'
+
+export const Route = createFileRoute('/_app/consultations/$encounterId')({
+  beforeLoad: () => requirePermission({ anyOf: ['patients.view'] }),
+  head: () => ({ meta: [{ title: 'Consultation · doctr8' }] }),
+  component: ConsultationPage,
+})
+
+function ConsultationPage() {
+  const { encounterId } = Route.useParams()
+  const canManage = useCan('encounters.manage')
+  const encounter = useEncounter(encounterId)
+  const complete = useCompleteEncounter(encounterId)
+  const cancel = useCancelEncounter(encounterId)
+  useFollowAccount(encounter.data?.patient.account_id)
+
+  if (encounter.isError) {
+    const notFound =
+      encounter.error instanceof ApiError && encounter.error.status === 404
+    return (
+      <div className="mx-auto flex max-w-3xl flex-col items-start gap-4">
+        <BackLink />
+        <Alert>
+          {notFound
+            ? "This consultation doesn't exist in this practice."
+            : errorMessage(encounter.error)}
+        </Alert>
+      </div>
+    )
+  }
+  if (!encounter.data) {
+    return (
+      <p className="py-12 text-center text-sm text-muted">
+        Loading consultation…
+      </p>
+    )
+  }
+
+  const e = encounter.data
+  const isOpen = e.status === 'open'
+
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <BackLink
+        accountId={e.patient.account_id}
+        patientId={e.patient.patient_id}
+      />
+
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-text">
+            {e.patient.first_name} {e.patient.last_name}{' '}
+            <span className="text-base font-normal text-muted">
+              · dependant {e.patient.dependant_code}
+            </span>
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            {e.practitioner} · {e.location}
+          </p>
+        </div>
+        <span className={`text-sm ${ENCOUNTER_STATUS_CLASS[e.status]}`}>
+          {ENCOUNTER_STATUS_LABELS[e.status]}
+        </span>
+      </header>
+
+      <section className="grid gap-4 rounded-lg border border-border bg-panel p-5 sm:grid-cols-2">
+        <div>
+          <p className="text-sm text-muted">Started</p>
+          <p className="text-text">{formatDateTime(e.start_time)}</p>
+        </div>
+        <div>
+          <p className="text-sm text-muted">Ended</p>
+          <p className="text-text">
+            {e.end_time ? formatDateTime(e.end_time) : '—'}
+          </p>
+        </div>
+      </section>
+
+      <p className="text-sm text-muted">
+        Notes, vitals, diagnoses and prescriptions aren't built yet — they're
+        next.
+      </p>
+
+      {(complete.isError || cancel.isError) && (
+        <Alert>{errorMessage(complete.error ?? cancel.error)}</Alert>
+      )}
+
+      {canManage && isOpen && (
+        <div className="flex gap-2">
+          <Button busy={complete.isPending} onClick={() => complete.mutate()}>
+            Complete consultation
+          </Button>
+          <Button
+            variant="danger"
+            busy={cancel.isPending}
+            onClick={() => cancel.mutate()}
+          >
+            Cancel
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function BackLink({
+  accountId,
+  patientId,
+}: {
+  accountId?: string
+  patientId?: string
+}) {
+  if (!accountId) {
+    return (
+      <Link
+        to="/patients"
+        className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-text"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to patients
+      </Link>
+    )
+  }
+  return (
+    <Link
+      to="/patients/file/$accountId"
+      params={{ accountId }}
+      search={{ patient: patientId, tab: 'visits' }}
+      className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-text"
+    >
+      <ArrowLeft className="size-4" aria-hidden="true" />
+      Back to file
+    </Link>
+  )
+}

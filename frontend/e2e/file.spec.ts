@@ -90,8 +90,9 @@ test.describe('patient file', () => {
     )
 
     await page.keyboard.press('ArrowRight')
+    // Visits need no extra permission: reception can see one happened.
     await expect(page.getByRole('tabpanel')).toHaveText(
-      'Available once booking is set up.',
+      'No visits recorded yet.',
     )
     await page.keyboard.press('End')
     await expect(page.getByRole('tab', { name: 'Billing' })).toBeFocused()

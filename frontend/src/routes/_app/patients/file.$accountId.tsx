@@ -24,6 +24,8 @@ import {
 import { friendlyError } from '#/features/patients/errors'
 import { DocumentsTab } from '#/features/patients/documents/DocumentsTab'
 import { ConsentTab } from '#/features/patients/consent/ConsentTab'
+import { StartConsultationButton } from '#/features/clinical/StartConsultationButton'
+import { VisitsTab } from '#/features/clinical/VisitsTab'
 import { InvoiceTable } from '#/features/billing/InvoiceTable'
 import { useAccountInvoices } from '#/features/billing/api'
 import { AccountPayment } from '#/features/billing/corrections/InvoiceActions'
@@ -186,11 +188,14 @@ function PatientFilePage() {
                 · dependant {selected.dependant_code}
               </span>
             </h2>
-            <StatusControl
-              key={selected.patient_id}
-              accountId={f.id}
-              patient={selected}
-            />
+            <div className="flex flex-col items-end gap-2">
+              <StartConsultationButton patientId={selected.patient_id} />
+              <StatusControl
+                key={selected.patient_id}
+                accountId={f.id}
+                patient={selected}
+              />
+            </div>
           </div>
           <div className="mt-4">
             <Tabs
@@ -213,15 +218,22 @@ function PatientFilePage() {
                 />
               )}
               {tab === 'documents' && (
-                <DocumentsTab key={selected.person_id} personId={selected.person_id} />
+                <DocumentsTab
+                  key={selected.person_id}
+                  personId={selected.person_id}
+                />
               )}
               {tab === 'consent' && (
-                <ConsentTab key={selected.person_id} personId={selected.person_id} />
+                <ConsentTab
+                  key={selected.person_id}
+                  personId={selected.person_id}
+                />
               )}
               {tab === 'visits' && (
-                <p className="py-6 text-sm text-muted">
-                  Available once booking is set up.
-                </p>
+                <VisitsTab
+                  key={selected.person_id}
+                  personId={selected.person_id}
+                />
               )}
               {tab === 'billing' && <BillingTab accountId={f.id} />}
             </Tabs>
@@ -390,7 +402,11 @@ function MoveControl({
 }) {
   const canEdit = useCan('patients.manage')
   const e = useEditing<'move'>()
-  if (!canEdit || patient.dependant_code === '00' || patient.status !== 'active')
+  if (
+    !canEdit ||
+    patient.dependant_code === '00' ||
+    patient.status !== 'active'
+  )
     return null
   if (e.editing === 'move')
     return (
@@ -676,8 +692,7 @@ function MedicalAidTab({
  * (a brand new file with only its current membership, or none at all). */
 function MembershipHistory({ accountId }: { accountId: string }) {
   const history = useMembershipHistory(accountId)
-  if (history.isError)
-    return <Alert>{errorMessage(history.error)}</Alert>
+  if (history.isError) return <Alert>{errorMessage(history.error)}</Alert>
   const past = history.data?.filter((p) => p.valid_to !== null) ?? []
   if (past.length === 0) return null
   return (
@@ -766,8 +781,7 @@ function StatusControl({
         {patient.inactive_reason && (
           <p className="text-sm text-muted">
             {INACTIVE_REASON_LABELS[patient.inactive_reason]}
-            {patient.date_of_death &&
-              ` · ${formatDate(patient.date_of_death)}`}
+            {patient.date_of_death && ` · ${formatDate(patient.date_of_death)}`}
           </p>
         )}
         <Button

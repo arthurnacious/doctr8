@@ -55,6 +55,10 @@ export function invalidateFor(qc: QueryClient, msg: RealtimeMessage): void {
   if (msg.event === 'dashboard.changed') {
     void qc.invalidateQueries({ queryKey: ['reports'] })
   }
+  if (msg.event === 'encounter.status_changed') {
+    void qc.invalidateQueries({ queryKey: ['clinical', 'encounter', msg.id] })
+    void qc.invalidateQueries({ queryKey: ['clinical', 'visits'] })
+  }
 }
 
 export function useRealtimeQueries(): void {

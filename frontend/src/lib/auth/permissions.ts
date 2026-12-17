@@ -32,6 +32,7 @@ export const PERMISSIONS = [
   'booking.manage_settings',
   'reports.view',
   'reports.financial',
+  'encounters.manage',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
