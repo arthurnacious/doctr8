@@ -152,6 +152,7 @@ fn to_response(r: repo::EncounterRow) -> EncounterResponse {
             patient_id: r.patient_id,
             account_id: r.account_id,
             dependant_code: r.dependant_code,
+            person_id: r.person_id,
             first_name: r.first_name,
             last_name: r.last_name,
         },

@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 const ROW_COLUMNS: &str = "
     e.id, e.status, e.start_time, e.end_time, e.created_at,
-    e.patient_id, pt.account_id, pt.dependant_code, per.first_name, per.last_name,
+    e.patient_id, pt.account_id, pt.dependant_code, per.id AS person_id, per.first_name, per.last_name,
     e.practitioner_id, pr.title AS practitioner_title, pr.first_name AS practitioner_first_name, pr.last_name AS practitioner_last_name,
     e.location_id, loc.name AS location_name";
 
@@ -25,6 +25,7 @@ pub struct EncounterRow {
     pub patient_id: Uuid,
     pub account_id: Uuid,
     pub dependant_code: String,
+    pub person_id: Uuid,
     pub first_name: String,
     pub last_name: String,
     pub practitioner_id: Uuid,

@@ -42,6 +42,7 @@ pub struct EncounterPatient {
     pub patient_id: Uuid,
     pub account_id: Uuid,
     pub dependant_code: String,
+    pub person_id: Uuid,
     pub first_name: String,
     pub last_name: String,
 }
