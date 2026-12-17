@@ -100,13 +100,15 @@ test('owner: two-step, choose practice, land where they were going, switch, relo
   // Switch practice from the sidebar: new token, new socket, back to the dashboard.
   await page.getByRole('button', { name: /Practice A/ }).click()
   await page.getByRole('button', { name: 'Practice B' }).click()
-  await expect(page.getByText("You're signed in to Practice B.")).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Practice B' })).toBeVisible()
   await expect.poll(() => sockets.length).toBe(2)
   await expect.poll(() => sockets[1].frames.join()).toContain('"type":"ready"')
 
   // A reload loses the in-memory token; the refresh cookie restores it.
   await page.reload()
-  await expect(page.getByText("You're signed in to Practice B.")).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Practice B' })).toBeVisible()
   const stored = await page.evaluate(() =>
     JSON.stringify({ ...localStorage, ...sessionStorage }),
   )

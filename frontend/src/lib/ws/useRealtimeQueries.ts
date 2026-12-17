@@ -52,6 +52,9 @@ export function invalidateFor(qc: QueryClient, msg: RealtimeMessage): void {
     // A document may have been uploaded, deleted, or moved by a merge.
     void qc.invalidateQueries({ queryKey: ['patients', 'documents'] })
   }
+  if (msg.event === 'dashboard.changed') {
+    void qc.invalidateQueries({ queryKey: ['reports'] })
+  }
 }
 
 export function useRealtimeQueries(): void {

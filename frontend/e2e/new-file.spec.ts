@@ -15,9 +15,7 @@ async function startNewFile(
   if (practice === 'Practice B') {
     await page.getByRole('button', { name: /Practice A/ }).click()
     await page.getByRole('button', { name: 'Practice B' }).click()
-    await expect(
-      page.getByText("You're signed in to Practice B."),
-    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Practice B' })).toBeVisible()
     await page.getByRole('link', { name: 'Patients' }).first().click()
   }
   await page.getByRole('link', { name: 'New file' }).first().click()
