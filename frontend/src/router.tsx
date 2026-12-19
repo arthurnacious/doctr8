@@ -2,6 +2,7 @@ import { createRouter as createTanStackRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 
 import { routeTree } from './routeTree.gen'
+import { PageLoader } from './components/layout/PageLoader'
 import { getContext } from './integrations/tanstack-query/root-provider'
 import { initTabSync } from './lib/auth/lifecycle'
 import { getSession, subscribe } from './lib/auth/session'
@@ -15,6 +16,12 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
+    // The session check on landing/hard refresh is the one beforeLoad
+    // that's genuinely async; show something rather than a blank page
+    // while it's in flight.
+    defaultPendingComponent: PageLoader,
+    defaultPendingMs: 300,
+    defaultPendingMinMs: 200,
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient: context.queryClient })
