@@ -459,3 +459,79 @@ test.describe('clinical: bill a visit from the consultation', () => {
     await api.dispose()
   })
 })
+
+test.describe('clinical: referral letters and sick notes', () => {
+  test('generates a referral letter from a template and prints it', async ({
+    page,
+  }) => {
+    const { api, headers, encounterId } = await createEncounterFor('Karabo')
+    await api.post('/letter-templates', {
+      headers,
+      data: {
+        name: 'Specialist referral',
+        kind: 'referral',
+        body: 'Dear colleague, please see this patient regarding...',
+      },
+    })
+    await api.dispose()
+    await signInAs(page, 'owner@e2e.test', `/consultations/${encounterId}`)
+
+    const letters = page.getByRole('region', { name: 'Letters' })
+    await letters.getByRole('button', { name: 'Generate letter' }).click()
+    await page
+      .getByLabel('Template')
+      .selectOption({ label: 'Specialist referral' })
+    await expect(page.getByLabel('Letter text')).toHaveValue(
+      'Dear colleague, please see this patient regarding...',
+    )
+    await page.getByRole('button', { name: 'Generate' }).click()
+
+    await expect(letters.getByText('Referral letter')).toBeVisible()
+    await letters.getByRole('link', { name: 'Print' }).click()
+    await expect(page).toHaveURL(/\/letters\//)
+    await expect(
+      page.getByRole('heading', { name: 'Referral letter' }),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Dear colleague, please see this patient regarding...'),
+    ).toBeVisible()
+  })
+
+  test('a sick note records the leave period and shows on the patient file', async ({
+    page,
+  }) => {
+    const { api, encounterId } = await createEncounterFor('Refilwe')
+    await api.dispose()
+    await signInAs(page, 'owner@e2e.test', `/consultations/${encounterId}`)
+
+    const letters = page.getByRole('region', { name: 'Letters' })
+    await letters.getByRole('button', { name: 'Generate letter' }).click()
+    await page.getByLabel('Kind').selectOption('sick_note')
+    await page.getByLabel('First day off').fill('2026-02-02')
+    await page.getByLabel('Last day off').fill('2026-02-04')
+    await page
+      .getByLabel('Letter text')
+      .fill('Unfit for work for the period indicated.')
+    await page.getByRole('button', { name: 'Generate' }).click()
+
+    await expect(letters.getByText('Sick note')).toBeVisible()
+    await expect(letters.getByText(/4 Feb 2026/)).toBeVisible()
+
+    await page.getByRole('link', { name: 'Back to file' }).click()
+    await page.getByRole('tab', { name: 'Letters' }).click()
+    await expect(page.getByText('Sick note')).toBeVisible()
+  })
+
+  test("reception (no clinical_notes.write) can't generate a letter", async ({
+    page,
+  }) => {
+    const { api, encounterId } = await createEncounterFor('Tumelo')
+    await signInAs(page, 'reception@e2e.test', `/consultations/${encounterId}`)
+    await expect(
+      page
+        .getByRole('region', { name: 'Letters' })
+        .getByRole('button', { name: 'Generate letter' }),
+    ).toHaveCount(0)
+    await api.dispose()
+  })
+})

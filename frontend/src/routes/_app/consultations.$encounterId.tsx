@@ -14,9 +14,11 @@ import {
 } from '#/features/clinical/format'
 import { BillVisitSection } from '#/features/clinical/BillVisitSection'
 import { DiagnosesSection } from '#/features/clinical/DiagnosesSection'
+import { LettersSection } from '#/features/clinical/LettersSection'
 import { NotesSection } from '#/features/clinical/NotesSection'
 import { PatientBanner } from '#/features/clinical/PatientBanner'
 import { PrescriptionsSection } from '#/features/clinical/PrescriptionsSection'
+import { VisitDocumentsSection } from '#/features/clinical/VisitDocumentsSection'
 import { VitalsSection } from '#/features/clinical/VitalsSection'
 import { formatDateTime } from '#/features/patients/format'
 import { ApiError, errorMessage } from '#/lib/api/errors'
@@ -102,6 +104,8 @@ function ConsultationPage() {
       <VitalsSection encounterId={e.id} personId={e.patient.person_id} />
       <DiagnosesSection encounterId={e.id} personId={e.patient.person_id} />
       <PrescriptionsSection encounterId={e.id} />
+      <LettersSection encounterId={e.id} personId={e.patient.person_id} />
+      <VisitDocumentsSection encounterId={e.id} personId={e.patient.person_id} />
       <BillVisitSection encounter={e} />
 
       {(complete.isError || cancel.isError) && (

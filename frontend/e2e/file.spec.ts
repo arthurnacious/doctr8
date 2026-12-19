@@ -65,6 +65,7 @@ test.describe('patient file', () => {
       'Documents',
       'Consent',
       'Visits',
+      'Letters',
       'Billing',
     ])
     await expect(page.getByRole('tabpanel')).toContainText('0821110000')

@@ -167,6 +167,8 @@ export type DocType =
 export interface Document {
   id: string
   person_id: string
+  /** Set when uploaded from a visit (e.g. a lab result or scan). */
+  encounter_id: string | null
   doc_type: DocType
   original_filename: string
   content_type: string

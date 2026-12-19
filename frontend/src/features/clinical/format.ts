@@ -1,5 +1,11 @@
 import { ageOn } from '#/features/billing/draft/model'
-import type { BillingState, Diagnosis, EncounterStatus, Severity } from './types'
+import type {
+  BillingState,
+  Diagnosis,
+  EncounterStatus,
+  LetterKind,
+  Severity,
+} from './types'
 
 export const ENCOUNTER_STATUS_LABELS: Record<EncounterStatus, string> = {
   open: 'Open',
@@ -38,6 +44,21 @@ export const SEVERITY_CLASS: Record<Severity, string> = {
   mild: 'text-muted',
   moderate: 'text-warning',
   severe: 'text-danger',
+}
+
+export const LETTER_KIND_LABELS: Record<LetterKind, string> = {
+  referral: 'Referral letter',
+  sick_note: 'Sick note',
+}
+
+/** "2026-01-05" -> "5 Jan 2026" — a leave date, read exactly, not approximated. */
+export function formatLetterDate(iso: string): string {
+  return new Intl.DateTimeFormat('en-ZA', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${iso}T00:00:00Z`))
 }
 
 /** "2020-01-01" -> "Jan 2020" — onset is usually remembered by month/year, not the day. */

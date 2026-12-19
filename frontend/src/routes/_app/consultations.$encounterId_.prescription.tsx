@@ -10,7 +10,7 @@ import { requirePermission } from '#/lib/auth/guards'
 import type { PrescriptionPractice } from '#/features/clinical/types'
 
 export const Route = createFileRoute(
-  '/_app/consultations/$encounterId/prescription',
+  '/_app/consultations/$encounterId_/prescription',
 )({
   beforeLoad: () => requirePermission({ anyOf: ['clinical_notes.view'] }),
   head: () => ({ meta: [{ title: 'Prescription · doctr8' }] }),

@@ -24,6 +24,7 @@ import {
 import { friendlyError } from '#/features/patients/errors'
 import { DocumentsTab } from '#/features/patients/documents/DocumentsTab'
 import { ConsentTab } from '#/features/patients/consent/ConsentTab'
+import { LettersTab } from '#/features/clinical/LettersTab'
 import { StartConsultationButton } from '#/features/clinical/StartConsultationButton'
 import { VisitsTab } from '#/features/clinical/VisitsTab'
 import { InvoiceTable } from '#/features/billing/InvoiceTable'
@@ -56,6 +57,7 @@ const TABS = [
   { id: 'documents', label: 'Documents' },
   { id: 'consent', label: 'Consent' },
   { id: 'visits', label: 'Visits' },
+  { id: 'letters', label: 'Letters' },
   { id: 'billing', label: 'Billing' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
@@ -231,6 +233,12 @@ function PatientFilePage() {
               )}
               {tab === 'visits' && (
                 <VisitsTab
+                  key={selected.person_id}
+                  personId={selected.person_id}
+                />
+              )}
+              {tab === 'letters' && (
+                <LettersTab
                   key={selected.person_id}
                   personId={selected.person_id}
                 />

@@ -226,3 +226,29 @@ export interface Prescription {
   items: Array<PrescriptionItem>
   created_at: string
 }
+
+export type LetterKind = 'referral' | 'sick_note'
+
+export interface LetterTemplate {
+  id: string
+  name: string
+  kind: LetterKind
+  body: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ClinicalLetter {
+  id: string
+  encounter_id: string
+  kind: LetterKind
+  template_id: string | null
+  body: string
+  sick_from: string | null
+  sick_to: string | null
+  practice: PrescriptionPractice
+  practitioner: PrescriptionPrescriber
+  patient: EncounterPatient
+  created_at: string
+}

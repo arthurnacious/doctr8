@@ -5,8 +5,11 @@ import type {
   Addendum,
   Allergy,
   ChronicCondition,
+  ClinicalLetter,
   Diagnosis,
   Encounter,
+  LetterKind,
+  LetterTemplate,
   Note,
   NoteDraft,
   NoteTemplate,
@@ -35,6 +38,13 @@ export const clinicalKeys = {
     ['clinical', 'diagnoses', encounterId] as const,
   prescription: (encounterId: string) =>
     ['clinical', 'prescription', encounterId] as const,
+  letterTemplates: (kind?: LetterKind) =>
+    ['clinical', 'letter-templates', kind ?? 'all'] as const,
+  letter: (id: string) => ['clinical', 'letter', id] as const,
+  encounterLetters: (encounterId: string) =>
+    ['clinical', 'letters', 'encounter', encounterId] as const,
+  personLetters: (personId: string) =>
+    ['clinical', 'letters', 'person', personId] as const,
 }
 
 /** Every encounter for this person, newest first — the patient file's Visits tab. */
@@ -386,5 +396,62 @@ export function useRepeatChronicMedicines(encounterId: string) {
       }),
     onSuccess: () =>
       void qc.invalidateQueries({ queryKey: clinicalKeys.prescription(encounterId) }),
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Referral letters and sick notes
+// -----------------------------------------------------------------------------
+
+export function useLetterTemplates(kind?: LetterKind) {
+  return useQuery({
+    queryKey: clinicalKeys.letterTemplates(kind),
+    queryFn: () =>
+      api<Array<LetterTemplate>>(
+        kind ? `/letter-templates?kind=${kind}` : '/letter-templates',
+      ),
+  })
+}
+
+export function useEncounterLetters(encounterId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.encounterLetters(encounterId),
+    queryFn: () =>
+      api<Array<ClinicalLetter>>(`/encounters/${encounterId}/letters`),
+  })
+}
+
+export function usePersonLetters(personId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.personLetters(personId),
+    queryFn: () => api<Array<ClinicalLetter>>(`/persons/${personId}/letters`),
+  })
+}
+
+export function useLetter(id: string) {
+  return useQuery({
+    queryKey: clinicalKeys.letter(id),
+    queryFn: () => api<ClinicalLetter>(`/letters/${id}`),
+  })
+}
+
+export function useCreateLetter(encounterId: string, personId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      kind: LetterKind
+      template_id?: string | null
+      body: string
+      sick_from?: string | null
+      sick_to?: string | null
+    }) =>
+      api<ClinicalLetter>(`/encounters/${encounterId}/letters`, {
+        method: 'POST',
+        json: body,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: clinicalKeys.encounterLetters(encounterId) })
+      void qc.invalidateQueries({ queryKey: clinicalKeys.personLetters(personId) })
+    },
   })
 }

@@ -5,6 +5,8 @@ import type { DocType, Document, DownloadLink } from '../types'
 
 export const documentKeys = {
   list: (personId: string) => ['patients', 'documents', personId] as const,
+  forEncounter: (encounterId: string) =>
+    ['patients', 'documents', 'encounter', encounterId] as const,
 }
 
 export function useDocuments(personId: string) {
@@ -14,22 +16,41 @@ export function useDocuments(personId: string) {
   })
 }
 
+/** Documents tagged to one visit — lab results and scans. */
+export function useEncounterDocuments(encounterId: string) {
+  return useQuery({
+    queryKey: documentKeys.forEncounter(encounterId),
+    queryFn: () => api<Array<Document>>(`/encounters/${encounterId}/documents`),
+  })
+}
+
 /** POST /persons/{id}/documents: multipart, so the file never touches JSON. */
 export function useUploadDocument(personId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (v: { file: File; doc_type: DocType; note: string }) => {
+    mutationFn: (v: {
+      file: File
+      doc_type: DocType
+      note: string
+      encounter_id?: string
+    }) => {
       const form = new FormData()
       form.set('doc_type', v.doc_type)
       if (v.note.trim()) form.set('note', v.note.trim())
+      if (v.encounter_id) form.set('encounter_id', v.encounter_id)
       form.set('file', v.file)
       return api<Document>(`/persons/${personId}/documents`, {
         method: 'POST',
         formData: form,
       })
     },
-    onSuccess: () => {
+    onSuccess: (doc) => {
       void qc.invalidateQueries({ queryKey: documentKeys.list(personId) })
+      if (doc.encounter_id) {
+        void qc.invalidateQueries({
+          queryKey: documentKeys.forEncounter(doc.encounter_id),
+        })
+      }
     },
   })
 }
