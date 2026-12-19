@@ -1,15 +1,18 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use serde_json::json;
+
 use super::{
     dto::{BillingContext, CreateDraftRequest, DraftResponse, UpdateDraftRequest, as_invoice_request, check_content},
     repository::{self as repo, DraftRow},
 };
 use crate::{
     common::{
+        audit,
         auth::TenantUser,
         db,
-        error::{AppError, AppResult},
+        error::{AppError, AppResult, on_unique},
         ws::EventBus,
     },
     modules::{
@@ -17,9 +20,11 @@ use crate::{
             invoices::{self, dto::InvoiceResponse},
             today, transactions,
         },
-        people,
+        clinical, people,
     },
 };
+
+const DRAFT_UNIQUES: &[(&str, &str)] = &[("invoice_drafts_encounter_uq", "This visit has already been billed")];
 
 #[derive(Clone)]
 pub struct DraftsService {
@@ -41,7 +46,20 @@ impl DraftsService {
         if account.status != "open" {
             return Err(AppError::Conflict("Invoices can't be added to a closed account".into()));
         }
-        let row = repo::insert(&mut tx, actor.tenant_id, req.account_id, &content, actor.user_id).await?;
+        if let Some(encounter_id) = req.encounter_id {
+            let e = clinical::encounters::repository::find(&mut tx, actor.tenant_id, encounter_id)
+                .await?
+                .ok_or(AppError::NotFound("encounter"))?;
+            if e.account_id != req.account_id {
+                return Err(AppError::validation("That visit is not on this account"));
+            }
+        }
+        let row = repo::insert(&mut tx, actor.tenant_id, req.account_id, req.encounter_id, &content, actor.user_id)
+            .await
+            .map_err(on_unique(DRAFT_UNIQUES))?;
+        if let Some(encounter_id) = req.encounter_id {
+            audit::record(&mut tx, actor.tenant_id, actor.user_id, "encounter.billed", "encounter", encounter_id, json!({"draft_id": row.id})).await?;
+        }
         tx.commit().await?;
         response(row)
     }
@@ -108,7 +126,7 @@ impl DraftsService {
         let draft = repo::find(&mut tx, actor.tenant_id, id, true).await?.ok_or(AppError::NotFound("draft"))?;
         let content: serde_json::Value = serde_json::from_str(&draft.content).map_err(anyhow::Error::from)?;
         let inv = as_invoice_request(draft.account_id, &content)?.validate(today())?;
-        let invoice_id = invoices::service::post_invoice(&mut tx, &self.bus, actor, &inv).await?;
+        let invoice_id = invoices::service::post_invoice(&mut tx, &self.bus, actor, &inv, draft.encounter_id).await?;
         repo::delete(&mut tx, actor.tenant_id, id).await?;
         let out = invoices::service::load(&mut tx, actor.tenant_id, invoice_id).await?;
         tx.commit().await?;
@@ -121,6 +139,7 @@ fn response(r: DraftRow) -> AppResult<DraftResponse> {
         content: serde_json::from_str(&r.content).map_err(anyhow::Error::from)?,
         id: r.id,
         account_id: r.account_id,
+        encounter_id: r.encounter_id,
         created_by: r.created_by,
         created_at: r.created_at,
         updated_at: r.updated_at,

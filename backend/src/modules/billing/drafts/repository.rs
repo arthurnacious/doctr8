@@ -8,6 +8,7 @@ use super::dto::{ContextMedicalAid, ContextPatient};
 pub struct DraftRow {
     pub id: Uuid,
     pub account_id: Uuid,
+    pub encounter_id: Option<Uuid>,
     /// jsonb read as text (parsed by the service).
     pub content: String,
     pub created_by: Option<Uuid>,
@@ -15,14 +16,22 @@ pub struct DraftRow {
     pub updated_at: DateTime<Utc>,
 }
 
-const COLUMNS: &str = "id, account_id, content::text AS content, created_by, created_at, updated_at";
+const COLUMNS: &str = "id, account_id, encounter_id, content::text AS content, created_by, created_at, updated_at";
 
-pub async fn insert(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid, content: &str, by: Uuid) -> Result<DraftRow, sqlx::Error> {
+pub async fn insert(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+    encounter_id: Option<Uuid>,
+    content: &str,
+    by: Uuid,
+) -> Result<DraftRow, sqlx::Error> {
     sqlx::query_as(&format!(
-        "INSERT INTO invoice_drafts (tenant_id, account_id, content, created_by) VALUES ($1, $2, $3::jsonb, $4) RETURNING {COLUMNS}"
+        "INSERT INTO invoice_drafts (tenant_id, account_id, encounter_id, content, created_by) VALUES ($1, $2, $3, $4::jsonb, $5) RETURNING {COLUMNS}"
     ))
     .bind(tenant_id)
     .bind(account_id)
+    .bind(encounter_id)
     .bind(content)
     .bind(by)
     .fetch_one(conn)

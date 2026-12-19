@@ -14,6 +14,10 @@ pub const MAX_CONTENT_BYTES: usize = 200_000;
 #[derive(Deserialize)]
 pub struct CreateDraftRequest {
     pub account_id: Uuid,
+    /// Set when this draft was raised with "Bill this visit", from the
+    /// consultation screen. At most one draft or invoice per visit.
+    #[serde(default)]
+    pub encounter_id: Option<Uuid>,
     #[serde(default = "empty_object")]
     pub content: Value,
 }
@@ -35,6 +39,7 @@ fn empty_object() -> Value {
 pub struct DraftResponse {
     pub id: Uuid,
     pub account_id: Uuid,
+    pub encounter_id: Option<Uuid>,
     pub content: Value,
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,

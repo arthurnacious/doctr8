@@ -2,18 +2,23 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use super::dto::TariffRef;
+
 const ROW_COLUMNS: &str = "
     e.id, e.status, e.start_time, e.end_time, e.created_at,
     e.patient_id, pt.account_id, pt.dependant_code, per.id AS person_id, per.first_name, per.last_name,
     e.practitioner_id, pr.title AS practitioner_title, pr.first_name AS practitioner_first_name, pr.last_name AS practitioner_last_name,
-    e.location_id, loc.name AS location_name";
+    e.location_id, loc.name AS location_name, e.appointment_type_id,
+    inv.id AS invoice_id, d.id AS draft_id";
 
 const ROW_JOINS: &str = "
     FROM encounters e
     JOIN patients  pt  ON pt.tenant_id = e.tenant_id AND pt.id = e.patient_id
     JOIN persons   per ON per.tenant_id = e.tenant_id AND per.id = pt.person_id
     JOIN providers pr  ON pr.tenant_id = e.tenant_id AND pr.id = e.practitioner_id
-    JOIN locations loc ON loc.tenant_id = e.tenant_id AND loc.id = e.location_id";
+    JOIN locations loc ON loc.tenant_id = e.tenant_id AND loc.id = e.location_id
+    LEFT JOIN invoice_drafts d   ON d.tenant_id = e.tenant_id   AND d.encounter_id = e.id
+    LEFT JOIN invoices       inv ON inv.tenant_id = e.tenant_id AND inv.encounter_id = e.id";
 
 #[derive(sqlx::FromRow)]
 pub struct EncounterRow {
@@ -34,6 +39,9 @@ pub struct EncounterRow {
     pub practitioner_last_name: String,
     pub location_id: Uuid,
     pub location_name: String,
+    pub appointment_type_id: Option<Uuid>,
+    pub invoice_id: Option<Uuid>,
+    pub draft_id: Option<Uuid>,
 }
 
 /// What starting a consultation needs to know about the patient it's for.
@@ -75,19 +83,37 @@ pub async fn insert(
     patient_id: Uuid,
     practitioner_id: Uuid,
     location_id: Uuid,
+    appointment_type_id: Option<Uuid>,
     created_by: Uuid,
 ) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO encounters (tenant_id, patient_id, practitioner_id, location_id, created_by)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO encounters (tenant_id, patient_id, practitioner_id, location_id, appointment_type_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id",
     )
     .bind(tenant_id)
     .bind(patient_id)
     .bind(practitioner_id)
     .bind(location_id)
+    .bind(appointment_type_id)
     .bind(created_by)
     .fetch_one(conn)
+    .await
+}
+
+/// The appointment type's own default tariff codes, in order, resolved to
+/// their code and description.
+pub async fn default_tariffs(conn: &mut PgConnection, tenant_id: Uuid, appointment_type_id: Uuid) -> Result<Vec<TariffRef>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT tc.code_set, tc.code, tc.description
+           FROM appointment_type_tariffs att
+           JOIN tariff_codes tc ON tc.id = att.tariff_code_id
+          WHERE att.tenant_id = $1 AND att.appointment_type_id = $2
+          ORDER BY att.position",
+    )
+    .bind(tenant_id)
+    .bind(appointment_type_id)
+    .fetch_all(conn)
     .await
 }
 

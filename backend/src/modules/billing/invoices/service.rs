@@ -51,7 +51,7 @@ impl InvoicesService {
     pub async fn create(&self, actor: &TenantUser, req: CreateInvoiceRequest) -> AppResult<InvoiceResponse> {
         let inv = req.validate(today())?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let invoice_id = post_invoice(&mut tx, &self.bus, actor, &inv).await?;
+        let invoice_id = post_invoice(&mut tx, &self.bus, actor, &inv, None).await?;
         let out = load(&mut tx, actor.tenant_id, invoice_id).await?;
         tx.commit().await?;
         Ok(out)
@@ -256,7 +256,13 @@ fn provider_ref(p: &ProviderResponse) -> ProviderRef {
 
 /// Post a validated invoice inside an existing transaction (also used when
 /// finalising a draft). Returns the new invoice's id.
-pub async fn post_invoice(tx: &mut PgConnection, bus: &EventBus, actor: &TenantUser, inv: &NewInvoice) -> AppResult<Uuid> {
+pub async fn post_invoice(
+    tx: &mut PgConnection,
+    bus: &EventBus,
+    actor: &TenantUser,
+    inv: &NewInvoice,
+    encounter_id: Option<Uuid>,
+) -> AppResult<Uuid> {
     let t = actor.tenant_id;
     db::lock(&mut *tx, inv.account_id).await?;
     let account = transactions::repository::account_billing(&mut *tx, t, inv.account_id)
@@ -318,7 +324,7 @@ pub async fn post_invoice(tx: &mut PgConnection, bus: &EventBus, actor: &TenantU
     let membership_id = people::accounts::repository::membership_on(&mut *tx, t, inv.account_id, inv.invoice_date).await?;
 
     let invoice_no = repo::next_number(&mut *tx, t, "invoice").await?;
-    let invoice_id = repo::insert_invoice(&mut *tx, t, inv, invoice_no, membership_id, actor.user_id).await?;
+    let invoice_id = repo::insert_invoice(&mut *tx, t, inv, invoice_no, membership_id, encounter_id, actor.user_id).await?;
     for (i, (l, (tariff_code_id, description, pos))) in inv.lines.iter().zip(&resolved).enumerate() {
         let nappi = match &l.item {
             LineItem::Nappi(n) => Some(n.as_str()),

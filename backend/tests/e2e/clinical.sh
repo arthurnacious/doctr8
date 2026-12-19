@@ -252,6 +252,51 @@ check "repeated item is the chronic amoxicillin" 123456001 "$(j '.items[0].nappi
 req POST /encounters/$ENC7/prescription/repeat-chronic "$T"
 check "repeating twice doesn't duplicate it" 1 "$(jq '.items | length' <<<"$BODY")"
 
+echo "== billing a visit"
+req POST /encounters/$ENC5/complete "$T"
+check "visit 5 completed, freeing the patient up for one more" completed "$(j .status)"
+
+TARIFF_ID=$($PSQL -tAc "SELECT id FROM tariff_codes WHERE code_set = 'CCSA' AND code = '0190'")
+req POST /appointment-types "$T" "{\"name\":\"Clinical Consult\",\"default_duration_mins\":30,\"color\":\"#3ee26c\",\"tariff_code_ids\":[\"$TARIFF_ID\"]}"
+APPT_TYPE=$(j .id)
+
+req POST /patients/$PAT/encounters "$T" "{\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$APPT_TYPE\"}"
+ENC8=$(j .id)
+check "not billed yet" not_billed "$(j .billing.status)"
+check "no billing id yet" null "$(j .billing.id)"
+
+req GET /encounters/$ENC8 "$T"
+check "the appointment type's tariff is pre-filled" "CCSA 0190" "$(j '.default_tariff_codes[0] | "\(.code_set) \(.code)"')"
+
+req POST /encounters/$ENC8/diagnoses "$T" '{"icd10_code":"j069"}'
+req GET /service-centres "$T"; ROOMS=$(j '.[0].id')
+
+req POST /invoice-drafts "$REC" "{\"account_id\":\"$ACC\",\"encounter_id\":\"$ENC8\"}"
+check "reception (no billing.manage) can't bill a visit -> 403" 403 $CODE
+
+req POST /invoice-drafts "$T" "{\"account_id\":\"$ACC\",\"encounter_id\":\"$ENC8\",\"content\":{\"patient_id\":\"$PAT\",\"treating_provider_id\":\"$DOC\",\"service_centre_id\":\"$ROOMS\",\"lines\":[{\"tariff_code\":\"0190\",\"unit_price_cents\":52000,\"icd10_codes\":[\"J06.9\"]}]}}"
+check "draft created from the visit" 201 $CODE
+DRAFT=$(j .id)
+check "draft carries the encounter back" "$ENC8" "$(j .encounter_id)"
+
+req GET /encounters/$ENC8 "$T"
+check "billing status is now draft" draft "$(j .billing.status)"
+check "billing id is the draft" "$DRAFT" "$(j .billing.id)"
+
+req POST /invoice-drafts "$T" "{\"account_id\":\"$ACC\",\"encounter_id\":\"$ENC8\",\"content\":{}}"
+check "billing the same visit twice -> 409" 409 $CODE
+
+req POST /invoice-drafts/$DRAFT/finalise "$T"
+check "draft finalised into an invoice" 201 $CODE
+INV=$(j .id)
+
+req GET /encounters/$ENC8 "$T"
+check "billing status is now invoiced" invoiced "$(j .billing.status)"
+check "billing id is the invoice" "$INV" "$(j .billing.id)"
+
+req GET /persons/$PERSON/encounters "$T"
+check "the Visits tab shows it invoiced too" invoiced "$(j --arg id "$ENC8" '.[] | select(.id == $id) | .billing.status')"
+
 echo "== clinical permissions"
 req GET /encounters/$ENC3/note "$REC"
 check "reception (no clinical_notes.view) can't see the note -> 403" 403 $CODE
@@ -289,6 +334,7 @@ VIEWS=$($PSQL -tA -c "SELECT count(*) FROM audit_log WHERE tenant_id = '$P' AND 
 check "note views are audited" true "$([ "$VIEWS" -ge 1 ] && echo true)"
 LEAK=$($PSQL -tA -c "SELECT count(*) FROM audit_log WHERE tenant_id = '$P' AND details::text ILIKE '%Cough for 3 days%'")
 check "note content never appears in the audit log" 0 "$LEAK"
+check "billing a visit is audited" 1 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE tenant_id = '$P' AND action = 'encounter.billed' AND entity_id = '$ENC8'")"
 
 echo "== debtor per visit"
 req PATCH /tenants/current "$T" '{"file_mode":"debtor_per_visit"}'

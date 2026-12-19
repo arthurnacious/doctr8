@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{
-    dto::{EncounterPatient, EncounterResponse, EncounterStatus, StartEncounterRequest},
+    dto::{BillingState, BillingStatus, EncounterPatient, EncounterResponse, EncounterStatus, StartEncounterRequest},
     repository as repo,
 };
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
     modules::{
         access::tenants::dto::FileMode,
         billing::providers::{self, dto::ProviderKind},
-        booking::locations,
+        booking::{appointment_types, locations},
         people::{accounts, patients::repository as patients_repo},
     },
 };
@@ -49,6 +49,12 @@ impl EncountersService {
 
         providers::service::usable(&mut tx, t, req.practitioner_id, Some(ProviderKind::Practice), "practitioner").await?;
         locations::service::usable(&mut tx, t, req.location_id).await?;
+        if let Some(at_id) = req.appointment_type_id {
+            let at = appointment_types::repository::find(&mut tx, t, at_id).await?.ok_or(AppError::NotFound("appointment type"))?;
+            if !at.is_active {
+                return Err(AppError::validation("That appointment type is inactive"));
+            }
+        }
 
         let patient_id = if mode == FileMode::DebtorPerVisit && repo::patient_has_encounter(&mut tx, t, given_patient_id).await? {
             // This account already hosted a visit: a fresh one for this one.
@@ -62,7 +68,7 @@ impl EncountersService {
             given_patient_id
         };
 
-        let id = repo::insert(&mut tx, t, patient_id, req.practitioner_id, req.location_id, by)
+        let id = repo::insert(&mut tx, t, patient_id, req.practitioner_id, req.location_id, req.appointment_type_id, by)
             .await
             .map_err(on_unique(ENCOUNTER_UNIQUES))?;
         let row = repo::find(&mut tx, t, id).await?.ok_or_else(|| AppError::Internal(anyhow::anyhow!("encounter vanished right after insert")))?;
@@ -73,7 +79,7 @@ impl EncountersService {
         audit::record(&mut tx, t, by, "encounter.started", "encounter", id, json!({"practitioner_id": req.practitioner_id, "location_id": req.location_id}))
             .await?;
 
-        let response = to_response(row);
+        let response = to_response(row, Vec::new());
         tx.commit().await?;
         tracing::info!(encounter_id = %id, "consultation started");
         Ok(response)
@@ -82,15 +88,19 @@ impl EncountersService {
     pub async fn get(&self, actor: &TenantUser, id: Uuid) -> AppResult<EncounterResponse> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let row = find(&mut tx, actor.tenant_id, id).await?;
+        let tariffs = match row.appointment_type_id {
+            Some(at_id) => repo::default_tariffs(&mut tx, actor.tenant_id, at_id).await?,
+            None => Vec::new(),
+        };
         tx.commit().await?;
-        Ok(to_response(row))
+        Ok(to_response(row, tariffs))
     }
 
     pub async fn list_for_person(&self, actor: &TenantUser, person_id: Uuid) -> AppResult<Vec<EncounterResponse>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let rows = repo::list_for_person(&mut tx, actor.tenant_id, person_id).await?;
         tx.commit().await?;
-        Ok(rows.into_iter().map(to_response).collect())
+        Ok(rows.into_iter().map(|r| to_response(r, Vec::new())).collect())
     }
 
     pub async fn complete(&self, actor: &TenantUser, id: Uuid) -> AppResult<EncounterResponse> {
@@ -106,7 +116,7 @@ impl EncountersService {
         audit::record(&mut tx, t, actor.user_id, "encounter.completed", "encounter", id, json!({})).await?;
 
         let out = find(&mut tx, t, id).await?;
-        let response = to_response(out);
+        let response = to_response(out, Vec::new());
         tx.commit().await?;
         Ok(response)
     }
@@ -124,7 +134,7 @@ impl EncountersService {
         audit::record(&mut tx, t, actor.user_id, "encounter.cancelled", "encounter", id, json!({})).await?;
 
         let out = find(&mut tx, t, id).await?;
-        let response = to_response(out);
+        let response = to_response(out, Vec::new());
         tx.commit().await?;
         Ok(response)
     }
@@ -142,7 +152,8 @@ fn require_open(row: &repo::EncounterRow) -> AppResult<()> {
     Ok(())
 }
 
-fn to_response(r: repo::EncounterRow) -> EncounterResponse {
+fn to_response(r: repo::EncounterRow, default_tariff_codes: Vec<super::dto::TariffRef>) -> EncounterResponse {
+    let (status, billing_id) = BillingState::from_db(r.draft_id, r.invoice_id);
     EncounterResponse {
         id: r.id,
         status: r.status,
@@ -160,6 +171,9 @@ fn to_response(r: repo::EncounterRow) -> EncounterResponse {
         practitioner: providers::dto::display_name(r.practitioner_title.as_deref(), r.practitioner_first_name.as_deref(), &r.practitioner_last_name),
         location_id: r.location_id,
         location: r.location_name,
+        appointment_type_id: r.appointment_type_id,
+        default_tariff_codes,
+        billing: BillingStatus { status, id: billing_id },
         created_at: r.created_at,
     }
 }
