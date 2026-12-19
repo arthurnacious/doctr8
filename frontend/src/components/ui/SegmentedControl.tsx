@@ -38,13 +38,13 @@ export function SegmentedControl<T extends string>({
   }, [value, options])
 
   return (
-    <fieldset>
+    <fieldset className="min-w-0 max-w-full">
       <legend className="mb-1.5 text-sm font-medium text-text">
         {legend}
       </legend>
       <div
         ref={containerRef}
-        className="relative inline-flex rounded-lg border border-border bg-card p-0.5"
+        className="relative inline-flex max-w-full overflow-x-auto rounded-lg border border-border bg-card p-0.5"
       >
         {pill && (
           <span
@@ -59,7 +59,7 @@ export function SegmentedControl<T extends string>({
             ref={(el) => {
               refs.current[o.value] = el
             }}
-            className="relative z-10 flex min-h-10 cursor-pointer items-center rounded-md px-3 text-sm text-muted transition-colors has-[:checked]:text-text has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
+            className="relative z-10 flex min-h-10 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-md px-3 text-sm text-muted transition-colors has-[:checked]:text-text has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
           >
             <input
               type="radio"
