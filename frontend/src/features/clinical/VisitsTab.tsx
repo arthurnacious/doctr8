@@ -4,7 +4,12 @@ import { Alert } from '#/components/ui/Field'
 import { errorMessage } from '#/lib/api/errors'
 import { formatDateTime } from '#/features/patients/format'
 import { useVisits } from './api'
-import { ENCOUNTER_STATUS_CLASS, ENCOUNTER_STATUS_LABELS } from './format'
+import {
+  BILLING_STATUS_CLASS,
+  BILLING_STATUS_LABELS,
+  ENCOUNTER_STATUS_CLASS,
+  ENCOUNTER_STATUS_LABELS,
+} from './format'
 
 export function VisitsTab({ personId }: { personId: string }) {
   const visits = useVisits(personId)
@@ -32,6 +37,11 @@ export function VisitsTab({ personId }: { personId: string }) {
             </span>
             <span className="flex-1 text-sm text-text">{v.practitioner}</span>
             <span className="text-sm text-muted">{v.location}</span>
+            <span
+              className={`w-20 shrink-0 text-right text-sm ${BILLING_STATUS_CLASS[v.billing.status]}`}
+            >
+              {BILLING_STATUS_LABELS[v.billing.status]}
+            </span>
             <span
               className={`w-24 shrink-0 text-right text-sm ${ENCOUNTER_STATUS_CLASS[v.status]}`}
             >

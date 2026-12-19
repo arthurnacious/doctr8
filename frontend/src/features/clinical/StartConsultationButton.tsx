@@ -5,7 +5,7 @@ import { Button } from '#/components/ui/Button'
 import { Alert } from '#/components/ui/Field'
 import { useProviders } from '#/features/billing/api'
 import { providerName } from '#/features/billing/invoice'
-import { useLocations } from '#/features/booking/api'
+import { useAppointmentTypes, useLocations } from '#/features/booking/api'
 import { errorMessage } from '#/lib/api/errors'
 import { useCan } from '#/lib/auth/session'
 import { useStartEncounter } from './api'
@@ -43,20 +43,31 @@ function StartConsultationForm({
   const navigate = useNavigate()
   const providers = useProviders()
   const locations = useLocations()
+  const canSeeAppointmentTypes = useCan('diary.view')
+  const appointmentTypes = useAppointmentTypes()
   const start = useStartEncounter(patientId)
   const practitionerId = useId()
   const locationId = useId()
+  const appointmentTypeId = useId()
   const [practitioner, setPractitioner] = useState('')
   const [location, setLocation] = useState('')
+  const [appointmentType, setAppointmentType] = useState('')
 
   const practiceProviders = (providers.data ?? []).filter(
     (p) => p.kind === 'practice',
+  )
+  const activeAppointmentTypes = (appointmentTypes.data ?? []).filter(
+    (at) => at.is_active,
   )
 
   function submit() {
     if (!practitioner || !location) return
     start.mutate(
-      { practitioner_id: practitioner, location_id: location },
+      {
+        practitioner_id: practitioner,
+        location_id: location,
+        appointment_type_id: appointmentType || null,
+      },
       {
         onSuccess: (encounter) =>
           void navigate({
@@ -112,6 +123,29 @@ function StartConsultationForm({
             ))}
           </select>
         </div>
+        {canSeeAppointmentTypes && (
+          <div>
+            <label
+              htmlFor={appointmentTypeId}
+              className="mb-1.5 block text-sm font-medium text-text"
+            >
+              Appointment type
+            </label>
+            <select
+              id={appointmentTypeId}
+              className={selectClass}
+              value={appointmentType}
+              onChange={(e) => setAppointmentType(e.target.value)}
+            >
+              <option value="">No appointment type</option>
+              {activeAppointmentTypes.map((at) => (
+                <option key={at.id} value={at.id}>
+                  {at.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
       {start.isError && <Alert>{errorMessage(start.error)}</Alert>}
       <div className="flex gap-2">

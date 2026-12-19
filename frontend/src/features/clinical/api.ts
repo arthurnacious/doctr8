@@ -55,7 +55,11 @@ export function useEncounter(id: string) {
 export function useStartEncounter(patientId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { practitioner_id: string; location_id: string }) =>
+    mutationFn: (body: {
+      practitioner_id: string
+      location_id: string
+      appointment_type_id?: string | null
+    }) =>
       api<Encounter>(`/patients/${patientId}/encounters`, {
         method: 'POST',
         json: body,

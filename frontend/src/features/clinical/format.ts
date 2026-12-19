@@ -1,5 +1,5 @@
 import { ageOn } from '#/features/billing/draft/model'
-import type { Diagnosis, EncounterStatus, Severity } from './types'
+import type { BillingState, Diagnosis, EncounterStatus, Severity } from './types'
 
 export const ENCOUNTER_STATUS_LABELS: Record<EncounterStatus, string> = {
   open: 'Open',
@@ -12,6 +12,19 @@ export const ENCOUNTER_STATUS_CLASS: Record<EncounterStatus, string> = {
   open: 'font-medium text-accent',
   completed: 'text-muted',
   cancelled: 'text-subtle',
+}
+
+export const BILLING_STATUS_LABELS: Record<BillingState, string> = {
+  not_billed: 'Not billed',
+  draft: 'Draft saved',
+  invoiced: 'Invoiced',
+}
+
+/** Text colour only, matching the encounter status convention above. */
+export const BILLING_STATUS_CLASS: Record<BillingState, string> = {
+  not_billed: 'text-subtle',
+  draft: 'text-warning',
+  invoiced: 'text-muted',
 }
 
 export const SEVERITY_LABELS: Record<Severity, string> = {

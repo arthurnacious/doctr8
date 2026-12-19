@@ -11,6 +11,20 @@ export interface EncounterPatient {
   last_name: string
 }
 
+export type BillingState = 'not_billed' | 'draft' | 'invoiced'
+
+export interface BillingStatus {
+  status: BillingState
+  /** The draft's id, or (once finalised) the invoice's. */
+  id: string | null
+}
+
+export interface TariffRef {
+  code_set: string
+  code: string
+  description: string
+}
+
 export interface Encounter {
   id: string
   status: EncounterStatus
@@ -21,6 +35,10 @@ export interface Encounter {
   practitioner: string
   location_id: string
   location: string
+  appointment_type_id: string | null
+  /** Empty except on a single-encounter fetch. */
+  default_tariff_codes: Array<TariffRef>
+  billing: BillingStatus
   created_at: string
 }
 

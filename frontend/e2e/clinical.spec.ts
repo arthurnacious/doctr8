@@ -198,6 +198,7 @@ test.describe('clinical: consultation notes, vitals and allergies', () => {
 async function createEncounterFor(
   first: string,
   personExtra: Record<string, string> = {},
+  appointmentTypeId?: string,
 ) {
   const { api, headers } = await apiAs('owner@e2e.test', 'Practice A')
   const location = await (
@@ -227,13 +228,18 @@ async function createEncounterFor(
   const encounter = await (
     await api.post(`/patients/${patientId}/encounters`, {
       headers,
-      data: { practitioner_id: doc.id, location_id: location.id },
+      data: {
+        practitioner_id: doc.id,
+        location_id: location.id,
+        appointment_type_id: appointmentTypeId,
+      },
     })
   ).json()
 
   return {
     api,
     headers,
+    accountId: file.id as string,
     encounterId: encounter.id as string,
     patientId,
     personId,
@@ -360,6 +366,96 @@ test.describe('clinical: diagnoses and prescriptions', () => {
         "You don't have access to the prescription in this practice.",
       ),
     ).toBeVisible()
+    await api.dispose()
+  })
+})
+
+test.describe('clinical: bill a visit from the consultation', () => {
+  test("bills a visit with the appointment type's tariff and the visit's ICD-10 code pre-filled", async ({
+    page,
+  }) => {
+    const { api, headers } = await apiAs('owner@e2e.test', 'Practice A')
+    const tariffs = await (
+      await api.get('/coding/tariffs?q=0190', { headers })
+    ).json()
+    const tariffId = (tariffs as Array<{ id: string; code: string }>).find(
+      (t) => t.code === '0190',
+    )!.id
+    const appointmentType = await (
+      await api.post('/appointment-types', {
+        headers,
+        data: {
+          name: 'Billed Consult',
+          default_duration_mins: 30,
+          color: '#3ee26c',
+          tariff_code_ids: [tariffId],
+        },
+      })
+    ).json()
+    await api.dispose()
+
+    const { encounterId } = await createEncounterFor(
+      'Lindiwe',
+      {},
+      appointmentType.id,
+    )
+    await signInAs(page, 'owner@e2e.test', `/consultations/${encounterId}`)
+
+    await page
+      .getByRole('region', { name: 'Diagnoses' })
+      .getByRole('button', { name: 'Add' })
+      .click()
+    await page.getByLabel('Search ICD-10 codes').fill('respiratory')
+    await page.getByRole('button', { name: /J06.9/ }).click()
+    await expect(page.getByText('J06.9 — Acute upper')).toBeVisible()
+
+    await expect(page.getByText("This visit hasn't been billed yet.")).toBeVisible()
+    await page.getByRole('button', { name: 'Bill this visit' }).click()
+
+    await expect(page).toHaveURL(/\/billing\/drafts\//)
+    await expect(page.getByText(/0190/)).toBeVisible()
+    await expect(page.getByLabel('Line 1 amount')).toHaveText('R 500.00')
+    await expect(page.getByText(/J06.9/).first()).toBeVisible()
+
+    await page.goBack()
+    await expect(page.getByText('Draft invoice saved for this visit.')).toBeVisible()
+    await page.getByRole('link', { name: 'Back to file' }).click()
+    await page.getByRole('tab', { name: 'Visits' }).click()
+    await expect(page.getByText('Draft saved')).toBeVisible()
+  })
+
+  test("billing the same visit twice reopens the existing draft's editor, not a second one", async ({
+    page,
+  }) => {
+    const { api, headers, encounterId } = await createEncounterFor('Thandeka')
+    await api.post(`/encounters/${encounterId}/diagnoses`, {
+      headers,
+      data: { icd10_code: 'J06.9' },
+    })
+    await signInAs(page, 'owner@e2e.test', `/consultations/${encounterId}`)
+
+    await page.getByRole('button', { name: 'Bill this visit' }).click()
+    await expect(page).toHaveURL(/\/billing\/drafts\//)
+    const draftUrl = page.url()
+
+    await page.goto(`/consultations/${encounterId}`)
+    await expect(
+      page.getByRole('button', { name: 'Bill this visit' }),
+    ).toHaveCount(0)
+    await page.getByRole('link', { name: 'Open draft' }).click()
+    await expect(page).toHaveURL(draftUrl)
+    await api.dispose()
+  })
+
+  test("reception (no billing.manage) doesn't see the billing section", async ({
+    page,
+  }) => {
+    const { api, encounterId } = await createEncounterFor('Buhle')
+    await signInAs(page, 'reception@e2e.test', `/consultations/${encounterId}`)
+    await expect(
+      page.getByRole('button', { name: 'Bill this visit' }),
+    ).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Billing' })).toHaveCount(0)
     await api.dispose()
   })
 })

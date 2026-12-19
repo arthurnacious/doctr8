@@ -12,6 +12,7 @@ import {
   ENCOUNTER_STATUS_CLASS,
   ENCOUNTER_STATUS_LABELS,
 } from '#/features/clinical/format'
+import { BillVisitSection } from '#/features/clinical/BillVisitSection'
 import { DiagnosesSection } from '#/features/clinical/DiagnosesSection'
 import { NotesSection } from '#/features/clinical/NotesSection'
 import { PatientBanner } from '#/features/clinical/PatientBanner'
@@ -101,10 +102,7 @@ function ConsultationPage() {
       <VitalsSection encounterId={e.id} personId={e.patient.person_id} />
       <DiagnosesSection encounterId={e.id} personId={e.patient.person_id} />
       <PrescriptionsSection encounterId={e.id} />
-
-      <p className="text-sm text-muted">
-        Billing isn't built yet — it's next.
-      </p>
+      <BillVisitSection encounter={e} />
 
       {(complete.isError || cancel.isError) && (
         <Alert>{errorMessage(complete.error ?? cancel.error)}</Alert>

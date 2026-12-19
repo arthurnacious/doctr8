@@ -265,7 +265,7 @@ function AccountBilling({ accountId }: { accountId: string }) {
   const create = useCreateDraft()
   const navigate = useNavigate()
   const newInvoice = () =>
-    create.mutate(accountId, {
+    create.mutate({ account_id: accountId }, {
       onSuccess: (d) =>
         void navigate({
           to: '/billing/drafts/$draftId',

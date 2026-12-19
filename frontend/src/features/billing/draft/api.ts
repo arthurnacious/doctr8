@@ -13,6 +13,7 @@ import type { BillingContext, CodeRef, Icd10Ref, PriceRef } from './model'
 export interface Draft {
   id: string
   account_id: string
+  encounter_id: string | null
   content: Record<string, unknown>
   created_by: string | null
   created_at: string
@@ -56,11 +57,11 @@ export function useAccountDrafts(accountId: string) {
 export function useCreateDraft() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (accountId: string) =>
-      api<Draft>('/invoice-drafts', {
-        method: 'POST',
-        json: { account_id: accountId },
-      }),
+    mutationFn: (body: {
+      account_id: string
+      encounter_id?: string
+      content?: Record<string, unknown>
+    }) => api<Draft>('/invoice-drafts', { method: 'POST', json: body }),
     onSuccess: (d) => {
       qc.setQueryData(draftKeys.draft(d.id), d)
       void qc.invalidateQueries({ queryKey: draftKeys.account(d.account_id) })
