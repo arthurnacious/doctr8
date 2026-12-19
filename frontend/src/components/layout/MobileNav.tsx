@@ -1,12 +1,18 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 
 import { IconButton } from '../ui/Button'
 import type { ReactNode } from 'react'
 
+/** A gentle overshoot on the way in, a quick ease on the way out. */
+const SPRING_IN = '[transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)]'
+const EASE_OUT = '[transition-timing-function:cubic-bezier(0.4,0,1,1)]'
+
 /**
- * The sidebar as a slide-over menu on small screens. Modal: Escape or the
- * backdrop closes it, and focus moves into it on open and back on close.
+ * The sidebar as a slide-over menu on small screens, sliding in with a
+ * spring-like overshoot and sliding back out on close. Modal: Escape or
+ * the backdrop closes it, and focus moves into it on open and back on
+ * close.
  */
 export function MobileNav({
   open,
@@ -18,6 +24,21 @@ export function MobileNav({
   children: ReactNode
 }) {
   const closeRef = useRef<HTMLButtonElement>(null)
+  // Stays mounted a little past `open` turning false, so the close
+  // transition has something to animate from.
+  const [mounted, setMounted] = useState(open)
+  const [entered, setEntered] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true)
+      const raf = requestAnimationFrame(() => setEntered(true))
+      return () => cancelAnimationFrame(raf)
+    }
+    setEntered(false)
+    const timeout = setTimeout(() => setMounted(false), 300)
+    return () => clearTimeout(timeout)
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -33,7 +54,7 @@ export function MobileNav({
     }
   }, [open, onClose])
 
-  if (!open) return null
+  if (!mounted) return null
 
   return (
     <div className="fixed inset-0 z-40 lg:hidden">
@@ -42,14 +63,14 @@ export function MobileNav({
         aria-label="Close menu"
         tabIndex={-1}
         onClick={onClose}
-        className="absolute inset-0 bg-page/80"
+        className={`absolute inset-0 bg-page/80 transition-opacity duration-300 ${entered ? 'opacity-100' : 'opacity-0'}`}
       />
       <div
         id="mobile-nav"
         role="dialog"
         aria-modal="true"
         aria-label="Navigation"
-        className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-border bg-panel"
+        className={`absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-border bg-panel transition-transform duration-300 ${entered ? `translate-x-0 ${SPRING_IN}` : `-translate-x-full ${EASE_OUT}`}`}
       >
         <div className="absolute right-2 top-2">
           <IconButton ref={closeRef} label="Close menu" onClick={onClose}>
