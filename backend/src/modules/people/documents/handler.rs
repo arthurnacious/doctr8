@@ -21,6 +21,7 @@ pub async fn upload(
     let mut note: Option<String> = None;
     let mut filename: Option<String> = None;
     let mut bytes: Vec<u8> = Vec::new();
+    let mut encounter_id: Option<Uuid> = None;
 
     while let Some(field) = multipart
         .next_field()
@@ -30,6 +31,7 @@ pub async fn upload(
         match field.name().unwrap_or("") {
             "doc_type" => doc_type = field.text().await.unwrap_or_default(),
             "note" => note = field.text().await.ok(),
+            "encounter_id" => encounter_id = field.text().await.ok().and_then(|s| s.parse().ok()),
             "file" => {
                 filename = field.file_name().map(str::to_owned);
                 bytes = field.bytes().await.unwrap_or_default().to_vec();
@@ -38,7 +40,7 @@ pub async fn upload(
         }
     }
 
-    let upload = DocumentUpload { doc_type, note, filename, bytes };
+    let upload = DocumentUpload { doc_type, note, filename, bytes, encounter_id };
     Ok((StatusCode::CREATED, Json(svc.upload(&auth, person_id, upload).await?)))
 }
 
@@ -48,6 +50,14 @@ pub async fn list(
     Path(person_id): Path<Uuid>,
 ) -> AppResult<Json<Vec<DocumentResponse>>> {
     Ok(Json(svc.list(&auth, person_id).await?))
+}
+
+pub async fn list_for_encounter(
+    State(svc): State<DocumentsService>,
+    auth: Require<perm::DocumentsView>,
+    Path(encounter_id): Path<Uuid>,
+) -> AppResult<Json<Vec<DocumentResponse>>> {
+    Ok(Json(svc.list_for_encounter(&auth, encounter_id).await?))
 }
 
 pub async fn download(

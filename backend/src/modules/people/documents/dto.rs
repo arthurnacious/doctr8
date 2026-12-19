@@ -61,6 +61,9 @@ pub struct DocumentUpload {
     pub note: Option<String>,
     pub filename: Option<String>,
     pub bytes: Vec<u8>,
+    /// Set when uploaded from a visit (e.g. a lab result or scan) — kept
+    /// alongside the usual person-scoped document, not instead of it.
+    pub encounter_id: Option<Uuid>,
 }
 
 /// Validated and ready to store.
@@ -71,6 +74,7 @@ pub struct NewDocument {
     pub size_bytes: i64,
     pub note: Option<String>,
     pub bytes: Vec<u8>,
+    pub encounter_id: Option<Uuid>,
 }
 
 impl DocumentUpload {
@@ -99,7 +103,15 @@ impl DocumentUpload {
             .copied()
             .ok_or_else(|| AppError::validation("Only PDF, JPEG, PNG or WEBP files are accepted"))?;
 
-        Ok(NewDocument { doc_type, original_filename, content_type, size_bytes: self.bytes.len() as i64, note, bytes: self.bytes })
+        Ok(NewDocument {
+            doc_type,
+            original_filename,
+            content_type,
+            size_bytes: self.bytes.len() as i64,
+            note,
+            bytes: self.bytes,
+            encounter_id: self.encounter_id,
+        })
     }
 }
 
@@ -107,6 +119,7 @@ impl DocumentUpload {
 pub struct DocumentResponse {
     pub id: Uuid,
     pub person_id: Uuid,
+    pub encounter_id: Option<Uuid>,
     pub doc_type: String,
     pub original_filename: String,
     pub content_type: String,
@@ -136,6 +149,7 @@ mod tests {
             note: None,
             filename: Some("scan.pdf".into()),
             bytes,
+            encounter_id: None,
         }
     }
 

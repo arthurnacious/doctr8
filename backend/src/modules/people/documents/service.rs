@@ -14,6 +14,7 @@ use crate::{
         storage::ObjectStore,
         ws::EventBus,
     },
+    modules::clinical::encounters,
     modules::people::{accounts, persons},
 };
 
@@ -33,6 +34,12 @@ impl DocumentsService {
         let new = upload.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         persons::service::ensure_exists(&mut tx, actor.tenant_id, person_id).await?;
+        if let Some(encounter_id) = new.encounter_id {
+            let e = encounters::repository::find(&mut tx, actor.tenant_id, encounter_id).await?.ok_or(AppError::NotFound("encounter"))?;
+            if e.person_id != person_id {
+                return Err(AppError::validation("That visit is not this patient's"));
+            }
+        }
 
         let id = Uuid::new_v4();
         let object_key = format!("documents/{}/{id}", actor.tenant_id);
@@ -59,6 +66,14 @@ impl DocumentsService {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         persons::service::ensure_exists(&mut tx, actor.tenant_id, person_id).await?;
         let docs = repo::list(&mut tx, actor.tenant_id, person_id).await?;
+        tx.commit().await?;
+        Ok(docs)
+    }
+
+    pub async fn list_for_encounter(&self, actor: &TenantUser, encounter_id: Uuid) -> AppResult<Vec<DocumentResponse>> {
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        encounters::repository::find(&mut tx, actor.tenant_id, encounter_id).await?.ok_or(AppError::NotFound("encounter"))?;
+        let docs = repo::list_for_encounter(&mut tx, actor.tenant_id, encounter_id).await?;
         tx.commit().await?;
         Ok(docs)
     }

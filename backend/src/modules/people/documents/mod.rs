@@ -21,6 +21,7 @@ pub fn router() -> Router<AppState> {
         .merge(
             Router::new()
                 .route("/documents/{id}/download", get(handler::download))
-                .route("/documents/{id}", axum::routing::delete(handler::delete)),
+                .route("/documents/{id}", axum::routing::delete(handler::delete))
+                .route("/encounters/{id}/documents", get(handler::list_for_encounter)),
         )
 }

@@ -9,6 +9,16 @@
 
 j() { jq -r "$@" <<<"$BODY"; }
 
+# multipart upload -> sets CODE, BODY (like req(), but req() only does JSON).
+upload() { # path token doc_type encounter_id file_path content_type
+  local p=$1 t=$2 doc_type=$3 encounter_id=$4 file=$5 ctype=$6
+  local args=(-s -o "$J/body" -w '%{http_code}' -X POST "$B$p" -H "authorization: Bearer $t"
+    --form-string "doc_type=$doc_type")
+  [[ -n $encounter_id ]] && args+=(--form-string "encounter_id=$encounter_id")
+  args+=(-F "file=@$file;type=$ctype")
+  CODE=$(curl "${args[@]}"); BODY=$(cat "$J/body")
+}
+
 echo "== setup"
 req POST /users "" '{"email":"owner@clinical.co.za","full_name":"Dr Owner","password":"a very good password"}'
 req POST /auth/login "" '{"email":"owner@clinical.co.za","password":"a very good password"}' "$J/owner"; T=$(j .access_token)
@@ -296,6 +306,76 @@ check "billing id is the invoice" "$INV" "$(j .billing.id)"
 
 req GET /persons/$PERSON/encounters "$T"
 check "the Visits tab shows it invoiced too" invoiced "$(j --arg id "$ENC8" '.[] | select(.id == $id) | .billing.status')"
+
+echo "== referrals and sick notes"
+req POST /letter-templates "$T" '{"name":"Specialist referral","kind":"referral","body":"Dear colleague, please see this patient regarding..."}'
+check "referral template created" 201 $CODE
+REFERRAL_TPL=$(j .id)
+req POST /letter-templates "$T" '{"name":"Standard sick note","kind":"sick_note","body":"This is to certify that the patient was examined and found unfit for work/school."}'
+SICK_TPL=$(j .id)
+
+req GET "/letter-templates?kind=referral" "$T"
+check "filtering by kind returns only that kind" 1 "$(jq 'length' <<<"$BODY")"
+
+req POST /encounters/$ENC8/letters "$T" "{\"kind\":\"referral\",\"template_id\":\"$REFERRAL_TPL\",\"body\":\"Dear colleague, please see this patient regarding recurring headaches.\"}"
+check "referral letter created" 201 $CODE
+REFERRAL=$(j .id)
+check "the practice is filled from the visit" "Clinical Clinic" "$(j .practice.name)"
+check "the practitioner is filled from the visit" "Dr Treater" "$(j .practitioner.name)"
+check "the patient is filled from the visit" "Thabo Visit" "$(j '"\(.patient.first_name) \(.patient.last_name)"')"
+
+req POST /encounters/$ENC8/letters "$T" '{"kind":"sick_note","body":"Unfit for work."}'
+check "a sick note needs leave dates" 422 $CODE
+
+req POST /encounters/$ENC8/letters "$T" '{"kind":"sick_note","body":"Unfit for work.","sick_from":"2026-01-05","sick_to":"2026-01-01"}'
+check "the last day can't be before the first" 422 $CODE
+
+req POST /encounters/$ENC8/letters "$T" "{\"kind\":\"sick_note\",\"template_id\":\"$SICK_TPL\",\"body\":\"Unfit for work from the examination date.\",\"sick_from\":\"2026-01-01\",\"sick_to\":\"2026-01-05\"}"
+check "sick note created" 201 $CODE
+SICKNOTE=$(j .id)
+check "the leave period is recorded" "2026-01-01 2026-01-05" "$(j '"\(.sick_from) \(.sick_to)"')"
+
+req POST /encounters/$ENC8/letters "$T" "{\"kind\":\"referral\",\"template_id\":\"$SICK_TPL\",\"body\":\"Mismatched template.\"}"
+check "a template for the other kind is rejected" 422 $CODE
+
+req GET /encounters/$ENC8/letters "$T"
+check "both letters show on the visit, newest first" "sick_note referral" "$(j '[.[].kind] | join(" ")')"
+
+req GET /letters/$SICKNOTE "$T"
+check "fetching a letter by id works" "$SICKNOTE" "$(j .id)"
+
+req GET /persons/$PERSON/letters "$T"
+check "both letters show on the patient too" 2 "$(jq 'length' <<<"$BODY")"
+
+req POST /encounters/$ENC8/letters "$REC" '{"kind":"referral","body":"Trying without permission."}'
+check "reception (no clinical_notes.write) can't generate a letter -> 403" 403 $CODE
+req GET /encounters/$ENC8/letters "$REC"
+check "reception (no clinical_notes.view) can't see letters -> 403" 403 $CODE
+
+check "generating a letter is audited" 1 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE tenant_id = '$P' AND action = 'letter.created' AND entity_id = '$REFERRAL'")"
+
+echo "== documents on a visit"
+printf '%%PDF-1.4\n%%fake lab result for e2e tests\n' > "$J/lab.pdf"
+
+upload "/persons/$PERSON/documents" "$T" report "$ENC8" "$J/lab.pdf" "application/pdf"
+check "a lab result can be tagged to the visit" 201 $CODE
+LABDOC=$(j .id)
+check "the encounter id is recorded" "$ENC8" "$(j .encounter_id)"
+
+req POST /patients/$PAT/encounters "$T" "{\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\"}"
+OTHER_ENC=$(j .id)
+upload "/persons/$PERSON/documents" "$T" report "$OTHER_ENC" "$J/lab.pdf" "application/pdf"
+check "another visit's document can also be tagged" 201 $CODE
+
+req GET /encounters/$ENC8/documents "$T"
+check "only this visit's documents show" 1 "$(jq 'length' <<<"$BODY")"
+check "it's the one we tagged" "$LABDOC" "$(j '.[0].id')"
+
+req GET /persons/$PERSON/documents "$T"
+check "both still show on the patient" 2 "$(jq 'length' <<<"$BODY")"
+
+req GET /encounters/$ENC8/documents "$REC"
+check "reception (no documents.view) can't see visit documents -> 403" 403 $CODE
 
 echo "== clinical permissions"
 req GET /encounters/$ENC3/note "$REC"

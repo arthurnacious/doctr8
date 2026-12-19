@@ -364,6 +364,7 @@ async fn seed_patients(
                 note: Some(note.to_owned()),
                 filename: Some(filename.to_owned()),
                 bytes: b"%PDF-1.4\n%seeded sample document\n".to_vec(),
+                encounter_id: None,
             };
             let doc = documents_svc.upload(&actor, patient.person_id, upload).await?;
             let doc_created = touched_after(rng, created_at, now);

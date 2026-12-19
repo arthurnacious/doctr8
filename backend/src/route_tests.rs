@@ -69,6 +69,7 @@ fn routes() -> Vec<(Method, String, Guard)> {
         r(Method::GET, "/persons/{id}/documents", Requires(P::DocumentsView)),
         r(Method::GET, "/documents/{id}/download", Requires(P::DocumentsView)),
         r(Method::DELETE, "/documents/{id}", Requires(P::DocumentsManage)),
+        r(Method::GET, "/encounters/{id}/documents", Requires(P::DocumentsView)),
         r(Method::GET, "/medical-schemes", InPractice),
         r(Method::POST, "/medical-aid-memberships", Requires(P::AccountsManage)),
         r(Method::GET, "/medical-aid-memberships/{id}", Requires(P::AccountsView)),
@@ -190,6 +191,13 @@ fn routes() -> Vec<(Method, String, Guard)> {
         r(Method::POST, "/encounters/{encounter_id}/prescription/items", Requires(P::PrescriptionsPrescribe)),
         r(Method::DELETE, "/prescription-items/{id}", Requires(P::PrescriptionsPrescribe)),
         r(Method::POST, "/encounters/{encounter_id}/prescription/repeat-chronic", Requires(P::PrescriptionsPrescribe)),
+        r(Method::GET, "/letter-templates", Requires(P::ClinicalNotesWrite)),
+        r(Method::POST, "/letter-templates", Requires(P::ClinicalNotesWrite)),
+        r(Method::PATCH, "/letter-templates/{id}", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/encounters/{encounter_id}/letters", Requires(P::ClinicalNotesView)),
+        r(Method::POST, "/encounters/{encounter_id}/letters", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/persons/{id}/letters", Requires(P::ClinicalNotesView)),
+        r(Method::GET, "/letters/{id}", Requires(P::ClinicalNotesView)),
     ]
 }
 

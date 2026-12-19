@@ -1,10 +1,12 @@
 //! The clinical record: encounters, consultation notes, vitals, allergies,
-//! chronic conditions, diagnoses and prescriptions today; documents later.
+//! chronic conditions, diagnoses, prescriptions, referral letters and sick
+//! notes.
 
 pub mod allergies;
 pub mod chronic_conditions;
 pub mod diagnoses;
 pub mod encounters;
+pub mod letters;
 pub mod notes;
 pub mod prescriptions;
 pub mod vitals;
@@ -22,4 +24,5 @@ pub fn router() -> Router<AppState> {
         .merge(chronic_conditions::router())
         .merge(diagnoses::router())
         .merge(prescriptions::router())
+        .merge(letters::router())
 }
