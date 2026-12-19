@@ -182,6 +182,14 @@ fn routes() -> Vec<(Method, String, Guard)> {
         r(Method::GET, "/persons/{person_id}/chronic-conditions", Requires(P::ClinicalNotesView)),
         r(Method::POST, "/persons/{person_id}/chronic-conditions", Requires(P::ClinicalNotesWrite)),
         r(Method::PATCH, "/chronic-conditions/{id}", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/encounters/{encounter_id}/diagnoses", Requires(P::ClinicalNotesView)),
+        r(Method::POST, "/encounters/{encounter_id}/diagnoses", Requires(P::ClinicalNotesWrite)),
+        r(Method::DELETE, "/diagnoses/{id}", Requires(P::ClinicalNotesWrite)),
+        r(Method::POST, "/diagnoses/{id}/primary", Requires(P::ClinicalNotesWrite)),
+        r(Method::GET, "/encounters/{encounter_id}/prescription", Requires(P::ClinicalNotesView)),
+        r(Method::POST, "/encounters/{encounter_id}/prescription/items", Requires(P::PrescriptionsPrescribe)),
+        r(Method::DELETE, "/prescription-items/{id}", Requires(P::PrescriptionsPrescribe)),
+        r(Method::POST, "/encounters/{encounter_id}/prescription/repeat-chronic", Requires(P::PrescriptionsPrescribe)),
     ]
 }
 

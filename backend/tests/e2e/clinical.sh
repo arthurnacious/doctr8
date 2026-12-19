@@ -2,7 +2,9 @@
 # Clinical module e2e: starting, completing and cancelling encounters,
 # debtor-per-visit account creation, consultation notes (autosave, signing,
 # locking, addenda, templates), vitals (BMI, out-of-range flags, trend),
-# allergies, chronic conditions, permission gating and tenant isolation.
+# allergies, chronic conditions, diagnoses (primary, PMB, unknown codes),
+# prescriptions (allergy warnings, repeat chronic medicines), permission
+# gating and tenant isolation.
 . "$(dirname "$0")/lib.sh" "$@"
 
 j() { jq -r "$@" <<<"$BODY"; }
@@ -166,6 +168,90 @@ check "severity set" moderate "$(j .severity)"
 req PATCH /chronic-conditions/$COND "$T" '{"severity":null}'
 check "severity explicitly cleared" null "$(j .severity)"
 
+echo "== diagnoses"
+$PSQL -q -c "INSERT INTO icd10_codes (code, description, valid_as_primary) VALUES ('Y40.0', 'Adverse effect of penicillins', false) ON CONFLICT DO NOTHING"
+$PSQL -q -c "INSERT INTO icd10_codes (code, description, sex, min_age_years, max_age_years) VALUES ('O80', 'Single spontaneous delivery', 'female', 12, 55) ON CONFLICT DO NOTHING"
+
+req POST /encounters/$ENC4/complete "$T"
+check "visit 4 completed, freeing the patient up for one more" completed "$(j .status)"
+req POST /patients/$PAT/encounters "$T" "{\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\"}"
+ENC5=$(j .id)
+req POST /encounters/$ENC5/diagnoses "$T" '{"icd10_code":"j069"}'
+check "diagnosis added, code normalised" J06.9 "$(j .icd10_code)"
+DIAG1=$(j .id)
+check "not primary by default" false "$(j .is_primary)"
+check "valid_as_primary carried from icd10_codes" true "$(j .valid_as_primary)"
+check "pmb false (no authoritative list loaded)" false "$(j .is_pmb)"
+
+req POST /encounters/$ENC5/diagnoses "$T" '{"icd10_code":"j069"}'
+check "the same diagnosis twice on one visit -> 409" 409 $CODE
+req POST /encounters/$ENC5/diagnoses "$T" '{"icd10_code":"z999"}'
+check "unknown ICD-10 code -> 422" 422 $CODE
+
+req POST /encounters/$ENC5/diagnoses "$T" '{"icd10_code":"Y40.0"}'
+DIAG2=$(j .id)
+check "a code not valid as primary is still just recorded, not rejected" false "$(j .valid_as_primary)"
+req POST /encounters/$ENC5/diagnoses "$T" '{"icd10_code":"O80"}'
+DIAG3=$(j .id)
+check "sex-limited code carries its sex" female "$(j .sex)"
+check "age-limited code carries its range" "12 55" "$(j '"\(.min_age_years) \(.max_age_years)"')"
+
+req POST /diagnoses/$DIAG2/primary "$T"
+check "second diagnosis set primary" true "$(j .is_primary)"
+req GET /encounters/$ENC5/diagnoses "$T"
+check "three diagnoses, primary first" "$DIAG2" "$(j '.[0].id')"
+check "only one primary" 1 "$(jq '[.[] | select(.is_primary)] | length' <<<"$BODY")"
+
+req DELETE /diagnoses/$DIAG1 "$T"
+check "diagnosis removed" 204 $CODE
+req GET /encounters/$ENC5/diagnoses "$T"
+check "two diagnoses left" 2 "$(jq length <<<"$BODY")"
+req DELETE /diagnoses/$(uuidgen) "$T"
+check "removing an unknown diagnosis -> 404" 404 $CODE
+
+echo "== prescriptions"
+$PSQL -q -c "INSERT INTO nappi_codes (code, description) VALUES ('716541001', 'PARACETAMOL 500MG TAB') ON CONFLICT DO NOTHING"
+$PSQL -q -c "INSERT INTO nappi_codes (code, description) VALUES ('123456001', 'AMOXICILLIN 500MG CAP (A PENICILLIN)') ON CONFLICT DO NOTHING"
+
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Lindiwe","last_name":"Script"}}}],"guarantor":{"patient":0}}'
+PRES_PAT=$(j '.patients[0].patient_id'); PRES_PERSON=$(j '.patients[0].person_id')
+req POST /persons/$PRES_PERSON/allergies "$T" '{"substance":"Penicillin","severity":"severe"}'
+req POST /patients/$PRES_PAT/encounters "$T" "{\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\"}"
+ENC6=$(j .id)
+
+req GET /encounters/$ENC6/prescription "$T"
+check "no prescription yet" null "$BODY"
+
+req POST /encounters/$ENC6/prescription/items "$T" '{"nappi_code":"716541001","dose":"500mg","frequency":"TDS","duration":"5 days","quantity":15,"repeats":0}'
+check "prescription item added" 201 $CODE
+check "practice name shown" "Clinical Clinic" "$(j .practice.name)"
+check "prescriber is the encounter's practitioner" "Dr Treater" "$(j .prescriber.name)"
+check "one item so far" 1 "$(jq '.items | length' <<<"$BODY")"
+check "no allergy warning for paracetamol" null "$(j '.items[0].allergy_warning')"
+
+req POST /encounters/$ENC6/prescription/items "$T" '{"nappi_code":"123456001","dose":"500mg","frequency":"TDS","duration":"7 days","quantity":21,"repeats":1,"is_chronic":true}'
+check "second item added" 201 $CODE
+check "amoxicillin flagged against the recorded penicillin allergy" Penicillin "$(j '.items[1].allergy_warning')"
+ITEM1=$(j '.items[0].id')
+
+req POST /encounters/$ENC6/prescription/items "$T" '{"nappi_code":"000000000","dose":"x","frequency":"x","duration":"x","quantity":1}'
+check "unknown NAPPI code -> 422" 422 $CODE
+
+req DELETE /prescription-items/$ITEM1 "$T"
+check "item removed" 204 $CODE
+req GET /encounters/$ENC6/prescription "$T"
+check "one item left" 1 "$(jq '.items | length' <<<"$BODY")"
+
+req POST /encounters/$ENC6/complete "$T"
+check "visit 6 completed, freeing the patient up for the next one" completed "$(j .status)"
+req POST /patients/$PRES_PAT/encounters "$T" "{\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\"}"
+ENC7=$(j .id)
+req POST /encounters/$ENC7/prescription/repeat-chronic "$T"
+check "chronic item repeated onto the new visit" 1 "$(jq '.items | length' <<<"$BODY")"
+check "repeated item is the chronic amoxicillin" 123456001 "$(j '.items[0].nappi_code')"
+req POST /encounters/$ENC7/prescription/repeat-chronic "$T"
+check "repeating twice doesn't duplicate it" 1 "$(jq '.items | length' <<<"$BODY")"
+
 echo "== clinical permissions"
 req GET /encounters/$ENC3/note "$REC"
 check "reception (no clinical_notes.view) can't see the note -> 403" 403 $CODE
@@ -182,6 +268,21 @@ req GET /encounters/$ENC3/note "$NURSE"
 check "nurse (view only) can see the note" 200 $CODE
 req PUT /encounters/$ENC3/vitals "$NURSE" '{"pulse_bpm":80}'
 check "nurse (view only) can't record vitals -> 403" 403 $CODE
+req POST /encounters/$ENC5/diagnoses "$NURSE" '{"icd10_code":"J06.9"}'
+check "nurse can't add a diagnosis -> 403" 403 $CODE
+req POST /encounters/$ENC6/prescription/items "$NURSE" '{"nappi_code":"716541001","dose":"x","frequency":"x","duration":"x","quantity":1}'
+check "nurse can't prescribe -> 403" 403 $CODE
+
+req POST /roles "$T" '{"name":"Registrar","permissions":["patients.view","clinical_notes.view","clinical_notes.write"]}'; REGROLE=$(j .id)
+req POST /users "" '{"email":"registrar@clinical.co.za","full_name":"Reg Istrar","password":"another good password"}'; REGUSER=$(j .id)
+$PSQL -q -c "INSERT INTO memberships (tenant_id, user_id, status, joined_at) VALUES ('$P', '$REGUSER', 'active', now())"
+req PUT /members/$REGUSER/roles "$T" "{\"role_ids\":[\"$REGROLE\"]}"
+req POST /auth/login "" "{\"email\":\"registrar@clinical.co.za\",\"password\":\"another good password\",\"tenant_id\":\"$P\"}" "$J/registrar"; REGISTRAR=$(j .access_token)
+
+req POST /encounters/$ENC5/diagnoses "$REGISTRAR" '{"icd10_code":"j069"}'
+check "a registrar who can write notes can also add a diagnosis" 201 $CODE
+req POST /encounters/$ENC6/prescription/items "$REGISTRAR" '{"nappi_code":"716541001","dose":"x","frequency":"x","duration":"x","quantity":1}'
+check "writing notes doesn't also grant prescribing -> 403" 403 $CODE
 
 echo "== audit log"
 VIEWS=$($PSQL -tA -c "SELECT count(*) FROM audit_log WHERE tenant_id = '$P' AND action = 'clinical_note.viewed'")
@@ -232,5 +333,9 @@ req GET /encounters/$ENC3/note "$O"
 check "another tenant can't see this note -> 404" 404 $CODE
 req GET /persons/$PERSON/allergies "$O"
 check "another tenant can't see this person's allergies -> 404" 404 $CODE
+req GET /encounters/$ENC5/diagnoses "$O"
+check "another tenant can't see these diagnoses -> 404" 404 $CODE
+req GET /encounters/$ENC6/prescription "$O"
+check "another tenant can't see this prescription -> 404" 404 $CODE
 
 summary

@@ -1,11 +1,12 @@
-//! The clinical record: encounters, consultation notes, vitals, allergies
-//! and chronic conditions today; diagnoses/prescriptions/documents in later
-//! stages.
+//! The clinical record: encounters, consultation notes, vitals, allergies,
+//! chronic conditions, diagnoses and prescriptions today; documents later.
 
 pub mod allergies;
 pub mod chronic_conditions;
+pub mod diagnoses;
 pub mod encounters;
 pub mod notes;
+pub mod prescriptions;
 pub mod vitals;
 
 use axum::Router;
@@ -19,4 +20,6 @@ pub fn router() -> Router<AppState> {
         .merge(vitals::router())
         .merge(allergies::router())
         .merge(chronic_conditions::router())
+        .merge(diagnoses::router())
+        .merge(prescriptions::router())
 }

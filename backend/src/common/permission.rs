@@ -84,6 +84,7 @@ define_permissions! {
     EncountersManage => "encounters.manage" : "Start, complete or cancel a patient consultation",
     ClinicalNotesView  => "clinical_notes.view"  : "View consultation notes, vitals, allergies and chronic conditions",
     ClinicalNotesWrite => "clinical_notes.write" : "Write and sign consultation notes, record vitals, manage allergies and chronic conditions",
+    PrescriptionsPrescribe => "prescriptions.prescribe" : "Prescribe medicines and print a prescription",
 }
 
 impl Serialize for Permission {
