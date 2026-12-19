@@ -32,13 +32,29 @@ export function MobileNav({
   useEffect(() => {
     if (open) {
       setMounted(true)
-      const raf = requestAnimationFrame(() => setEntered(true))
-      return () => cancelAnimationFrame(raf)
+      return
     }
     setEntered(false)
     const timeout = setTimeout(() => setMounted(false), 300)
     return () => clearTimeout(timeout)
   }, [open])
+
+  // Separate from the effect above: `entered` must flip only once the
+  // closed position has actually been painted, or the browser has
+  // nothing to transition from and the panel just appears open. One
+  // requestAnimationFrame fires before that first paint; a second one,
+  // nested inside it, is what actually waits for it.
+  useEffect(() => {
+    if (!mounted || !open) return
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setEntered(true))
+    })
+    return () => {
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+    }
+  }, [mounted, open])
 
   useEffect(() => {
     if (!open) return
