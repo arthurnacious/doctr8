@@ -1,4 +1,5 @@
-import type { EncounterStatus, Severity } from './types'
+import { ageOn } from '#/features/billing/draft/model'
+import type { Diagnosis, EncounterStatus, Severity } from './types'
 
 export const ENCOUNTER_STATUS_LABELS: Record<EncounterStatus, string> = {
   open: 'Open',
@@ -36,4 +37,56 @@ export function formatOnset(iso: string | null): string {
     year: 'numeric',
     timeZone: 'UTC',
   }).format(d)
+}
+
+/**
+ * Things to double-check about a diagnosis — never a reason to reject it.
+ * Mirrors the invoice screen's own ICD-10 checks (features/billing/draft/model.ts
+ * `lineWarnings`), reusing its date math, against is_primary rather than
+ * "first code on the line".
+ */
+export function diagnosisWarnings(
+  d: Pick<
+    Diagnosis,
+    | 'icd10_code'
+    | 'is_primary'
+    | 'valid_as_primary'
+    | 'sex'
+    | 'min_age_years'
+    | 'max_age_years'
+  >,
+  patient: { sex: string | null; date_of_birth: string | null } | undefined,
+  today: string,
+): Array<string> {
+  const out: Array<string> = []
+  if (d.is_primary && !d.valid_as_primary) {
+    out.push(`${d.icd10_code} isn't usually valid as a primary diagnosis.`)
+  }
+  if (d.sex) {
+    if (!patient?.sex || patient.sex === 'unknown' || patient.sex === 'other') {
+      out.push(
+        `${d.icd10_code} is for ${d.sex} patients; the patient's sex isn't recorded.`,
+      )
+    } else if (patient.sex !== d.sex) {
+      out.push(`${d.icd10_code} is for ${d.sex} patients only.`)
+    }
+  }
+  if (d.min_age_years !== null || d.max_age_years !== null) {
+    if (!patient?.date_of_birth) {
+      out.push(
+        `${d.icd10_code} has an age range; the patient's date of birth isn't recorded.`,
+      )
+    } else {
+      const age = ageOn(patient.date_of_birth, today)
+      if (
+        (d.min_age_years !== null && age < d.min_age_years) ||
+        (d.max_age_years !== null && age > d.max_age_years)
+      ) {
+        out.push(
+          `${d.icd10_code} is for ages ${d.min_age_years ?? 0}–${d.max_age_years ?? '…'}; the patient is ${age}.`,
+        )
+      }
+    }
+  }
+  return out
 }

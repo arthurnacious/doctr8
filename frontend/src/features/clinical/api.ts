@@ -5,10 +5,12 @@ import type {
   Addendum,
   Allergy,
   ChronicCondition,
+  Diagnosis,
   Encounter,
   Note,
   NoteDraft,
   NoteTemplate,
+  Prescription,
   Severity,
   Vitals,
   VitalsDraft,
@@ -29,6 +31,10 @@ export const clinicalKeys = {
   allergies: (personId: string) => ['clinical', 'allergies', personId] as const,
   conditions: (personId: string) =>
     ['clinical', 'chronic-conditions', personId] as const,
+  diagnoses: (encounterId: string) =>
+    ['clinical', 'diagnoses', encounterId] as const,
+  prescription: (encounterId: string) =>
+    ['clinical', 'prescription', encounterId] as const,
 }
 
 /** Every encounter for this person, newest first — the patient file's Visits tab. */
@@ -278,5 +284,103 @@ export function useUpdateChronicCondition(personId: string) {
       void qc.invalidateQueries({
         queryKey: clinicalKeys.conditions(personId),
       }),
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Diagnoses
+// -----------------------------------------------------------------------------
+
+export function useDiagnoses(encounterId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.diagnoses(encounterId),
+    queryFn: () => api<Array<Diagnosis>>(`/encounters/${encounterId}/diagnoses`),
+  })
+}
+
+export function useAddDiagnosis(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { icd10_code: string }) =>
+      api<Diagnosis>(`/encounters/${encounterId}/diagnoses`, {
+        method: 'POST',
+        json: body,
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: clinicalKeys.diagnoses(encounterId) }),
+  })
+}
+
+export function useRemoveDiagnosis(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<undefined>(`/diagnoses/${id}`, { method: 'DELETE' }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: clinicalKeys.diagnoses(encounterId) }),
+  })
+}
+
+export function useSetPrimaryDiagnosis(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api<Diagnosis>(`/diagnoses/${id}/primary`, { method: 'POST' }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: clinicalKeys.diagnoses(encounterId) }),
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Prescriptions
+// -----------------------------------------------------------------------------
+
+export function usePrescription(encounterId: string) {
+  return useQuery({
+    queryKey: clinicalKeys.prescription(encounterId),
+    queryFn: () =>
+      api<Prescription | null>(`/encounters/${encounterId}/prescription`),
+  })
+}
+
+export function useAddPrescriptionItem(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      nappi_code: string
+      dose: string
+      frequency: string
+      duration: string
+      quantity: number
+      repeats: number
+      is_chronic: boolean
+    }) =>
+      api<Prescription>(`/encounters/${encounterId}/prescription/items`, {
+        method: 'POST',
+        json: body,
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: clinicalKeys.prescription(encounterId) }),
+  })
+}
+
+export function useRemovePrescriptionItem(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api<undefined>(`/prescription-items/${id}`, { method: 'DELETE' }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: clinicalKeys.prescription(encounterId) }),
+  })
+}
+
+export function useRepeatChronicMedicines(encounterId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<Prescription>(`/encounters/${encounterId}/prescription/repeat-chronic`, {
+        method: 'POST',
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: clinicalKeys.prescription(encounterId) }),
   })
 }

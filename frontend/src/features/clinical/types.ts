@@ -142,3 +142,69 @@ export interface ChronicCondition {
   created_at: string
   updated_at: string
 }
+
+export interface Diagnosis {
+  id: string
+  encounter_id: string
+  icd10_code: string
+  description: string
+  is_primary: boolean
+  valid_as_primary: boolean
+  sex: 'female' | 'male' | null
+  min_age_years: number | null
+  max_age_years: number | null
+  /** Approximate: see the backend migration's note. Almost always false. */
+  is_pmb: boolean
+  created_at: string
+}
+
+export interface PrescriptionItem {
+  id: string
+  nappi_code: string
+  description: string
+  dose: string
+  frequency: string
+  duration: string
+  quantity: number
+  repeats: number
+  is_chronic: boolean
+  /** A plain text match against a recorded allergy's substance, not real
+   * drug-class checking — the allergy's substance, or null. */
+  allergy_warning: string | null
+  created_at: string
+}
+
+export interface PrescriptionPractice {
+  name: string
+  pcns_number: string | null
+  address_line1: string | null
+  address_line2: string | null
+  suburb: string | null
+  city: string | null
+  postal_code: string | null
+  phone: string | null
+  email: string | null
+}
+
+export interface PrescriptionPrescriber {
+  id: string
+  name: string
+  practice_number: string | null
+  hpcsa_number: string | null
+}
+
+export interface PrescriptionPatient {
+  first_name: string
+  last_name: string
+  dependant_code: string
+}
+
+export interface Prescription {
+  id: string
+  encounter_id: string
+  practice: PrescriptionPractice
+  prescriber: PrescriptionPrescriber
+  patient: PrescriptionPatient
+  items: Array<PrescriptionItem>
+  created_at: string
+}

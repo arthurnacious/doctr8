@@ -105,6 +105,7 @@ INSERT INTO modifiers (code, description) VALUES ('0018', 'Reduced fee');
 INSERT INTO tariff_codes (code_set, code, description) VALUES
   ('CCSA', '0190', 'Consultation, new patient'), ('CCSA', '0191', 'Consultation, established patient');
 INSERT INTO nappi_codes (code, description) VALUES ('716541001', 'Paracetamol 500mg x 20');
+INSERT INTO nappi_codes (code, description) VALUES ('123456001', 'Amoxicillin 500mg x 21 (a penicillin)');
 INSERT INTO icd10_codes (code, description, valid_as_primary) VALUES ('Y40.0', 'Adverse effect of penicillins', false);
 INSERT INTO icd10_codes (code, description, sex, min_age_years, max_age_years)
   VALUES ('O80', 'Single spontaneous delivery', 'female', 12, 55);

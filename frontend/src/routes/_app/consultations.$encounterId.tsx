@@ -12,8 +12,10 @@ import {
   ENCOUNTER_STATUS_CLASS,
   ENCOUNTER_STATUS_LABELS,
 } from '#/features/clinical/format'
+import { DiagnosesSection } from '#/features/clinical/DiagnosesSection'
 import { NotesSection } from '#/features/clinical/NotesSection'
 import { PatientBanner } from '#/features/clinical/PatientBanner'
+import { PrescriptionsSection } from '#/features/clinical/PrescriptionsSection'
 import { VitalsSection } from '#/features/clinical/VitalsSection'
 import { formatDateTime } from '#/features/patients/format'
 import { ApiError, errorMessage } from '#/lib/api/errors'
@@ -97,9 +99,11 @@ function ConsultationPage() {
 
       <NotesSection encounterId={e.id} />
       <VitalsSection encounterId={e.id} personId={e.patient.person_id} />
+      <DiagnosesSection encounterId={e.id} personId={e.patient.person_id} />
+      <PrescriptionsSection encounterId={e.id} />
 
       <p className="text-sm text-muted">
-        Diagnoses, prescriptions and billing aren't built yet — they're next.
+        Billing isn't built yet — it's next.
       </p>
 
       {(complete.isError || cancel.isError) && (

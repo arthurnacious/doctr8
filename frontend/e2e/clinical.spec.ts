@@ -194,3 +194,172 @@ test.describe('clinical: consultation notes, vitals and allergies', () => {
     ).toBeVisible()
   })
 })
+
+async function createEncounterFor(
+  first: string,
+  personExtra: Record<string, string> = {},
+) {
+  const { api, headers } = await apiAs('owner@e2e.test', 'Practice A')
+  const location = await (
+    await api.post('/locations', { headers, data: { name: `${first} Branch` } })
+  ).json()
+  const doctors = await (await api.get('/providers', { headers })).json()
+  const doc = (doctors as Array<{ id: string; last_name: string }>).find(
+    (d) => d.last_name === 'Doctor',
+  )!
+  const file = await (
+    await api.post('/patient-files', {
+      headers,
+      data: {
+        patients: [
+          {
+            person: {
+              new: { first_name: first, last_name: 'Consult', ...personExtra },
+            },
+          },
+        ],
+        guarantor: { patient: 0 },
+      },
+    })
+  ).json()
+  const patientId = file.patients[0].patient_id as string
+  const personId = file.patients[0].person_id as string
+  const encounter = await (
+    await api.post(`/patients/${patientId}/encounters`, {
+      headers,
+      data: { practitioner_id: doc.id, location_id: location.id },
+    })
+  ).json()
+
+  return {
+    api,
+    headers,
+    encounterId: encounter.id as string,
+    patientId,
+    personId,
+    doctorId: doc.id,
+    locationId: location.id as string,
+  }
+}
+
+async function startConsultationFor(
+  page: Page,
+  first: string,
+  personExtra: Record<string, string> = {},
+) {
+  const created = await createEncounterFor(first, personExtra)
+  await signInAs(page, 'owner@e2e.test', `/consultations/${created.encounterId}`)
+  return created
+}
+
+test.describe('clinical: diagnoses and prescriptions', () => {
+  test('search and add a diagnosis, mark it primary, and see a primary-validity warning', async ({
+    page,
+  }) => {
+    const { api } = await startConsultationFor(page, 'Dineo')
+
+    await page
+      .getByRole('region', { name: 'Diagnoses' })
+      .getByRole('button', { name: 'Add' })
+      .click()
+    await page.getByLabel('Search ICD-10 codes').fill('respiratory')
+    await page.getByRole('button', { name: /J06.9/ }).click()
+    await expect(page.getByText('J06.9 — Acute upper')).toBeVisible()
+
+    await page.getByLabel('Search ICD-10 codes').fill('penicillin')
+    await page.getByRole('button', { name: /Y40.0/ }).click()
+    await expect(page.getByText('Y40.0 — Adverse effect')).toBeVisible()
+
+    await page
+      .locator('li', { hasText: 'Y40.0' })
+      .getByRole('button', { name: 'Make primary' })
+      .click()
+    await expect(
+      page.getByText("isn't usually valid as a primary diagnosis"),
+    ).toBeVisible()
+    await api.dispose()
+  })
+
+  test('removing a diagnosis, and PMB showing false with no authoritative list loaded', async ({
+    page,
+  }) => {
+    const { api } = await startConsultationFor(page, 'Katlego')
+
+    await page
+      .getByRole('region', { name: 'Diagnoses' })
+      .getByRole('button', { name: 'Add' })
+      .click()
+    await page.getByLabel('Search ICD-10 codes').fill('respiratory')
+    await page.getByRole('button', { name: /J06.9/ }).click()
+    await expect(page.getByText('J06.9 — Acute upper')).toBeVisible()
+    await expect(page.getByText('PMB')).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Remove J06.9/ }).click()
+    await expect(page.getByText('J06.9 — Acute upper')).toHaveCount(0)
+    await expect(page.getByText('None recorded.').first()).toBeVisible()
+    await api.dispose()
+  })
+
+  test('prescribing and an allergy warning, then repeating chronic medicines on the next visit', async ({
+    page,
+  }) => {
+    const { api, headers, encounterId, patientId, personId, doctorId, locationId } =
+      await startConsultationFor(page, 'Mpho')
+    await api.post(`/persons/${personId}/allergies`, {
+      headers,
+      data: { substance: 'Penicillin', severity: 'severe' },
+    })
+    await page.reload()
+
+    const prescription = page.getByRole('region', { name: 'Prescription' })
+    await prescription.getByRole('button', { name: 'Add' }).click()
+    await page.getByLabel('Search NAPPI products').fill('amoxicillin')
+    await page.getByRole('button', { name: /Amoxicillin/ }).click()
+    await page.getByLabel('Dose').fill('500mg')
+    await page.getByLabel('Frequency').fill('TDS')
+    await page.getByLabel('Duration').fill('7 days')
+    await page.getByLabel('Quantity').fill('21')
+    await page.getByLabel('Chronic').check()
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText(/Amoxicillin/)).toBeVisible()
+    await expect(
+      page.getByText('Matches a recorded allergy to Penicillin.'),
+    ).toBeVisible()
+    await expect(page.getByText('Chronic', { exact: true })).toBeVisible()
+
+    // Close this visit and start a new one for the same patient.
+    await api.post(`/encounters/${encounterId}/complete`, { headers })
+    const nextEncounter = await (
+      await api.post(`/patients/${patientId}/encounters`, {
+        headers,
+        data: { practitioner_id: doctorId, location_id: locationId },
+      })
+    ).json()
+    await api.dispose()
+
+    await page.goto(`/consultations/${nextEncounter.id}`)
+    await page
+      .getByRole('region', { name: 'Prescription' })
+      .getByRole('button', { name: 'Repeat chronic medicines' })
+      .click()
+    await expect(page.getByText(/Amoxicillin/)).toBeVisible()
+    await expect(page.getByText('Chronic', { exact: true })).toBeVisible()
+  })
+
+  test("reception (no clinical_notes.view) can't see diagnoses or the prescription", async ({
+    page,
+  }) => {
+    const { api, encounterId } = await createEncounterFor('Bongani')
+    await signInAs(page, 'reception@e2e.test', `/consultations/${encounterId}`)
+    await expect(
+      page.getByText("You don't have access to diagnoses in this practice."),
+    ).toBeVisible()
+    await expect(
+      page.getByText(
+        "You don't have access to the prescription in this practice.",
+      ),
+    ).toBeVisible()
+    await api.dispose()
+  })
+})

@@ -28,6 +28,7 @@ import { Route as AppPatientsDuplicatesRouteImport } from './routes/_app/patient
 import { Route as AppPatientsNewRouteImport } from './routes/_app/patients/new'
 import { Route as AppBillingDraftsDraftIdRouteImport } from './routes/_app/billing/drafts.$draftId'
 import { Route as AppBillingInvoicesInvoiceIdRouteImport } from './routes/_app/billing/invoices.$invoiceId'
+import { Route as AppConsultationsEncounterIdPrescriptionRouteImport } from './routes/_app/consultations.$encounterId.prescription'
 import { Route as AppPatientsFileAccountIdRouteImport } from './routes/_app/patients/file.$accountId'
 import { Route as AppPatientsStatementAccountIdRouteImport } from './routes/_app/patients/statement.$accountId'
 
@@ -126,6 +127,12 @@ const AppBillingInvoicesInvoiceIdRoute =
     path: '/invoices/$invoiceId',
     getParentRoute: () => AppBillingRouteRoute,
   } as any)
+const AppConsultationsEncounterIdPrescriptionRoute =
+  AppConsultationsEncounterIdPrescriptionRouteImport.update({
+    id: '/prescription',
+    path: '/prescription',
+    getParentRoute: () => AppConsultationsEncounterIdRoute,
+  } as any)
 const AppPatientsFileAccountIdRoute =
   AppPatientsFileAccountIdRouteImport.update({
     id: '/file/$accountId',
@@ -150,13 +157,14 @@ export interface FileRoutesByFullPath {
   '/choose-practice': typeof AuthChoosePracticeRoute
   '/sign-in': typeof AuthSignInRoute
   '/two-step': typeof AuthTwoStepRoute
-  '/consultations/$encounterId': typeof AppConsultationsEncounterIdRoute
+  '/consultations/$encounterId': typeof AppConsultationsEncounterIdRouteWithChildren
   '/patients/duplicates': typeof AppPatientsDuplicatesRoute
   '/patients/new': typeof AppPatientsNewRoute
   '/billing/': typeof AppBillingIndexRoute
   '/patients/': typeof AppPatientsIndexRoute
   '/billing/drafts/$draftId': typeof AppBillingDraftsDraftIdRoute
   '/billing/invoices/$invoiceId': typeof AppBillingInvoicesInvoiceIdRoute
+  '/consultations/$encounterId/prescription': typeof AppConsultationsEncounterIdPrescriptionRoute
   '/patients/file/$accountId': typeof AppPatientsFileAccountIdRoute
   '/patients/statement/$accountId': typeof AppPatientsStatementAccountIdRoute
 }
@@ -169,13 +177,14 @@ export interface FileRoutesByTo {
   '/choose-practice': typeof AuthChoosePracticeRoute
   '/sign-in': typeof AuthSignInRoute
   '/two-step': typeof AuthTwoStepRoute
-  '/consultations/$encounterId': typeof AppConsultationsEncounterIdRoute
+  '/consultations/$encounterId': typeof AppConsultationsEncounterIdRouteWithChildren
   '/patients/duplicates': typeof AppPatientsDuplicatesRoute
   '/patients/new': typeof AppPatientsNewRoute
   '/billing': typeof AppBillingIndexRoute
   '/patients': typeof AppPatientsIndexRoute
   '/billing/drafts/$draftId': typeof AppBillingDraftsDraftIdRoute
   '/billing/invoices/$invoiceId': typeof AppBillingInvoicesInvoiceIdRoute
+  '/consultations/$encounterId/prescription': typeof AppConsultationsEncounterIdPrescriptionRoute
   '/patients/file/$accountId': typeof AppPatientsFileAccountIdRoute
   '/patients/statement/$accountId': typeof AppPatientsStatementAccountIdRoute
 }
@@ -193,13 +202,14 @@ export interface FileRoutesById {
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/two-step': typeof AuthTwoStepRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/consultations/$encounterId': typeof AppConsultationsEncounterIdRoute
+  '/_app/consultations/$encounterId': typeof AppConsultationsEncounterIdRouteWithChildren
   '/_app/patients/duplicates': typeof AppPatientsDuplicatesRoute
   '/_app/patients/new': typeof AppPatientsNewRoute
   '/_app/billing/': typeof AppBillingIndexRoute
   '/_app/patients/': typeof AppPatientsIndexRoute
   '/_app/billing/drafts/$draftId': typeof AppBillingDraftsDraftIdRoute
   '/_app/billing/invoices/$invoiceId': typeof AppBillingInvoicesInvoiceIdRoute
+  '/_app/consultations/$encounterId/prescription': typeof AppConsultationsEncounterIdPrescriptionRoute
   '/_app/patients/file/$accountId': typeof AppPatientsFileAccountIdRoute
   '/_app/patients/statement/$accountId': typeof AppPatientsStatementAccountIdRoute
 }
@@ -223,6 +233,7 @@ export interface FileRouteTypes {
     | '/patients/'
     | '/billing/drafts/$draftId'
     | '/billing/invoices/$invoiceId'
+    | '/consultations/$encounterId/prescription'
     | '/patients/file/$accountId'
     | '/patients/statement/$accountId'
   fileRoutesByTo: FileRoutesByTo
@@ -242,6 +253,7 @@ export interface FileRouteTypes {
     | '/patients'
     | '/billing/drafts/$draftId'
     | '/billing/invoices/$invoiceId'
+    | '/consultations/$encounterId/prescription'
     | '/patients/file/$accountId'
     | '/patients/statement/$accountId'
   id:
@@ -265,6 +277,7 @@ export interface FileRouteTypes {
     | '/_app/patients/'
     | '/_app/billing/drafts/$draftId'
     | '/_app/billing/invoices/$invoiceId'
+    | '/_app/consultations/$encounterId/prescription'
     | '/_app/patients/file/$accountId'
     | '/_app/patients/statement/$accountId'
   fileRoutesById: FileRoutesById
@@ -409,6 +422,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingInvoicesInvoiceIdRouteImport
       parentRoute: typeof AppBillingRouteRoute
     }
+    '/_app/consultations/$encounterId/prescription': {
+      id: '/_app/consultations/$encounterId/prescription'
+      path: '/prescription'
+      fullPath: '/consultations/$encounterId/prescription'
+      preLoaderRoute: typeof AppConsultationsEncounterIdPrescriptionRouteImport
+      parentRoute: typeof AppConsultationsEncounterIdRoute
+    }
     '/_app/patients/file/$accountId': {
       id: '/_app/patients/file/$accountId'
       path: '/file/$accountId'
@@ -461,6 +481,21 @@ const AppPatientsRouteRouteChildren: AppPatientsRouteRouteChildren = {
 const AppPatientsRouteRouteWithChildren =
   AppPatientsRouteRoute._addFileChildren(AppPatientsRouteRouteChildren)
 
+interface AppConsultationsEncounterIdRouteChildren {
+  AppConsultationsEncounterIdPrescriptionRoute: typeof AppConsultationsEncounterIdPrescriptionRoute
+}
+
+const AppConsultationsEncounterIdRouteChildren: AppConsultationsEncounterIdRouteChildren =
+  {
+    AppConsultationsEncounterIdPrescriptionRoute:
+      AppConsultationsEncounterIdPrescriptionRoute,
+  }
+
+const AppConsultationsEncounterIdRouteWithChildren =
+  AppConsultationsEncounterIdRoute._addFileChildren(
+    AppConsultationsEncounterIdRouteChildren,
+  )
+
 interface AppRouteChildren {
   AppBillingRouteRoute: typeof AppBillingRouteRouteWithChildren
   AppPatientsRouteRoute: typeof AppPatientsRouteRouteWithChildren
@@ -469,7 +504,7 @@ interface AppRouteChildren {
   AppFinanceRoute: typeof AppFinanceRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
-  AppConsultationsEncounterIdRoute: typeof AppConsultationsEncounterIdRoute
+  AppConsultationsEncounterIdRoute: typeof AppConsultationsEncounterIdRouteWithChildren
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -480,7 +515,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppFinanceRoute: AppFinanceRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
-  AppConsultationsEncounterIdRoute: AppConsultationsEncounterIdRoute,
+  AppConsultationsEncounterIdRoute:
+    AppConsultationsEncounterIdRouteWithChildren,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

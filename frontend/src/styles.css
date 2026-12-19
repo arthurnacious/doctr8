@@ -201,19 +201,22 @@
   }
 
   .statement-page,
-  .invoice-page {
+  .invoice-page,
+  .prescription-page {
     max-width: none;
     gap: 4mm;
   }
 
   .statement,
-  .invoice {
+  .invoice,
+  .prescription {
     gap: 4mm;
   }
 
   .statement-block,
   .statement-visit,
-  .invoice-block {
+  .invoice-block,
+  .prescription-block {
     border-radius: 0;
     padding: 0;
     border: 0;
