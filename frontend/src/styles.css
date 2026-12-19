@@ -296,3 +296,77 @@
     padding: 0 !important;
   }
 }
+
+/*
+ * Mobile-only page transitions: navigating feels like pushing/popping a
+ * screen onto a stack, as in a native app. Desktop keeps the plain instant
+ * swap. router.tsx sets data-nav-direction on <html> just before starting
+ * the transition, and only on narrow viewports.
+ */
+@media (max-width: 1023.98px) {
+  ::view-transition-group(root) {
+    animation-duration: 320ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html[data-nav-direction='push']::view-transition-old(root) {
+    animation-name: stack-exit-push;
+  }
+  html[data-nav-direction='push']::view-transition-new(root) {
+    animation-name: stack-enter-push;
+    z-index: 1;
+  }
+
+  html[data-nav-direction='pop']::view-transition-old(root) {
+    animation-name: stack-exit-pop;
+    z-index: 1;
+  }
+  html[data-nav-direction='pop']::view-transition-new(root) {
+    animation-name: stack-enter-pop;
+  }
+}
+
+@media (min-width: 1024px), (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}
+
+@keyframes stack-enter-push {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes stack-exit-push {
+  from {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+  to {
+    transform: translateX(-25%);
+    filter: brightness(0.7);
+  }
+}
+@keyframes stack-enter-pop {
+  from {
+    transform: translateX(-25%);
+    filter: brightness(0.7);
+  }
+  to {
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+}
+@keyframes stack-exit-pop {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}

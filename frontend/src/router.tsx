@@ -22,12 +22,23 @@ export function getRouter() {
     defaultPendingComponent: PageLoader,
     defaultPendingMs: 300,
     defaultPendingMinMs: 200,
+    // Lets navigation feel like pushing/popping a screen onto a stack on
+    // small screens (styles.css); a media query keeps desktop instant.
+    defaultViewTransition: true,
   })
 
   setupRouterSsrQueryIntegration({ router, queryClient: context.queryClient })
 
   if (typeof window !== 'undefined') {
     initTabSync()
+    router.subscribe('onBeforeNavigate', ({ fromLocation, toLocation, pathChanged }) => {
+      if (!pathChanged) return
+      const direction =
+        fromLocation && pathDepth(toLocation.pathname) < pathDepth(fromLocation.pathname)
+          ? 'pop'
+          : 'push'
+      document.documentElement.dataset.navDirection = direction
+    })
     // Data belongs to one user in one practice. When either changes (sign
     // out, switching practice, another tab), drop every cached query and
     // re-run route guards so permissions apply immediately.
@@ -42,6 +53,10 @@ export function getRouter() {
   }
 
   return router
+}
+
+function pathDepth(pathname: string): number {
+  return pathname.split('/').filter(Boolean).length
 }
 
 function scopeKey(): string {
