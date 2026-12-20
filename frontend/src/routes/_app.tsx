@@ -9,6 +9,7 @@ import {
 import { CommandPalette } from '#/features/command-palette/CommandPalette'
 import { GlobalShortcuts } from '#/components/layout/GlobalShortcuts'
 import { MobileNav } from '#/components/layout/MobileNav'
+import { ShortcutsOverlay } from '#/components/layout/ShortcutsOverlay'
 import { Sidebar } from '#/components/layout/Sidebar'
 import { TopBar } from '#/components/layout/TopBar'
 import { signOut, switchPractice } from '#/lib/auth/actions'
@@ -81,9 +82,10 @@ function AppLayout() {
 
   return (
     <div className="app-shell min-h-dvh bg-page lg:grid lg:grid-cols-[16rem_1fr]">
-      <ShortcutListener powerModeOn={false} />
+      <ShortcutListener powerModeOn={session.user.power_mode} />
       <GlobalShortcuts />
       <CommandPalette />
+      <ShortcutsOverlay powerModeOn={session.user.power_mode} />
       <aside className="no-print sticky top-0 hidden h-dvh border-r border-border bg-panel lg:block">
         {sidebar}
       </aside>

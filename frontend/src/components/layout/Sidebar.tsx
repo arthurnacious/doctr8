@@ -2,11 +2,13 @@ import { Link } from '@tanstack/react-router'
 import { LogOut } from 'lucide-react'
 
 import { IconButton } from '../ui/Button'
+import { Kbd } from '../ui/Kbd'
 import { Logo } from './Logo'
+import { PowerModeToggle } from './PowerModeToggle'
 import { PracticeSwitcher } from './PracticeSwitcher'
 import { ThemeToggle } from './ThemeToggle'
 import { initials } from '#/lib/auth/session'
-import { visibleNav } from '#/lib/nav'
+import { NAV_CHORDS, visibleNav } from '#/lib/nav'
 import type { SessionState } from '#/lib/auth/session'
 
 interface Props {
@@ -28,6 +30,7 @@ export function Sidebar({
 }: Props) {
   const signedIn = session.status === 'signed_in' ? session : null
   const items = signedIn?.practice ? visibleNav(signedIn.permissions) : []
+  const powerModeOn = Boolean(signedIn?.user.power_mode)
 
   return (
     <div className="flex h-full flex-col gap-4 p-3">
@@ -57,7 +60,8 @@ export function Sidebar({
                 className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:bg-raised hover:text-text data-[status=active]:bg-raised data-[status=active]:text-text"
               >
                 <Icon className="size-5 shrink-0" aria-hidden="true" />
-                {label}
+                <span className="flex-1">{label}</span>
+                {powerModeOn && <Kbd keys={NAV_CHORDS[to]} />}
               </Link>
             </li>
           ))}
@@ -80,6 +84,7 @@ export function Sidebar({
               {signedIn.user.email}
             </span>
           </span>
+          <PowerModeToggle user={signedIn.user} />
           <ThemeToggle />
           <IconButton label="Sign out" onClick={onSignOut}>
             <LogOut className="size-5" aria-hidden="true" />

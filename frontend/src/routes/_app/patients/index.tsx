@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import {
   Link,
   createFileRoute,
@@ -14,8 +15,9 @@ import { pageCount, pageSummary } from '#/features/patients/format'
 import { useListQuery } from '#/features/patients/listQuery'
 import { PatientTable } from '#/features/patients/PatientTable'
 import { errorMessage } from '#/lib/api/errors'
-import { useCan } from '#/lib/auth/session'
+import { useCan, useSession } from '#/lib/auth/session'
 import { useDebouncedValue } from '#/lib/hooks/useDebouncedValue'
+import { useShortcut, useShortcutScreen } from '#/lib/shortcuts/useShortcut'
 import type { PatientListItem, StatusFilter } from '#/features/patients/types'
 
 interface ListSearch {
@@ -54,6 +56,23 @@ function PatientList() {
   const canMerge = useCan('people.merge')
   const debounced = useDebouncedValue(query.trim(), 300)
   const list = usePatientList({ query: debounced, status, page })
+  const session = useSession()
+  const powerModeOn =
+    session.status === 'signed_in' && session.user.power_mode
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useShortcutScreen('patients.list')
+  useShortcut(
+    {
+      id: 'patients.focus-filter',
+      keys: '/',
+      label: 'Focus the filter',
+      group: 'This screen',
+      scope: { screen: 'patients.list' },
+      powerModeOnly: true,
+    },
+    () => searchRef.current?.focus(),
+  )
 
   const setSearch = (next: Partial<ListSearch>) =>
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
@@ -98,6 +117,7 @@ function PatientList() {
 
       <div className="flex flex-col gap-4 md:flex-row md:items-end">
         <TextField
+          ref={searchRef}
           className="flex-1"
           label="Search patients"
           hint="Name, file number, ID or passport number, or membership number"
@@ -144,6 +164,7 @@ function PatientList() {
               rows={data.items}
               onOpen={openFile}
               caption="Patients"
+              powerModeOn={powerModeOn}
             />
           </div>
           <nav

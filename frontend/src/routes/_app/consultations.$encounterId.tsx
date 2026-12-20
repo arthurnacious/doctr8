@@ -24,7 +24,41 @@ import { formatDateTime } from '#/features/patients/format'
 import { ApiError, errorMessage } from '#/lib/api/errors'
 import { requirePermission } from '#/lib/auth/guards'
 import { useCan } from '#/lib/auth/session'
+import { useShortcut, useShortcutScreen } from '#/lib/shortcuts/useShortcut'
 import { useFollowAccount } from '#/lib/ws/useRealtime'
+
+const SECTION_IDS = [
+  { id: 'section-notes', key: '1', label: 'Jump to notes' },
+  { id: 'section-vitals', key: '2', label: 'Jump to vitals' },
+  { id: 'section-diagnoses', key: '3', label: 'Jump to diagnoses' },
+  { id: 'section-prescriptions', key: '4', label: 'Jump to prescriptions' },
+  { id: 'section-letters', key: '5', label: 'Jump to letters' },
+  { id: 'section-documents', key: '6', label: 'Jump to documents' },
+  { id: 'section-bill', key: '7', label: 'Jump to billing' },
+] as const
+
+function jumpTo(id: string): void {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function useSectionShortcuts(): void {
+  useShortcutScreen('consultation')
+  for (const section of SECTION_IDS) {
+    // Each of the seven is a fixed, known id — not a dynamic list — so a
+    // fixed-size loop of hook calls is safe here (same calls every render).
+    useShortcut(
+      {
+        id: `consultation.${section.id}`,
+        keys: section.key,
+        label: section.label,
+        group: 'Consultation',
+        scope: { screen: 'consultation' },
+        powerModeOnly: true,
+      },
+      () => jumpTo(section.id),
+    )
+  }
+}
 
 export const Route = createFileRoute('/_app/consultations/$encounterId')({
   beforeLoad: () => requirePermission({ anyOf: ['patients.view'] }),
@@ -39,6 +73,7 @@ function ConsultationPage() {
   const complete = useCompleteEncounter(encounterId)
   const cancel = useCancelEncounter(encounterId)
   useFollowAccount(encounter.data?.patient.account_id)
+  useSectionShortcuts()
 
   if (encounter.isError) {
     const notFound =
@@ -100,13 +135,27 @@ function ConsultationPage() {
         </div>
       </section>
 
-      <NotesSection encounterId={e.id} />
-      <VitalsSection encounterId={e.id} personId={e.patient.person_id} />
-      <DiagnosesSection encounterId={e.id} personId={e.patient.person_id} />
-      <PrescriptionsSection encounterId={e.id} />
-      <LettersSection encounterId={e.id} personId={e.patient.person_id} />
-      <VisitDocumentsSection encounterId={e.id} personId={e.patient.person_id} />
-      <BillVisitSection encounter={e} />
+      <div id="section-notes">
+        <NotesSection encounterId={e.id} />
+      </div>
+      <div id="section-vitals">
+        <VitalsSection encounterId={e.id} personId={e.patient.person_id} />
+      </div>
+      <div id="section-diagnoses">
+        <DiagnosesSection encounterId={e.id} personId={e.patient.person_id} />
+      </div>
+      <div id="section-prescriptions">
+        <PrescriptionsSection encounterId={e.id} />
+      </div>
+      <div id="section-letters">
+        <LettersSection encounterId={e.id} personId={e.patient.person_id} />
+      </div>
+      <div id="section-documents">
+        <VisitDocumentsSection encounterId={e.id} personId={e.patient.person_id} />
+      </div>
+      <div id="section-bill">
+        <BillVisitSection encounter={e} />
+      </div>
 
       {(complete.isError || cancel.isError) && (
         <Alert>{errorMessage(complete.error ?? cancel.error)}</Alert>

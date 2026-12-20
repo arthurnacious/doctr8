@@ -12,6 +12,7 @@ import {
   closeCommandPalette,
   useCommandPaletteOpen,
 } from '#/lib/command-palette'
+import { Kbd } from '#/components/ui/Kbd'
 import { useSession } from '#/lib/auth/session'
 import { fuzzyFilter } from './fuzzy'
 import {
@@ -45,6 +46,7 @@ function patientDescription(row: PatientListItem): string {
 export function CommandPalette() {
   const open = useCommandPaletteOpen()
   const session = useSession()
+  const powerModeOn = session.status === 'signed_in' && session.user.power_mode
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -299,6 +301,9 @@ export function CommandPalette() {
                       <span className="flex-1">{item.label}</span>
                       {item.description && (
                         <span className="text-xs text-subtle">{item.description}</span>
+                      )}
+                      {powerModeOn && item.shortcut && (
+                        <Kbd keys={item.shortcut} />
                       )}
                     </li>
                   )

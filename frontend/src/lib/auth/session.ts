@@ -16,6 +16,8 @@ export interface UserSummary {
   full_name: string
   email_verified_at: string | null
   created_at: string
+  /** A personal preference for faster, keyboard-driven navigation. Not a role. */
+  power_mode: boolean
 }
 
 export interface PracticeSummary {
@@ -70,6 +72,12 @@ export function setSession(next: SessionState): void {
 export function subscribe(listener: Listener): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/** Updates the signed-in user's power_mode in place, once the backend confirms it. */
+export function setPowerMode(enabled: boolean): void {
+  if (state.status !== 'signed_in') return
+  setSession({ ...state, user: { ...state.user, power_mode: enabled } })
 }
 
 export function toSignedIn(

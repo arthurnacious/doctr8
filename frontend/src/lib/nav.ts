@@ -89,3 +89,14 @@ export function visibleNav(
 export function navRule(to: NavItem['to']): PermissionRule | undefined {
   return NAV_ITEMS.find((i) => i.to === to)?.requires
 }
+
+/** Power mode's "G then a letter" chord for each nav target. */
+export const NAV_CHORDS: Record<NavItem['to'], string> = {
+  '/': 'g d',
+  '/diary': 'g a',
+  '/patients': 'g p',
+  '/billing': 'g b',
+  '/claims': 'g c',
+  '/finance': 'g f',
+  '/settings': 'g s',
+}

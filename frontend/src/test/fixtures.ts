@@ -14,6 +14,7 @@ export function authResponse(over: Partial<AuthResponse> = {}): AuthResponse {
       full_name: 'Thabo Mokoena',
       email_verified_at: null,
       created_at: '2026-11-01T00:00:00Z',
+      power_mode: false,
     },
     practice: PRACTICE_A,
     permissions: ['patients.view', 'billing.view'],

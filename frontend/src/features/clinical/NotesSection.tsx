@@ -5,7 +5,9 @@ import { Alert } from '#/components/ui/Field'
 import { formatDateTime } from '#/features/patients/format'
 import { useDebouncedValue } from '#/lib/hooks/useDebouncedValue'
 import { errorMessage } from '#/lib/api/errors'
-import { useCan } from '#/lib/auth/session'
+import { useCan, useSession } from '#/lib/auth/session'
+import { useShortcut } from '#/lib/shortcuts/useShortcut'
+import { Kbd } from '#/components/ui/Kbd'
 import {
   useAddAddendum,
   useAddenda,
@@ -69,6 +71,9 @@ function NoteEditor({
   initial: Note | null
 }) {
   const canWrite = useCan('clinical_notes.write')
+  const session = useSession()
+  const powerModeOn =
+    session.status === 'signed_in' && session.user.power_mode
   const templates = useNoteTemplates()
   const save = useSaveNote(encounterId)
   const sign = useSignNote(encounterId)
@@ -86,6 +91,27 @@ function NoteEditor({
     JSON.stringify({ ...fields, template_id: initial?.template_id ?? null }),
   )
   const templateSelectId = useId()
+
+  useShortcut(
+    {
+      id: 'consultation.sign-note',
+      keys: 'mod+enter',
+      label: 'Sign note (confirms, then signs)',
+      group: 'Consultation',
+      scope: { screen: 'consultation' },
+      powerModeOnly: true,
+      permission: 'clinical_notes.write',
+      allowInInputs: true,
+    },
+    () => {
+      if (signed || !canWrite || !initial) return
+      if (confirmingSign) {
+        sign.mutate(undefined, { onSettled: () => setConfirmingSign(false) })
+      } else {
+        setConfirmingSign(true)
+      }
+    },
+  )
 
   const debounced = useDebouncedValue(
     { ...fields, template_id: templateId || null },
@@ -191,6 +217,7 @@ function NoteEditor({
           ) : (
             <Button variant="secondary" onClick={() => setConfirmingSign(true)}>
               Sign note
+              {powerModeOn && <Kbd keys="mod+enter" />}
             </Button>
           )}
           {sign.isError && <Alert>{errorMessage(sign.error)}</Alert>}

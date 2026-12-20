@@ -63,6 +63,15 @@ export function isApplePlatform(
   return /Mac|iPhone|iPad/.test(platform)
 }
 
+/**
+ * A symbol like `?` already needs Shift on most layouts — `e.key` reports
+ * the character either way, so matching it shouldn't also demand (or
+ * forbid) a Shift that varies by keyboard layout.
+ */
+function shiftSensitive(key: string): boolean {
+  return key.length !== 1 || /[a-z0-9]/.test(key)
+}
+
 /** Does this keydown event satisfy this one step of a shortcut? */
 export function matchesStep(
   step: ShortcutStep,
@@ -74,7 +83,7 @@ export function matchesStep(
   const otherModHeld = isMac ? e.ctrlKey : e.metaKey
   if (otherModHeld) return false
   if (modHeld !== Boolean(step.mod)) return false
-  if (e.shiftKey !== Boolean(step.shift)) return false
+  if (shiftSensitive(step.key) && e.shiftKey !== Boolean(step.shift)) return false
   if (e.altKey !== Boolean(step.alt)) return false
   return true
 }

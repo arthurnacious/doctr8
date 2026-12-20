@@ -9,14 +9,15 @@ interface Props {
   onOpen: (row: PatientListItem) => void
   /** Accessible description, e.g. "Patients, 25 of 132". */
   caption: string
+  powerModeOn?: boolean
 }
 
 /**
  * The patient table. One row is in the tab order at a time: Up/Down (and
  * Home/End) move between rows, Enter opens the file. Clicking a row opens
- * it too.
+ * it too. With power mode on, j/k are synonyms for Down/Up.
  */
-export function PatientTable({ rows, onOpen, caption }: Props) {
+export function PatientTable({ rows, onOpen, caption, powerModeOn }: Props) {
   const [active, setActive] = useState(0)
   const rowRefs = useRef<Array<HTMLTableRowElement | null>>([])
   const current = Math.min(active, Math.max(0, rows.length - 1))
@@ -30,7 +31,7 @@ export function PatientTable({ rows, onOpen, caption }: Props) {
       onOpen(rows[index])
       return
     }
-    const next = nextRowIndex(e.key, index, rows.length)
+    const next = nextRowIndex(e.key, index, rows.length, powerModeOn)
     if (next === null) return
     e.preventDefault()
     setActive(next)
