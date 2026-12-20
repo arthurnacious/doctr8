@@ -6,7 +6,8 @@ use super::dto::{NewUser, UserResponse};
 
 // email is citext; cast to text for decoding and cast params to citext so
 // comparisons stay case-insensitive.
-const USER_COLUMNS: &str = "id, email::text AS email, full_name, email_verified_at, created_at";
+const USER_COLUMNS: &str =
+    "id, email::text AS email, full_name, email_verified_at, power_mode, created_at";
 
 pub async fn insert_user(
     conn: &mut PgConnection,
@@ -30,6 +31,20 @@ pub async fn find_by_id(conn: &mut PgConnection, id: Uuid) -> Result<Option<User
         .bind(id)
         .fetch_optional(conn)
         .await
+}
+
+pub async fn set_power_mode(
+    conn: &mut PgConnection,
+    id: Uuid,
+    enabled: bool,
+) -> Result<UserResponse, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "UPDATE users SET power_mode = $2 WHERE id = $1 RETURNING {USER_COLUMNS}"
+    ))
+    .bind(id)
+    .bind(enabled)
+    .fetch_one(conn)
+    .await
 }
 
 // --- memberships ------------------------------------------------------------

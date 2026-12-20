@@ -16,6 +16,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/users", post(handler::register))
         .route("/users/me", get(handler::me))
+        .route("/users/me/power-mode", put(handler::set_power_mode))
         .route("/members", get(handler::list_members))
         .route("/members/{user_id}/roles", put(handler::set_member_roles))
 }

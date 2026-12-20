@@ -13,7 +13,15 @@ pub struct UserResponse {
     pub email: String,
     pub full_name: String,
     pub email_verified_at: Option<DateTime<Utc>>,
+    /// A personal preference for faster, keyboard-driven navigation. Not a
+    /// role: it never changes what the user is permitted to do.
+    pub power_mode: bool,
     pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SetPowerModeRequest {
+    pub enabled: bool,
 }
 
 #[derive(Debug, Deserialize)]

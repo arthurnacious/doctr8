@@ -58,6 +58,12 @@ req PUT /members/$THABO_ID/roles "$L" "{\"role_ids\":[\"$OWNER\"]}"; check "rest
 req POST /auth/refresh "" "" "$J/lerato"; L=$(jq -r .access_token <<<"$BODY"); check "lerato refresh picks up Owner perms" 33 "$(jq '.permissions|length' <<<"$BODY")"
 req PUT /members/$THABO_ID/roles "$L" "{\"role_ids\":[\"$OWNER\"]}"; check "lerato (now Owner) restores thabo" 200 $CODE
 
+echo "== power mode (personal preference, no permission needed)"
+req GET /users/me "$T"; check "power_mode defaults off" false "$(jq -r .power_mode <<<"$BODY")"
+req PUT /users/me/power-mode "$T" '{"enabled":true}'; check "turn power mode on" true "$(jq -r .power_mode <<<"$BODY")"
+req POST /auth/refresh "" "" "$J/thabo"; check "follows the user across a fresh session" true "$(jq -r .user.power_mode <<<"$BODY")"
+req PUT /users/me/power-mode ""; check "power mode without a token -> 401" 401 $CODE
+
 echo "== tenant isolation"
 req POST /tenants "$L" '{"name":"Practice B","slug":"dr-b"}'; B_ID=$(jq -r .id <<<"$BODY"); check "lerato creates B" 201 $CODE
 req POST /auth/switch-practice "" "{\"tenant_id\":\"$B_ID\"}" "$J/lerato"; LB=$(jq -r .access_token <<<"$BODY"); check "lerato switches to B" 2 "$(jq '.practices|length' <<<"$BODY")"

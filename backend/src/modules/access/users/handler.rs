@@ -6,7 +6,10 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{MemberResponse, RegisterRequest, RoleRef, SetMemberRolesRequest, UserResponse},
+    dto::{
+        MemberResponse, RegisterRequest, RoleRef, SetMemberRolesRequest, SetPowerModeRequest,
+        UserResponse,
+    },
     service::UsersService,
 };
 use crate::common::{
@@ -25,6 +28,14 @@ pub async fn register(
 
 pub async fn me(State(svc): State<UsersService>, user: AuthUser) -> AppResult<Json<UserResponse>> {
     Ok(Json(svc.me(&user).await?))
+}
+
+pub async fn set_power_mode(
+    State(svc): State<UsersService>,
+    user: AuthUser,
+    Json(req): Json<SetPowerModeRequest>,
+) -> AppResult<Json<UserResponse>> {
+    Ok(Json(svc.set_power_mode(&user, req).await?))
 }
 
 pub async fn list_members(

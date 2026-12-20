@@ -4,7 +4,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{
-    dto::{MemberResponse, RegisterRequest, RoleRef, SetMemberRolesRequest, UserResponse},
+    dto::{
+        MemberResponse, RegisterRequest, RoleRef, SetMemberRolesRequest, SetPowerModeRequest,
+        UserResponse,
+    },
     repository as repo,
 };
 use crate::{
@@ -44,6 +47,17 @@ impl UsersService {
         let user = repo::find_by_id(&mut tx, actor.user_id)
             .await?
             .ok_or(AppError::Unauthorized)?;
+        tx.commit().await?;
+        Ok(user)
+    }
+
+    pub async fn set_power_mode(
+        &self,
+        actor: &AuthUser,
+        req: SetPowerModeRequest,
+    ) -> AppResult<UserResponse> {
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        let user = repo::set_power_mode(&mut tx, actor.user_id, req.enabled).await?;
         tx.commit().await?;
         Ok(user)
     }
