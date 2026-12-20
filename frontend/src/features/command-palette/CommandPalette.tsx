@@ -128,11 +128,13 @@ export function CommandPalette() {
 
   useEffect(() => {
     if (!open) return
+    const previous = document.activeElement as HTMLElement | null
     document.body.style.overflow = 'hidden'
     const t = setTimeout(() => inputRef.current?.focus(), 0)
     return () => {
       document.body.style.overflow = ''
       clearTimeout(t)
+      previous?.focus()
     }
   }, [open])
 

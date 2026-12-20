@@ -2,7 +2,7 @@
  * "?" opens this: every shortcut available on the current screen right now,
  * grouped. Power mode only — it's reached through a power-mode-only shortcut.
  */
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 
 import { IconButton } from '../ui/Button'
@@ -16,9 +16,12 @@ import {
 export function ShortcutsOverlay({ powerModeOn }: { powerModeOn: boolean }) {
   const open = useShortcutsOverlayOpen()
   const shortcuts = useShortcuts(powerModeOn)
+  const closeRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    closeRef.current?.focus()
     document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -30,6 +33,7 @@ export function ShortcutsOverlay({ powerModeOn }: { powerModeOn: boolean }) {
     return () => {
       document.body.style.overflow = ''
       document.removeEventListener('keydown', onKey)
+      previous?.focus()
     }
   }, [open])
 
@@ -59,7 +63,11 @@ export function ShortcutsOverlay({ powerModeOn }: { powerModeOn: boolean }) {
           <h2 className="text-sm font-semibold text-text">
             Keyboard shortcuts
           </h2>
-          <IconButton label="Close" onClick={closeShortcutsOverlay}>
+          <IconButton
+            ref={closeRef}
+            label="Close"
+            onClick={closeShortcutsOverlay}
+          >
             <X className="size-5" aria-hidden="true" />
           </IconButton>
         </div>
