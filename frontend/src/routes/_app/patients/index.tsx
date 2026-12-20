@@ -8,6 +8,7 @@ import {
 import { Copy, Plus, Search } from 'lucide-react'
 
 import { Button } from '#/components/ui/Button'
+import { Kbd } from '#/components/ui/Kbd'
 import { Alert, TextField } from '#/components/ui/Field'
 import { SegmentedControl } from '#/components/ui/SegmentedControl'
 import { usePatientList } from '#/features/patients/api'
@@ -110,6 +111,7 @@ function PatientList() {
             >
               <Plus className="size-4" aria-hidden="true" />
               New file
+              {powerModeOn && <Kbd keys="n p" tone="on-accent" />}
             </Link>
           )}
         </div>
@@ -156,7 +158,12 @@ function PatientList() {
           Loading patients…
         </p>
       ) : data.total === 0 ? (
-        <EmptyList query={debounced} status={status} canCreate={canCreate} />
+        <EmptyList
+          query={debounced}
+          status={status}
+          canCreate={canCreate}
+          powerModeOn={powerModeOn}
+        />
       ) : (
         <>
           <div className={list.isPlaceholderData ? 'opacity-60' : undefined}>
@@ -201,10 +208,12 @@ function EmptyList({
   query,
   status,
   canCreate,
+  powerModeOn,
 }: {
   query: string
   status: StatusFilter
   canCreate: boolean
+  powerModeOn: boolean
 }) {
   if (query) {
     return (
@@ -241,6 +250,7 @@ function EmptyList({
           >
             <Plus className="size-4" aria-hidden="true" />
             New file
+            {powerModeOn && <Kbd keys="n p" tone="on-accent" />}
           </Link>
         </div>
       ) : (
