@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Printer } from 'lucide-react'
 
@@ -25,6 +26,8 @@ interface StatementSearch {
   patient?: string
   /** "shown" to include reversed journals (hidden by default). */
   reversed?: 'shown'
+  /** Set by the "print statement" command: print once loaded, then clear itself. */
+  autoprint?: true
 }
 
 export const Route = createFileRoute('/_app/patients/statement/$accountId')({
@@ -35,6 +38,7 @@ export const Route = createFileRoute('/_app/patients/statement/$accountId')({
         : undefined,
     patient: typeof s.patient === 'string' ? s.patient : undefined,
     reversed: s.reversed === 'shown' ? 'shown' : undefined,
+    autoprint: s.autoprint === true || s.autoprint === '1' ? true : undefined,
   }),
   beforeLoad: () => requirePermission({ anyOf: ['billing.view'] }),
   head: () => ({ meta: [{ title: 'Statement · doctr8' }] }),
@@ -54,6 +58,14 @@ function StatementPage() {
     patientId: search.patient,
     showReversed: search.reversed === 'shown',
   }
+  // "Print statement" from the command palette lands here with this set:
+  // print once the data is in, then drop it so a refresh doesn't re-print.
+  useEffect(() => {
+    if (!search.autoprint || !statement.data) return
+    window.print()
+    void navigate({ search: (prev) => ({ ...prev, autoprint: undefined }), replace: true })
+  }, [search.autoprint, statement.data, navigate])
+
   const change = (next: Partial<ControlValues>) => {
     const v = { ...values, ...next }
     void navigate({

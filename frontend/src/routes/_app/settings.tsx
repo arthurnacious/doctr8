@@ -1,5 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
 import { AppointmentTypesPanel } from '#/features/booking/AppointmentTypesPanel'
 import { LocationsPanel } from '#/features/booking/LocationsPanel'
@@ -9,11 +8,6 @@ import { useCan } from '#/lib/auth/session'
 import { requirePermission } from '#/lib/auth/guards'
 import { navRule } from '#/lib/nav'
 
-export const Route = createFileRoute('/_app/settings')({
-  beforeLoad: () => requirePermission(navRule('/settings')),
-  component: SettingsPage,
-})
-
 const TABS = [
   { id: 'appointment-types', label: 'Appointment types' },
   { id: 'locations', label: 'Locations & rooms' },
@@ -21,9 +15,25 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
+interface SettingsSearch {
+  tab?: Tab
+}
+
+export const Route = createFileRoute('/_app/settings')({
+  validateSearch: (s: Record<string, unknown>): SettingsSearch => ({
+    tab: TABS.some((t) => t.id === s.tab) ? (s.tab as Tab) : undefined,
+  }),
+  beforeLoad: () => requirePermission(navRule('/settings')),
+  component: SettingsPage,
+})
+
 function SettingsPage() {
   const canSeeBooking = useCan('booking.manage_settings')
-  const [tab, setTab] = useState<Tab>('appointment-types')
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const tab = search.tab ?? 'appointment-types'
+  const setTab = (next: Tab) =>
+    void navigate({ search: { tab: next }, replace: true })
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">

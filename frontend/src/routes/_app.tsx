@@ -6,12 +6,15 @@ import {
   useNavigate,
 } from '@tanstack/react-router'
 
+import { CommandPalette } from '#/features/command-palette/CommandPalette'
+import { GlobalShortcuts } from '#/components/layout/GlobalShortcuts'
 import { MobileNav } from '#/components/layout/MobileNav'
 import { Sidebar } from '#/components/layout/Sidebar'
 import { TopBar } from '#/components/layout/TopBar'
 import { signOut, switchPractice } from '#/lib/auth/actions'
 import { requireSignedIn } from '#/lib/auth/guards'
 import { useSession } from '#/lib/auth/session'
+import { ShortcutListener } from '#/lib/shortcuts/ShortcutListener'
 import { useRealtime } from '#/lib/ws/useRealtime'
 import { useRealtimeQueries } from '#/lib/ws/useRealtimeQueries'
 
@@ -78,6 +81,9 @@ function AppLayout() {
 
   return (
     <div className="app-shell min-h-dvh bg-page lg:grid lg:grid-cols-[16rem_1fr]">
+      <ShortcutListener powerModeOn={false} />
+      <GlobalShortcuts />
+      <CommandPalette />
       <aside className="no-print sticky top-0 hidden h-dvh border-r border-border bg-panel lg:block">
         {sidebar}
       </aside>

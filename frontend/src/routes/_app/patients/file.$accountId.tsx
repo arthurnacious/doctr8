@@ -42,8 +42,10 @@ import {
   formatDate,
   fullName,
 } from '#/features/patients/format'
+import { recordRecentPatient } from '#/features/command-palette/recent'
 import { ApiError, errorMessage } from '#/lib/api/errors'
-import { useCan } from '#/lib/auth/session'
+import { useCan, useSession } from '#/lib/auth/session'
+import { useProvidePatientContext } from '#/lib/shortcuts/patientContext'
 import type { ReactNode } from 'react'
 import type {
   InactiveReason,
@@ -81,6 +83,22 @@ function PatientFilePage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const file = usePatientFile(accountId)
+
+  const earlySelected = file.data
+    ? (file.data.patients.find((p) => p.patient_id === search.patient) ??
+       file.data.patients.find((p) => p.dependant_code === '00') ??
+       file.data.patients.at(0))
+    : undefined
+  useProvidePatientContext(
+    file.data && earlySelected
+      ? {
+          accountId: file.data.id,
+          patientId: earlySelected.patient_id,
+          label: `${earlySelected.last_name}, ${earlySelected.first_name} (${file.data.account_no}-${earlySelected.dependant_code})`,
+        }
+      : undefined,
+  )
+  useRecordRecentPatient(file.data, earlySelected)
 
   if (file.isError) {
     const notFound = file.error instanceof ApiError && file.error.status === 404
@@ -251,6 +269,25 @@ function PatientFilePage() {
       )}
     </div>
   )
+}
+
+/** Remembers this file in the command palette's recent list, once per visit. */
+function useRecordRecentPatient(
+  file: PatientFile | undefined,
+  selected: PatientFile['patients'][number] | undefined,
+): void {
+  const session = useSession()
+  useEffect(() => {
+    if (!file || !selected) return
+    if (session.status !== 'signed_in' || !session.practice) return
+    recordRecentPatient(session.user.id, session.practice.id, {
+      accountId: file.id,
+      patientId: selected.patient_id,
+      label: `${selected.last_name}, ${selected.first_name}`,
+      description: `File ${file.account_no} · Dep ${selected.dependant_code}`,
+    })
+    // Only when the file actually changes, not on every render.
+  }, [file?.id, selected?.patient_id, session.status])
 }
 
 /** Billing is per file (account): invoices and the statement cover everyone on it. */
