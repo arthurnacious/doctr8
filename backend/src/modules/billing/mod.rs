@@ -6,6 +6,7 @@
 //! * `drafts`       — invoices being prepared (editable until finalised)
 //! * `transactions` — the money ledger: payments, refunds, remittances,
 //!   journals, liability transfers, reversals
+//! * `era`          — electronic remittance advice import and auto-matching
 //! * `statements`   — account statement as of a date, with ageing
 //!
 //! Money is integer cents (`i64`) everywhere. Posted money is never edited
@@ -13,6 +14,7 @@
 
 pub mod claims;
 pub mod drafts;
+pub mod era;
 pub mod invoices;
 pub mod providers;
 pub mod statements;
@@ -40,6 +42,7 @@ pub fn router() -> Router<AppState> {
         .merge(claims::router())
         .merge(drafts::router())
         .merge(transactions::router())
+        .merge(era::router())
         .merge(statements::router())
 }
 

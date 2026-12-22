@@ -5,10 +5,10 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        AllocateRemittanceRequest, BalanceResponse, Bucket, Entry, EntryResponse, JournalRequest, NewTransaction,
-        PaymentRequest, ReasonRef, ReasonTypeInput, ReasonTypeResponse, ReasonTypeUpdate, RefundRequest,
-        RemittanceFilter, RemittanceRequest, RemittanceResponse, RemittanceSummary, ReverseRequest, TransactionResponse,
-        TransferRequest, TxnKind,
+        AllocateRemittanceRequest, BalanceResponse, Bucket, CreditBalance, Entry, EntryResponse, JournalRequest,
+        NewTransaction, PaymentListItem, PaymentRequest, PaymentsFilter, ReasonRef, ReasonTypeInput,
+        ReasonTypeResponse, ReasonTypeUpdate, RefundRequest, RemittanceFilter, RemittanceRequest, RemittanceResponse,
+        RemittanceSummary, ReverseRequest, TransactionResponse, TransferRequest, TxnKind,
     },
     repository::{self as repo, AccountBilling, TxnRow},
 };
@@ -366,6 +366,41 @@ impl TransactionsService {
         let out = load_remittance(&mut tx, t, id).await?;
         tx.commit().await?;
         Ok(out)
+    }
+
+    /// Every scheme and patient payment practice-wide, newest first.
+    pub async fn list_payments(&self, actor: &TenantUser, f: PaymentsFilter) -> AppResult<Vec<PaymentListItem>> {
+        let method = f.method()?;
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        let rows = repo::list_payments(&mut tx, actor.tenant_id, f.from, f.to, method, f.account_id, f.limit.unwrap_or(50).clamp(1, 200)).await?;
+        tx.commit().await?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(PaymentListItem {
+                    id: r.id,
+                    kind: TxnKind::from_db(&r.kind)?,
+                    account_id: r.account_id,
+                    account_no: r.account_no,
+                    guarantor_name: format!("{} {}", r.guarantor_first_name, r.guarantor_last_name),
+                    scheme_name: r.scheme_name,
+                    txn_date: r.txn_date,
+                    amount_cents: r.amount_cents,
+                    allocated_cents: r.allocated_cents,
+                    payment_method: r.payment_method,
+                    reference: r.reference,
+                    captured_by_name: r.captured_by_name,
+                })
+            })
+            .collect()
+    }
+
+    /// Accounts with patient money sitting unallocated — candidates for a
+    /// refund, biggest credit first.
+    pub async fn list_credit_balances(&self, actor: &TenantUser, limit: Option<i64>) -> AppResult<Vec<CreditBalance>> {
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        let rows = repo::list_credit_balances(&mut tx, actor.tenant_id, limit.unwrap_or(50).clamp(1, 200)).await?;
+        tx.commit().await?;
+        Ok(rows)
     }
 }
 

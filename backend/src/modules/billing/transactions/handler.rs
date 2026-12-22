@@ -8,9 +8,9 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        AllocateRemittanceRequest, BalanceResponse, JournalRequest, PaymentRequest, ReasonTypeInput, ReasonTypeResponse,
-        ReasonTypeUpdate, RefundRequest, RemittanceFilter, RemittanceRequest, RemittanceResponse, RemittanceSummary,
-        ReverseRequest, TransactionResponse, TransferRequest,
+        AllocateRemittanceRequest, BalanceResponse, CreditBalance, JournalRequest, PaymentListItem, PaymentRequest,
+        PaymentsFilter, ReasonTypeInput, ReasonTypeResponse, ReasonTypeUpdate, RefundRequest, RemittanceFilter,
+        RemittanceRequest, RemittanceResponse, RemittanceSummary, ReverseRequest, TransactionResponse, TransferRequest,
     },
     service::TransactionsService,
 };
@@ -38,8 +38,30 @@ pub async fn payment(State(svc): State<TransactionsService>, auth: Require<perm:
     Ok((StatusCode::CREATED, Json(svc.payment(&auth, req).await?)))
 }
 
+pub async fn list_payments(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::BillingView>,
+    Query(f): Query<PaymentsFilter>,
+) -> AppResult<Json<Vec<PaymentListItem>>> {
+    Ok(Json(svc.list_payments(&auth, f).await?))
+}
+
 pub async fn refund(State(svc): State<TransactionsService>, auth: Require<perm::PaymentsManage>, Json(req): Json<RefundRequest>) -> Created<TransactionResponse> {
     Ok((StatusCode::CREATED, Json(svc.refund(&auth, req).await?)))
+}
+
+#[derive(Deserialize)]
+pub struct CreditBalanceFilter {
+    #[serde(default)]
+    limit: Option<i64>,
+}
+
+pub async fn list_credit_balances(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::BillingView>,
+    Query(f): Query<CreditBalanceFilter>,
+) -> AppResult<Json<Vec<CreditBalance>>> {
+    Ok(Json(svc.list_credit_balances(&auth, f.limit).await?))
 }
 
 pub async fn journal(State(svc): State<TransactionsService>, auth: Require<perm::JournalsManage>, Json(req): Json<JournalRequest>) -> Created<TransactionResponse> {

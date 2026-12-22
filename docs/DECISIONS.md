@@ -260,3 +260,153 @@ each row; the join pattern mirrors `accounts::repository::find` (for the
 scheme join) and `invoices::repository::search` (for the patient/provider
 join and `ClaimListItem`'s row-struct-to-response-type shape), so nothing
 new was invented here, only recombined.
+
+## 2026-12-22 — `RemittanceSource` trait for ERA import, mirroring
+`SwitchProvider`
+
+**Decision:** A new `modules/billing/era` module owns electronic remittance
+advice (ERA) import, separate from the existing `modules/billing/transactions`
+module (which keeps handling manually-entered remittances, payments,
+refunds, journals, transfers and reversals exactly as before). Import goes
+through a `RemittanceSource` trait:
+
+```rust
+pub trait RemittanceSource: Send + Sync + 'static {
+    fn remit(&self, reference: String, received_date: NaiveDate, claims: &[ClaimAwaitingPayment])
+        -> impl std::future::Future<Output = anyhow::Result<EraRemittance>> + Send;
+}
+```
+
+— a native `async fn` in the trait (no `async_trait`, no `dyn`), the exact
+shape `claims::provider::SwitchProvider` already uses. `EraService` holds a
+hardcoded `StubRemittanceSource` field (not generic, not boxed), again
+mirroring `ClaimsService`'s hardcoded `StubSwitchProvider` field. The
+service, not the trait, queries the practice's own open claims (status
+`submitted`/`acknowledged`/`accepted`/`partly_paid` with medical-aid money
+still due) and passes them in; the trait only has to turn "claims we're
+owed on" into "what the scheme says it paid", so a real switching-house or
+scheme-portal client slots in later without the service changing.
+
+Matching a returned line to a claim and invoice tries, in order: (1) exact
+`switch_reference`, (2) member number + a line's tariff code and service
+date, (3) otherwise the line is inserted as `unmatched` in a new
+`remittance_lines` table (migration `0024_remittance_import.sql`) for a
+person to resolve by hand (`POST /era-lines/{id}/match` or `/ignore`).
+Posting a matched line reuses `transactions::service::post` and
+`claims::service::claim_paid` directly — the same two calls
+`allocate_remittance` already makes for a manual remittance — so a claim
+auto-matched by import progresses exactly like one paid by hand.
+
+The stub (`StubRemittanceSource`) pays every open claim's remaining due in
+full, except one whose cents end in 50 (short-paid, same convention
+`claims::provider::StubSwitchProvider` uses for submission outcomes), and
+always appends one extra line that matches nothing on file (member number
+`UNKNOWN`) so a fresh practice sees the unmatched review queue working
+without waiting for a genuine mismatch. That line carries real cents
+(R50.00), counted in the remittance's `total_cents` like any other line —
+not zero — because a line that didn't match a claim still represents money
+the scheme actually paid; giving it zero would make it impossible to ever
+manually allocate (the ledger's own balance check across a remittance's
+lines would reject allocating money the remittance was never recorded as
+having received).
+
+**Why:** this is the same stub-behind-a-trait shape the brief asked for in
+Stage A1 for switching houses, now asked for again for remittance feeds
+("Healthbridge, MediSwitch" is named for both); reusing the pattern (and
+the existing posting/claim-progression functions) keeps the two money-in
+paths — manual entry and automated import — behaviourally identical from
+the ledger's point of view, which matters for the balanced-books checks
+planned in Stage B4.
+
+**Alternative considered:** Folding ERA import into the existing
+`transactions` module instead of a new `era` module. Rejected because
+`transactions` is already a large, general-purpose ledger module; import,
+matching and the review queue are a distinct concern (they decide *what* to
+post, not how to post it) and read better as their own module that calls
+into `transactions` and `claims`, the same relationship `claims` itself has
+with `transactions`.
+
+## 2026-12-22 — Practice-wide payments list added to `transactions`, not `era`
+
+**Decision:** `GET /payments` (practice-wide, every `remittance` and
+`patient_payment` transaction, newest first, filterable by date range,
+method and account) was added to the existing `transactions` module rather
+than the new `era` one, since it's a transactions-level query with nothing
+ERA-specific about it. It joins `accounts`/`persons` for the guarantor's
+name, `medical_aid_memberships`/`medical_schemes` for the scheme (remittance
+rows only), and `users` for `captured_by_name` via the same
+`LEFT JOIN users u ON u.id = t.created_by` pattern already used in
+`clinical/notes/repository.rs` for `signed_by_name`. "Allocation status" is
+exposed as raw `amount_cents`/`allocated_cents` (not a derived enum) so the
+frontend can badge it however the Payments tab needs to — fully, partly, or
+not allocated is a presentation decision, not a backend one.
+
+**Why:** `transactions.created_by` and `remittances.created_by` were
+already on the ledger tables; the only new work was the query and the join,
+and it's needed for Stage B1's Payments tab regardless of what else that
+screen ends up filtering by.
+
+## 2026-12-22 — `GET /credit-balances` added for the Refunds tab
+
+**Decision:** A small new endpoint, also in `transactions`, lists accounts
+with unallocated patient credit (`sum(transaction_entries.amount_cents)
+WHERE invoice_id IS NULL < 0`, grouped by account), biggest credit first.
+It reuses `BalanceResponse`'s existing sign convention (negative =
+credit) rather than inventing a positive "credit available" figure, so a
+value from this endpoint means the same thing as the same field already
+means on an account's own balance.
+
+**Why:** the brief asks for "refunds and credit balances on accounts" as
+one bullet; `POST /refunds` already existed, but there was no practice-wide
+way to find *which* accounts have money to refund without opening each one
+individually — this is the list the Refunds tab opens on.
+
+## 2026-12-22 — Finance frontend: nav rule widened to `billing.view`
+
+**Decision:** `/finance`'s nav rule was `anyOf: ['payments.manage',
+'journals.manage']` (a leftover from the old placeholder page, which had no
+view-only content). The new Remittances/Payments/Refunds tabs are mostly
+read-only screens, so the rule became `anyOf: ['billing.view',
+'payments.manage', 'journals.manage']`, matching how `/billing` and
+`/claims` already gate on `billing.view`. Actions (import, manual match,
+ignore, refund) stay hidden behind `useCan('payments.manage')` inside each
+tab, same pattern as `InvoiceActions`.
+
+**Why:** without this, a billing clerk with `billing.view` but not
+`payments.manage` (the practice's "Billing viewer" role) couldn't see the
+Payments list at all, which contradicts the brief's own description of the
+page as having tabs for viewing, with specific actions gated separately.
+
+## 2026-12-22 — Manual match reuses the patient-file account search, not a
+new lookup
+
+**Decision:** the "match this ERA line by hand" form searches accounts via
+the existing `useAccountSearch` (built for "move a patient to another
+file"), rather than a new account-by-number lookup. Typing a name or
+membership number lists candidates; picking one loads that account's open
+invoices (`useAccountInvoices`), filtered to ones the medical aid still
+owes money on.
+
+**Why:** there's no endpoint to resolve an account by its printed account
+number, and adding one just for this form would duplicate search that
+already exists and already returns the fields this form needs
+(`account_id`, `account_no`, `membership_number`).
+
+## 2026-12-22 — `finance.spec.ts` fixtures live in Practice B, on their own
+medical scheme
+
+**Decision:** the ERA import e2e test needed a medical-aid claim awaiting
+payment; reusing `run.sh`'s shared "E2E Health" scheme on Practice A
+turned out to catch a claim `statement.spec.ts` and `invoices.spec.ts`
+already depend on (`NEW_CLAIM`, left with a small residual medical-aid
+balance by the seed's own liability-transfer fixture) — the import paid it
+off and changed those specs' totals. Fixed by adding a second, dedicated
+scheme ("Finance Health", a global code table like the first) and running
+the whole spec against Practice B instead of Practice A, so neither its
+patients, its invoices, nor its claims can ever be counted by another spec.
+
+**Why:** medical schemes aren't tenant-scoped (a global table, like
+ICD-10 codes), so a second one costs nothing and fully isolates the test;
+patching the counts in the other specs instead would have been fragile,
+since the next person to add an unrelated Finance Health fixture would
+break them again the same way.

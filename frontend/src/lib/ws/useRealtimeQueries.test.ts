@@ -32,6 +32,7 @@ describe('realtime → query invalidation', () => {
     for (const event of [
       'account.balance_changed',
       'claim.status_changed',
+      'remittance.received',
       'remittance.allocated',
       'invoice.created',
     ]) {
@@ -42,11 +43,9 @@ describe('realtime → query invalidation', () => {
         ['billing', 'invoice'],
         ['billing', 'invoices'],
         ['claims'],
+        ['finance'],
       ])
     }
-    const { qc, keys } = client()
-    invalidateFor(qc, { type: 'event', event: 'remittance.received', id: 'r' })
-    expect(keys()).toEqual([])
   })
 
   it('an appointment change refreshes every open diary', () => {
@@ -74,7 +73,7 @@ describe('realtime → query invalidation', () => {
     invalidateFor(qc, { type: 'pong' })
     invalidateFor(qc, {
       type: 'event',
-      event: 'remittance.received',
+      event: 'something.else',
       id: 'r1',
     })
     expect(keys()).toEqual([])

@@ -14,6 +14,7 @@ const BILLING_EVENTS = new Set([
   'invoice.created',
   'invoice.credited',
   'claim.status_changed',
+  'remittance.received',
   'remittance.allocated',
 ])
 
@@ -35,6 +36,7 @@ export function invalidateFor(qc: QueryClient, msg: RealtimeMessage): void {
     void qc.invalidateQueries({ queryKey: ['billing', 'invoice'] })
     void qc.invalidateQueries({ queryKey: ['billing', 'invoices'] })
     void qc.invalidateQueries({ queryKey: ['claims'] })
+    void qc.invalidateQueries({ queryKey: ['finance'] })
   }
   if (msg.event === 'patient_file.changed') {
     void qc.invalidateQueries({ queryKey: ['patients', 'list'] })

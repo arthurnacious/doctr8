@@ -314,6 +314,85 @@ pub async fn remittance_allocations(conn: &mut PgConnection, tenant_id: Uuid, id
     .await
 }
 
+// --- practice-wide payments list --------------------------------------------------
+
+#[derive(sqlx::FromRow)]
+pub struct PaymentRow {
+    pub id: Uuid,
+    pub kind: String,
+    pub account_id: Uuid,
+    pub account_no: i64,
+    pub guarantor_first_name: String,
+    pub guarantor_last_name: String,
+    pub scheme_name: Option<String>,
+    pub txn_date: NaiveDate,
+    pub amount_cents: i64,
+    pub allocated_cents: i64,
+    pub payment_method: Option<String>,
+    pub reference: Option<String>,
+    pub captured_by_name: Option<String>,
+}
+
+pub async fn list_payments(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+    method: Option<&str>,
+    account_id: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<PaymentRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT t.id, t.kind, t.account_id, a.account_no, gp.first_name AS guarantor_first_name,
+                gp.last_name AS guarantor_last_name, s.name AS scheme_name, t.txn_date, t.amount_cents,
+                coalesce(-sum(e.amount_cents) FILTER (WHERE e.invoice_id IS NOT NULL), 0)::bigint AS allocated_cents,
+                t.payment_method, t.reference, u.full_name AS captured_by_name
+           FROM transactions t
+           JOIN accounts a ON a.tenant_id = t.tenant_id AND a.id = t.account_id
+           JOIN persons gp ON gp.tenant_id = a.tenant_id AND gp.id = a.guarantor_person_id
+           LEFT JOIN medical_aid_memberships m ON m.tenant_id = t.tenant_id AND m.id = a.membership_id
+           LEFT JOIN medical_schemes s ON s.id = m.scheme_id
+           LEFT JOIN users u ON u.id = t.created_by
+           LEFT JOIN transaction_entries e ON e.tenant_id = t.tenant_id AND e.transaction_id = t.id
+          WHERE t.tenant_id = $1 AND t.kind IN ('remittance', 'patient_payment')
+            AND ($2::date IS NULL OR t.txn_date >= $2)
+            AND ($3::date IS NULL OR t.txn_date <= $3)
+            AND ($4::text IS NULL OR t.payment_method = $4)
+            AND ($5::uuid IS NULL OR t.account_id = $5)
+          GROUP BY t.id, a.account_no, gp.first_name, gp.last_name, s.name, u.full_name
+          ORDER BY t.txn_date DESC, t.posted_at DESC
+          LIMIT $6",
+    )
+    .bind(tenant_id)
+    .bind(from)
+    .bind(to)
+    .bind(method)
+    .bind(account_id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await
+}
+
+/// Accounts with unallocated patient credit, biggest credit first.
+pub async fn list_credit_balances(conn: &mut PgConnection, tenant_id: Uuid, limit: i64) -> Result<Vec<super::dto::CreditBalance>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT a.id AS account_id, a.account_no, gp.first_name || ' ' || gp.last_name AS guarantor_name,
+                sum(e.amount_cents)::bigint AS unallocated_cents
+           FROM accounts a
+           JOIN persons gp ON gp.tenant_id = a.tenant_id AND gp.id = a.guarantor_person_id
+           JOIN transaction_entries e ON e.tenant_id = a.tenant_id AND e.account_id = a.id AND e.invoice_id IS NULL
+          WHERE a.tenant_id = $1
+          GROUP BY a.id, a.account_no, gp.first_name, gp.last_name
+         HAVING sum(e.amount_cents) < 0
+          ORDER BY sum(e.amount_cents)
+          LIMIT $2",
+    )
+    .bind(tenant_id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await
+}
+
 pub async fn scheme_exists(conn: &mut PgConnection, scheme_id: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM medical_schemes WHERE id = $1 AND is_active)")
         .bind(scheme_id)

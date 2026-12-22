@@ -61,7 +61,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItem> = [
     label: 'Finance',
     to: '/finance',
     icon: Landmark,
-    requires: { anyOf: ['payments.manage', 'journals.manage'] },
+    requires: { anyOf: ['billing.view', 'payments.manage', 'journals.manage'] },
   },
   {
     label: 'Settings',

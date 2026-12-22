@@ -572,6 +572,62 @@ pub struct RemittanceResponse {
     pub allocations: Vec<RemittanceAllocation>,
 }
 
+// --- practice-wide payments list --------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct PaymentsFilter {
+    #[serde(default)]
+    pub from: Option<NaiveDate>,
+    #[serde(default)]
+    pub to: Option<NaiveDate>,
+    #[serde(default)]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub account_id: Option<Uuid>,
+    #[serde(default)]
+    pub limit: Option<i64>,
+}
+
+impl PaymentsFilter {
+    pub fn method(&self) -> AppResult<Option<&str>> {
+        match self.method.as_deref() {
+            None => Ok(None),
+            Some(m) if ["cash", "card", "eft"].contains(&m) => Ok(Some(m)),
+            Some(_) => Err(AppError::validation("method must be cash, card or eft")),
+        }
+    }
+}
+
+/// An account with unallocated patient credit (an overpayment or a credit
+/// note that outlived what it was raised against) available to refund.
+#[derive(Serialize, sqlx::FromRow)]
+pub struct CreditBalance {
+    pub account_id: Uuid,
+    pub account_no: i64,
+    pub guarantor_name: String,
+    /// Always negative, same sign convention as `BalanceResponse`.
+    pub unallocated_cents: i64,
+}
+
+/// One scheme or patient payment, for the practice-wide Payments list.
+#[derive(Serialize)]
+pub struct PaymentListItem {
+    pub id: Uuid,
+    pub kind: TxnKind,
+    pub account_id: Uuid,
+    pub account_no: i64,
+    pub guarantor_name: String,
+    pub scheme_name: Option<String>,
+    pub txn_date: NaiveDate,
+    pub amount_cents: i64,
+    /// How much of `amount_cents` has been applied to an invoice; the rest
+    /// sits as unallocated credit on the account.
+    pub allocated_cents: i64,
+    pub payment_method: Option<String>,
+    pub reference: Option<String>,
+    pub captured_by_name: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

@@ -427,4 +427,105 @@ check "no account events for an account nobody follows" 0 "$(events "$J/ws_owner
 check "events carry ids, not names" 0 "$(grep -Ec 'Bongani|Mthembu|Zanele|Khumalo' "$J/ws_owner")"
 check "reception (no billing.view) received no billing events" 0 "$(events "$J/ws_rec" | wc -l | tr -d ' ')"
 
+
+echo "== ERA import and auto-matching"
+# Own patients, each used for one claim only, so none of these collide with
+# Sipho's earlier 0190/Z00.0 claims on the same day (duplicate-claim check).
+req POST /patient-files "$T" "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"Era\",\"last_name\":\"One\",\"date_of_birth\":\"1993-03-03\"}}}],\"guarantor\":{\"patient\":0},\"medical_aid\":{\"new\":{\"scheme_id\":\"$SCHEME\",\"plan_id\":\"$PLAN\",\"membership_number\":\"BH-301\",\"main_member\":{\"patient\":0}}}}"
+ERA_ACC1=$(j .id); ERA_PAT1=$(j '.patients[0].patient_id')
+req POST /patient-files "$T" "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"Era\",\"last_name\":\"Two\",\"date_of_birth\":\"1994-04-04\"}}}],\"guarantor\":{\"patient\":0},\"medical_aid\":{\"new\":{\"scheme_id\":\"$SCHEME\",\"plan_id\":\"$PLAN\",\"membership_number\":\"BH-302\",\"main_member\":{\"patient\":0}}}}"
+ERA_ACC2=$(j .id); ERA_PAT2=$(j '.patients[0].patient_id')
+req POST /patient-files "$T" "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"Era\",\"last_name\":\"Three\",\"date_of_birth\":\"1995-05-05\"}}}],\"guarantor\":{\"patient\":0},\"medical_aid\":{\"new\":{\"scheme_id\":\"$SCHEME\",\"plan_id\":\"$PLAN\",\"membership_number\":\"BH-303\",\"main_member\":{\"patient\":0}}}}"
+ERA_ACC3=$(j .id); ERA_PAT3=$(j '.patients[0].patient_id')
+
+# By now every other claim on this scheme is settled one way or another, so
+# this new claim is the only one the scheme owes anything on when the
+# import runs.
+req POST /invoices "$T" "$(invoice "$ERA_ACC1" "$ERA_PAT1" "$DOC" '[{"tariff_code":"0190","unit_price_cents":52000,"icd10_codes":["Z00.0"]}]')"
+ERA_INV=$(j .id); ERA_CLAIM=$(j '.claims[0].id')
+req POST /claims/$ERA_CLAIM/validate "$T"
+req POST /claims/$ERA_CLAIM/submit "$T"; check "era fixture claim accepted in full" accepted "$(j .status)"
+
+req POST "/medical-schemes/$SCHEME/era-import" "$R"; check "reception can't import an ERA -> 403" 403 $CODE
+req GET /era-lines "$R"; check "reception can't read the era queue -> 403" 403 $CODE
+
+req POST "/medical-schemes/$SCHEME/era-import" "$T"
+check "era import matches the open claim and leaves one line unmatched" "2 1 1" \
+  "$(j '"\(.lines_imported) \(.lines_matched) \(.lines_unmatched)"')"
+req GET /invoices/$ERA_INV "$T"
+check "claim auto-matched by switch reference moves to paid" "paid 0" "$(j '"\(.claims[0].status) \(.medical_aid_due_cents)"')"
+
+req GET "/era-lines?status=unmatched" "$T"; check "unmatched queue holds the synthetic noise line" 1 "$(jq length <<<"$BODY")"
+NOISE=$(j '.[0].id')
+check "noise line explains why it didn't match" "UNKNOWN true" \
+  "$(j '.[0] | "\(.member_number) \(.reason_text | contains("No matching claim"))"')"
+
+req POST "/medical-schemes/$SCHEME/era-import" "$T"; check "nothing left owing on the scheme -> 409" 409 $CODE
+
+echo "== ERA manual match"
+# A fresh claim the import hasn't seen yet, to match the queued noise line
+# against by hand (same posting path as an automatic match).
+req POST /invoices "$T" "$(invoice "$ERA_ACC2" "$ERA_PAT2" "$DOC" '[{"tariff_code":"0190","unit_price_cents":52000,"icd10_codes":["Z00.0"]}]')"
+ERA_INV2=$(j .id); ERA_CLAIM2=$(j '.claims[0].id')
+req POST /claims/$ERA_CLAIM2/validate "$T"
+req POST /claims/$ERA_CLAIM2/submit "$T"; check "second fixture claim also accepted in full" accepted "$(j .status)"
+
+req POST "/era-lines/$NOISE/match" "$R" "{\"account_id\":\"$ERA_ACC2\",\"invoice_id\":\"$ERA_INV2\",\"amount_cents\":5000}"
+check "reception can't match -> 403" 403 $CODE
+req POST "/era-lines/$NOISE/match" "$T" "{\"account_id\":\"$PRIV\",\"invoice_id\":\"$ERA_INV2\",\"amount_cents\":5000}"
+check "matching to an account with no medical aid on it -> 422" 422 $CODE
+req POST "/era-lines/$NOISE/match" "$T" "{\"account_id\":\"$ERA_ACC2\",\"invoice_id\":\"$INV_M\",\"amount_cents\":100}"
+check "that invoice isn't on this account -> 404" 404 $CODE
+req POST "/era-lines/$NOISE/match" "$T" "{\"account_id\":\"$ERA_ACC2\",\"invoice_id\":\"$ERA_INV2\",\"amount_cents\":99999999}"
+check "more than the medical aid owes -> 422" 422 $CODE
+req POST "/era-lines/$NOISE/match" "$T" "{\"account_id\":\"$ERA_ACC2\",\"invoice_id\":\"$ERA_INV2\",\"amount_cents\":10000}"
+check "more than what the noise line actually carries -> 422" 422 $CODE
+req POST "/era-lines/$NOISE/match" "$T" "{\"account_id\":\"$ERA_ACC2\",\"invoice_id\":\"$ERA_INV2\",\"amount_cents\":5000}"
+check "matched by hand" matched "$(j .status)"
+req GET /invoices/$ERA_INV2 "$T"; check "its claim moves to partly_paid, not the full amount" partly_paid "$(j '.claims[0].status')"
+req POST "/era-lines/$NOISE/match" "$T" "{\"account_id\":\"$ERA_ACC2\",\"invoice_id\":\"$ERA_INV2\",\"amount_cents\":100}"
+check "matching an already-matched line -> 409" 409 $CODE
+req GET "/era-lines?status=unmatched" "$T"; check "review queue empty again" 0 "$(jq length <<<"$BODY")"
+
+echo "== ERA ignore"
+# Another fresh claim so this second import has something to match, and
+# brings its own noise line to exercise "ignore" on. ERA_CLAIM2 is still
+# partly_paid with R470 left owing, so the import picks that back up too.
+req POST /invoices "$T" "$(invoice "$ERA_ACC3" "$ERA_PAT3" "$DOC" '[{"tariff_code":"0190","unit_price_cents":52000,"icd10_codes":["Z00.0"]}]')"
+ERA_INV3=$(j .id); ERA_CLAIM3=$(j '.claims[0].id')
+req POST /claims/$ERA_CLAIM3/validate "$T"
+req POST /claims/$ERA_CLAIM3/submit "$T"
+req POST "/medical-schemes/$SCHEME/era-import" "$T"
+check "second import also sweeps up what's still owing, plus its own noise line" "3 2 1" \
+  "$(j '"\(.lines_imported) \(.lines_matched) \(.lines_unmatched)"')"
+req GET /invoices/$ERA_INV2 "$T"; check "era_claim2's remaining balance is paid off too" paid "$(j '.claims[0].status')"
+req GET /invoices/$ERA_INV3 "$T"; check "third fixture claim paid too" paid "$(j '.claims[0].status')"
+req GET "/era-lines?status=unmatched" "$T"; check "one new noise line waiting" 1 "$(jq length <<<"$BODY")"
+NOISE2=$(j '.[0].id')
+
+req POST "/era-lines/$NOISE2/ignore" "$R"; check "reception can't ignore -> 403" 403 $CODE
+req POST "/era-lines/$NOISE2/ignore" "$T"; check "noise line ignored" ignored "$(j .status)"
+req POST "/era-lines/$NOISE2/ignore" "$T"; check "ignoring it again -> 409" 409 $CODE
+req GET "/era-lines?status=unmatched" "$T"; check "review queue empty again" 0 "$(jq length <<<"$BODY")"
+
+echo "== payments list"
+req GET /payments "$R"; check "reception can't list payments -> 403" 403 $CODE
+req GET "/payments?account_id=$PRIV" "$T"
+check "private account shows its two successful payments, newest first" "eft card" "$(j '[.[].payment_method] | join(" ")')"
+check "captured by shows who recorded it" "Dr Billing" "$(j '.[0].captured_by_name')"
+check "card payment fully allocated" "20000 20000" "$(j '.[] | select(.payment_method == "card") | "\(.amount_cents) \(.allocated_cents)"')"
+req GET "/payments?account_id=$PRIV&method=cash" "$T"
+check "the rejected overallocating cash payment never landed" 0 "$(jq length <<<"$BODY")"
+req GET "/payments?account_id=$MA" "$T"
+check "medical aid account's two remittance allocations, by kind and scheme" "remittance remittance Billing Health Billing Health" \
+  "$(j '[.[].kind] + [.[].scheme_name] | join(" ")')"
+
+echo "== credit balances"
+req GET /credit-balances "$R"; check "reception can't list credit balances -> 403" 403 $CODE
+req GET /credit-balances "$T"; check "nobody has unallocated credit yet" 0 "$(jq "[.[] | select(.account_id == \"$PRIV\")] | length" <<<"$BODY")"
+req GET /accounts/$PRIV/balance "$T"; PRIV_DUE=$(j .patient_cents)
+req POST /payments "$T" "{\"account_id\":\"$PRIV\",\"method\":\"cash\",\"amount_cents\":$((PRIV_DUE + 5000))}"
+req GET /credit-balances "$T"
+check "paying more than everything owed shows up as a credit balance, biggest first" "$PRIV -5000" "$(j '.[0] | "\(.account_id) \(.unallocated_cents)"')"
+
 summary

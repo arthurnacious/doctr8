@@ -79,6 +79,11 @@ read -r SCHEME PLAN < <(psql "$TEST_DATABASE_URL" -tA -F' ' -c "
   WITH s AS (INSERT INTO medical_schemes (name) VALUES ('E2E Health') RETURNING id),
        p AS (INSERT INTO medical_scheme_plans (scheme_id, name) SELECT id, 'Core' FROM s RETURNING id)
   SELECT (SELECT id FROM s), (SELECT id FROM p)")
+# A scheme of its own for finance.spec.ts's ERA import: so its claims never
+# mix with E2E Health's (which invoices.spec.ts and statement.spec.ts count).
+psql "$TEST_DATABASE_URL" -q -c "
+  WITH s AS (INSERT INTO medical_schemes (name) VALUES ('Finance Health') RETURNING id)
+  INSERT INTO medical_scheme_plans (scheme_id, name) SELECT id, 'Core' FROM s"
 for i in $(seq -w 1 28); do
   post /patient-files "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"Pat$i\",\"last_name\":\"Listtest\",\"date_of_birth\":\"1990-01-$i\"}}}],\"guarantor\":{\"patient\":0}}" "$TA" >/dev/null
 done
