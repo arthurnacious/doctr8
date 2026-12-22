@@ -8,11 +8,14 @@
 //!   journals, liability transfers, reversals
 //! * `era`          — electronic remittance advice import and auto-matching
 //! * `statements`   — account statement as of a date, with ageing
+//! * `debtors`       — the practice-wide ageing list, bulk write-off,
+//!   bulk statement sending and follow-ups
 //!
 //! Money is integer cents (`i64`) everywhere. Posted money is never edited
 //! or deleted; corrections are new transactions.
 
 pub mod claims;
+pub mod debtors;
 pub mod drafts;
 pub mod era;
 pub mod invoices;
@@ -44,6 +47,7 @@ pub fn router() -> Router<AppState> {
         .merge(transactions::router())
         .merge(era::router())
         .merge(statements::router())
+        .merge(debtors::router())
 }
 
 #[cfg(test)]

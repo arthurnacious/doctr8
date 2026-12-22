@@ -212,5 +212,13 @@ test.describe('finance', () => {
     await expect(
       page.getByRole('button', { name: 'Import ERA' }),
     ).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Debtors' }).click()
+    await expect(page).toHaveURL(/tab=debtors/)
+    await expect(
+      page.getByRole('button', { name: 'Send statements' }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Write off small balances' }),
+    ).toHaveCount(0)
   })
 })

@@ -3,9 +3,10 @@ use uuid::Uuid;
 
 use super::dto::{NewTenant, PracticeSummary, TenantChanges, TenantResponse};
 
-const COLUMNS: &str = "id, slug, name, pcns_number, status, file_mode, created_at, updated_at, \
+const COLUMNS: &str = "id, slug, name, pcns_number, status, file_mode, \
     address_line1, address_line2, suburb, city, postal_code, phone, email, \
-    bank_name, bank_account_name, bank_account_number, bank_branch_code";
+    bank_name, bank_account_name, bank_account_number, bank_branch_code, \
+    small_balance_write_off_threshold_cents, created_at, updated_at";
 
 /// Practices where the user is an active member and the practice is active.
 /// Works with only `app.user_id` set (own_memberships_read / member_tenant_read).
@@ -69,7 +70,9 @@ pub async fn update(
                 bank_name           = CASE WHEN $6 THEN $14 ELSE bank_name END,
                 bank_account_name   = CASE WHEN $6 THEN $15 ELSE bank_account_name END,
                 bank_account_number = CASE WHEN $6 THEN $16 ELSE bank_account_number END,
-                bank_branch_code    = CASE WHEN $6 THEN $17 ELSE bank_branch_code END
+                bank_branch_code    = CASE WHEN $6 THEN $17 ELSE bank_branch_code END,
+                small_balance_write_off_threshold_cents =
+                    COALESCE($18, small_balance_write_off_threshold_cents)
           WHERE id = $1
       RETURNING {COLUMNS}"
     ))
@@ -90,6 +93,7 @@ pub async fn update(
     .bind(details.bank_account_name)
     .bind(details.bank_account_number)
     .bind(details.bank_branch_code)
+    .bind(changes.small_balance_write_off_threshold_cents)
     .fetch_optional(conn)
     .await
 }

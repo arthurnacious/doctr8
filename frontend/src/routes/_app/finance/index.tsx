@@ -1,25 +1,34 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
+import { DebtorsTab } from '#/features/finance/DebtorsTab'
 import { PaymentsTab } from '#/features/finance/PaymentsTab'
 import { RefundsTab } from '#/features/finance/RefundsTab'
 import { RemittancesTab } from '#/features/finance/RemittancesTab'
+import type { DebtorsSearch } from '#/features/finance/DebtorsTab'
 
-type Tab = 'remittances' | 'payments' | 'refunds'
-const TAB_IDS: Array<Tab> = ['remittances', 'payments', 'refunds']
+type Tab = 'remittances' | 'payments' | 'refunds' | 'debtors'
+const TAB_IDS: Array<Tab> = ['remittances', 'payments', 'refunds', 'debtors']
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'remittances', label: 'Remittances' },
   { id: 'payments', label: 'Payments' },
   { id: 'refunds', label: 'Refunds' },
+  { id: 'debtors', label: 'Debtors' },
 ]
 
-interface FinanceSearch {
+interface FinanceSearch extends DebtorsSearch {
   tab?: Tab
 }
 
 export const Route = createFileRoute('/_app/finance/')({
   validateSearch: (s: Record<string, unknown>): FinanceSearch => ({
     tab: TAB_IDS.find((x) => x === s.tab),
+    bucket:
+      typeof s.bucket === 'number' && s.bucket >= 0 && s.bucket <= 6
+        ? s.bucket
+        : undefined,
+    scheme: typeof s.scheme === 'string' ? s.scheme : undefined,
+    patientOnly: s.patientOnly === true ? true : undefined,
   }),
   head: () => ({ meta: [{ title: 'Finance · doctr8' }] }),
   component: FinancePage,
@@ -60,6 +69,18 @@ function FinancePage() {
       {activeTab === 'remittances' && <RemittancesTab />}
       {activeTab === 'payments' && <PaymentsTab />}
       {activeTab === 'refunds' && <RefundsTab />}
+      {activeTab === 'debtors' && (
+        <DebtorsTab
+          search={{
+            bucket: search.bucket,
+            scheme: search.scheme,
+            patientOnly: search.patientOnly,
+          }}
+          onSearchChange={(next) =>
+            void navigate({ search: { ...search, ...next }, replace: true })
+          }
+        />
+      )}
     </div>
   )
 }

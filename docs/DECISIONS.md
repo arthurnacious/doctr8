@@ -410,3 +410,109 @@ ICD-10 codes), so a second one costs nothing and fully isolates the test;
 patching the counts in the other specs instead would have been fragile,
 since the next person to add an unrelated Finance Health fixture would
 break them again the same way.
+
+## 2026-12-22 — Debtors ageing is per-entry, not per-invoice
+
+**Decision:** `GET /debtors` (`backend/src/modules/billing/debtors`)
+buckets every `transaction_entries` row for an open account by its own
+"aged from" date — the invoice's date when the entry is tied to one,
+otherwise the transaction's own date (a write-off, an unallocated
+overpayment) — mirroring `statements::repository::ledger` exactly, just
+practice-wide instead of per-account. The first version grouped by invoice
+instead (joining entries onto their invoice), which looked right until a
+write-off (posted with no `invoice_id`) didn't net against the invoice it
+was clearing: the debtor stayed on the list at its old balance because the
+write-off entry was never joined to anything. Caught by the stage's own
+e2e suite ("written-off account drops off the debtors list").
+
+**Why:** a practice-wide list has to treat every entry the same way a
+single statement does — `statements::service::ageing` already solved this
+correctly; duplicating its per-invoice shortcut was the bug, not a
+different requirement.
+
+## 2026-12-22 — A new column needs its own `GRANT`, not just the migration
+
+**Decision:** nothing special — this is a note for the DECISIONS.md review
+list, not a design choice. `ALTER TABLE accounts ADD COLUMN
+last_statement_at` needed its own `GRANT UPDATE (last_statement_at) ON
+accounts TO doctr8_app`, because `accounts`' existing grant is
+column-restricted (`GRANT UPDATE (guarantor_person_id, membership_id,
+status, closed_at) ...`) from migration 0002 — a new column doesn't
+inherit it. Missed on the first pass; `doctr8-api` runs as `doctr8_app`
+under RLS, so the symptom was a 403 (Postgres `insufficient_privilege`
+maps to `AppError::forbidden()`), not a 500, which took a moment to
+place since the caller clearly had the right permission.
+
+**Why:** worth a line so the next person adding a column to an
+already-restricted table's grant list doesn't lose the same few minutes.
+
+## 2026-12-22 — Write-off threshold is a top-level tenant column, not part of `details`
+
+**Decision:** `tenants.small_balance_write_off_threshold_cents` was added
+as a plain top-level column (like `file_mode`), not folded into
+`PracticeDetails` (the contact/banking struct, replaced as a whole unit on
+`PATCH /tenants/current`). It's a billing policy setting, not contact or
+banking information, and `PracticeDetails`'s all-or-nothing replace
+semantics would be awkward for changing one number.
+
+**Why:** follows the `file_mode` precedent already in the same table and
+the same endpoint, rather than inventing a third pattern or a new
+settings endpoint.
+
+## 2026-12-22 — Bulk write-off reuses `TransactionsService::journal`, not a new posting path
+
+**Decision:** `DebtorsService::bulk_write_off` calls the existing public
+`TransactionsService::journal` once per account (with the
+`small_balance_write_off` reason, already seeded) instead of writing its
+own posting/event logic. `journal` already locks the account, posts the
+entries and publishes `account.balance_changed` and `dashboard.changed` —
+exactly what a hand-written write-off from the Payments screen would do.
+
+**Why:** a bulk write-off is just "the same journal, done several times in
+a row"; a parallel code path would risk drifting from the real one (e.g.
+missing the WS events, as very nearly happened — see the ageing fix
+above for the other place a shortcut like that bit).
+
+## 2026-12-22 — Printing several statements as one PDF is client-side only
+
+**Decision:** `/finance/debtors/print?accounts=id1,id2,...` is a new
+frontend-only route: it fetches each account's existing statement
+(`useStatement`, the same hook the single-account print page uses) and
+stacks them with a CSS page break between accounts, then calls
+`window.print()`. No backend PDF rendering was added.
+
+**Why:** the backend has no PDF generation anywhere (the existing
+single-account statement print page is the same trick: render HTML, let
+the browser's print-to-PDF do the rest); adding a PDF-rendering dependency
+just for a bulk version would be a new kind of component for a cosmetic
+difference (one file instead of several) that print-to-PDF already
+covers once the browser is given all the pages in one document.
+
+## 2026-12-22 — Sending a statement goes through a `StatementSender` stub
+
+**Decision:** `debtors/provider.rs` adds a `StatementSender` trait (one
+async `send(account_id)` method) and a `LoggingStatementSender` that just
+logs and returns `Ok`, following the exact shape of `SwitchProvider` and
+`RemittanceSource` — a trait object held as a field on the service, not a
+background dispatch loop (that's `booking::reminders::ReminderProvider`'s
+shape, for a scheduled job, which this isn't: statements go out when staff
+ask for them).
+
+**Why:** keeps the three provider traits in this codebase shaped the same
+way; a real email/post integration drops in later by implementing the
+trait, with no change to `DebtorsService`.
+
+## 2026-12-22 — Follow-ups are always assigned to whoever creates them
+
+**Decision:** the backend's `account_followups.assigned_to` can name any
+member, but the frontend's "add follow-up" panel doesn't offer a staff
+picker — it always sends the signed-in user's own id. "My follow-ups
+today" (`GET /followups/today`) only returns follow-ups assigned to the
+caller, so without this a follow-up created from the Debtors screen would
+never appear in that list for the person who made it.
+
+**Why:** a staff-assignment picker (listing practice members, likely by
+role) is a reasonable future addition but out of scope for this stage;
+defaulting to the creator is the one choice that makes the follow-up
+immediately useful without it, and the backend already supports assigning
+to someone else via the API if a later screen adds that.

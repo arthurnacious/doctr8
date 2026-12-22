@@ -32,6 +32,7 @@ import { Route as AppPatientsNewRouteImport } from './routes/_app/patients/new'
 import { Route as AppBillingDraftsDraftIdRouteImport } from './routes/_app/billing/drafts.$draftId'
 import { Route as AppBillingInvoicesInvoiceIdRouteImport } from './routes/_app/billing/invoices.$invoiceId'
 import { Route as AppConsultationsEncounterIdPrescriptionRouteImport } from './routes/_app/consultations.$encounterId_.prescription'
+import { Route as AppFinanceDebtorsPrintRouteImport } from './routes/_app/finance/debtors.print'
 import { Route as AppPatientsFileAccountIdRouteImport } from './routes/_app/patients/file.$accountId'
 import { Route as AppPatientsStatementAccountIdRouteImport } from './routes/_app/patients/statement.$accountId'
 import { Route as AppConsultationsEncounterIdLettersLetterIdRouteImport } from './routes/_app/consultations.$encounterId_.letters.$letterId'
@@ -152,6 +153,11 @@ const AppConsultationsEncounterIdPrescriptionRoute =
     path: '/consultations/$encounterId/prescription',
     getParentRoute: () => AppRoute,
   } as any)
+const AppFinanceDebtorsPrintRoute = AppFinanceDebtorsPrintRouteImport.update({
+  id: '/debtors/print',
+  path: '/debtors/print',
+  getParentRoute: () => AppFinanceRouteRoute,
+} as any)
 const AppPatientsFileAccountIdRoute =
   AppPatientsFileAccountIdRouteImport.update({
     id: '/file/$accountId',
@@ -193,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/billing/drafts/$draftId': typeof AppBillingDraftsDraftIdRoute
   '/billing/invoices/$invoiceId': typeof AppBillingInvoicesInvoiceIdRoute
   '/consultations/$encounterId/prescription': typeof AppConsultationsEncounterIdPrescriptionRoute
+  '/finance/debtors/print': typeof AppFinanceDebtorsPrintRoute
   '/patients/file/$accountId': typeof AppPatientsFileAccountIdRoute
   '/patients/statement/$accountId': typeof AppPatientsStatementAccountIdRoute
   '/consultations/$encounterId/letters/$letterId': typeof AppConsultationsEncounterIdLettersLetterIdRoute
@@ -215,6 +222,7 @@ export interface FileRoutesByTo {
   '/billing/drafts/$draftId': typeof AppBillingDraftsDraftIdRoute
   '/billing/invoices/$invoiceId': typeof AppBillingInvoicesInvoiceIdRoute
   '/consultations/$encounterId/prescription': typeof AppConsultationsEncounterIdPrescriptionRoute
+  '/finance/debtors/print': typeof AppFinanceDebtorsPrintRoute
   '/patients/file/$accountId': typeof AppPatientsFileAccountIdRoute
   '/patients/statement/$accountId': typeof AppPatientsStatementAccountIdRoute
   '/consultations/$encounterId/letters/$letterId': typeof AppConsultationsEncounterIdLettersLetterIdRoute
@@ -244,6 +252,7 @@ export interface FileRoutesById {
   '/_app/billing/drafts/$draftId': typeof AppBillingDraftsDraftIdRoute
   '/_app/billing/invoices/$invoiceId': typeof AppBillingInvoicesInvoiceIdRoute
   '/_app/consultations/$encounterId_/prescription': typeof AppConsultationsEncounterIdPrescriptionRoute
+  '/_app/finance/debtors/print': typeof AppFinanceDebtorsPrintRoute
   '/_app/patients/file/$accountId': typeof AppPatientsFileAccountIdRoute
   '/_app/patients/statement/$accountId': typeof AppPatientsStatementAccountIdRoute
   '/_app/consultations/$encounterId_/letters/$letterId': typeof AppConsultationsEncounterIdLettersLetterIdRoute
@@ -272,6 +281,7 @@ export interface FileRouteTypes {
     | '/billing/drafts/$draftId'
     | '/billing/invoices/$invoiceId'
     | '/consultations/$encounterId/prescription'
+    | '/finance/debtors/print'
     | '/patients/file/$accountId'
     | '/patients/statement/$accountId'
     | '/consultations/$encounterId/letters/$letterId'
@@ -294,6 +304,7 @@ export interface FileRouteTypes {
     | '/billing/drafts/$draftId'
     | '/billing/invoices/$invoiceId'
     | '/consultations/$encounterId/prescription'
+    | '/finance/debtors/print'
     | '/patients/file/$accountId'
     | '/patients/statement/$accountId'
     | '/consultations/$encounterId/letters/$letterId'
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | '/_app/billing/drafts/$draftId'
     | '/_app/billing/invoices/$invoiceId'
     | '/_app/consultations/$encounterId_/prescription'
+    | '/_app/finance/debtors/print'
     | '/_app/patients/file/$accountId'
     | '/_app/patients/statement/$accountId'
     | '/_app/consultations/$encounterId_/letters/$letterId'
@@ -495,6 +507,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppConsultationsEncounterIdPrescriptionRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/finance/debtors/print': {
+      id: '/_app/finance/debtors/print'
+      path: '/debtors/print'
+      fullPath: '/finance/debtors/print'
+      preLoaderRoute: typeof AppFinanceDebtorsPrintRouteImport
+      parentRoute: typeof AppFinanceRouteRoute
+    }
     '/_app/patients/file/$accountId': {
       id: '/_app/patients/file/$accountId'
       path: '/file/$accountId'
@@ -551,10 +570,12 @@ const AppClaimsRouteRouteWithChildren = AppClaimsRouteRoute._addFileChildren(
 
 interface AppFinanceRouteRouteChildren {
   AppFinanceIndexRoute: typeof AppFinanceIndexRoute
+  AppFinanceDebtorsPrintRoute: typeof AppFinanceDebtorsPrintRoute
 }
 
 const AppFinanceRouteRouteChildren: AppFinanceRouteRouteChildren = {
   AppFinanceIndexRoute: AppFinanceIndexRoute,
+  AppFinanceDebtorsPrintRoute: AppFinanceDebtorsPrintRoute,
 }
 
 const AppFinanceRouteRouteWithChildren = AppFinanceRouteRoute._addFileChildren(

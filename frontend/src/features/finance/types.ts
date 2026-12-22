@@ -84,3 +84,78 @@ export interface CreditBalance {
   /** Always negative. */
   unallocated_cents: number
 }
+
+/** Practice-wide ageing list, bulk write-off/statements and follow-ups
+ * (backend/src/modules/billing/debtors). */
+export interface DebtorRow {
+  account_id: string
+  account_no: number
+  guarantor_name: string
+  scheme_id: string | null
+  scheme_name: string | null
+  medical_aid_cents: number
+  patient_cents: number
+  total_cents: number
+  /** Ageing band labels, "current" .. "180+", index-aligned with the two
+   * band arrays below. */
+  bands: Array<string>
+  medical_aid_bands: Array<number>
+  patient_bands: Array<number>
+  oldest_due_date: string
+  last_payment_date: string | null
+  last_statement_at: string | null
+}
+
+export interface DebtorsPage {
+  items: Array<DebtorRow>
+  total: number
+  page: number
+  page_size: number
+  as_of: string
+}
+
+export interface DebtorsFilter {
+  ageingBucket?: number
+  schemeId?: string
+  patientPortionOnly?: boolean
+  page?: number
+}
+
+export interface WriteOffSkip {
+  account_id: string
+  reason: string
+}
+
+export interface BulkWriteOffResult {
+  written_off: Array<string>
+  skipped: Array<WriteOffSkip>
+}
+
+export interface StatementSendFailure {
+  account_id: string
+  reason: string
+}
+
+export interface BulkStatementResult {
+  sent: Array<string>
+  failed: Array<StatementSendFailure>
+}
+
+export interface FollowUp {
+  id: string
+  account_id: string
+  account_no: number
+  guarantor_name: string
+  note: string
+  next_action_date: string
+  assigned_to: string | null
+  assigned_to_name: string | null
+  status: 'open' | 'done'
+  created_by_name: string | null
+  created_at: string
+  done_at: string | null
+}
+
+export interface PracticeBillingSettings {
+  small_balance_write_off_threshold_cents: number
+}

@@ -12,8 +12,8 @@ use crate::{
             tenants::service::TenantsService, users::service::UsersService,
         },
         billing::{
-            claims::service::ClaimsService, drafts::service::DraftsService, era::service::EraService,
-            invoices::service::InvoicesService, providers::service::ProvidersService,
+            claims::service::ClaimsService, debtors::service::DebtorsService, drafts::service::DraftsService,
+            era::service::EraService, invoices::service::InvoicesService, providers::service::ProvidersService,
             statements::service::StatementsService, transactions::service::TransactionsService,
         },
         booking::{
@@ -59,6 +59,7 @@ pub struct AppState {
     pub transactions: TransactionsService,
     pub era: EraService,
     pub statements: StatementsService,
+    pub debtors: DebtorsService,
     pub documents: DocumentsService,
     pub consent: ConsentService,
     pub appointment_types: AppointmentTypesService,
@@ -90,6 +91,7 @@ impl AppState {
             &config.jwt_issuer,
             config.access_token_ttl_secs,
         );
+        let transactions = TransactionsService::new(pool.clone(), events.clone());
         Self {
             auth: AuthService::new(pool.clone(), jwt.clone(), config.clone()),
             tenants: TenantsService::new(pool.clone()),
@@ -104,9 +106,10 @@ impl AppState {
             invoices: InvoicesService::new(pool.clone(), events.clone()),
             claims: ClaimsService::new(pool.clone(), events.clone()),
             drafts: DraftsService::new(pool.clone(), events.clone()),
-            transactions: TransactionsService::new(pool.clone(), events.clone()),
+            transactions: transactions.clone(),
             era: EraService::new(pool.clone(), events.clone()),
             statements: StatementsService::new(pool.clone()),
+            debtors: DebtorsService::new(pool.clone(), transactions),
             consent: ConsentService::new(pool.clone(), events.clone()),
             appointment_types: AppointmentTypesService::new(pool.clone()),
             locations: LocationsService::new(pool.clone()),

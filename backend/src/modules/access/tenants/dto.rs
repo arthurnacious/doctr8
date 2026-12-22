@@ -114,6 +114,8 @@ pub struct TenantResponse {
     pub file_mode: String,
     #[sqlx(flatten)]
     pub details: PracticeDetails,
+    /// Below this, a debtor qualifies for the bulk small-balance write-off.
+    pub small_balance_write_off_threshold_cents: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -159,6 +161,8 @@ pub struct UpdateTenantRequest {
     /// Contact and banking details, replaced as a whole (send them all).
     #[serde(default)]
     pub details: Option<PracticeDetails>,
+    #[serde(default)]
+    pub small_balance_write_off_threshold_cents: Option<i64>,
 }
 
 pub struct TenantChanges {
@@ -166,10 +170,14 @@ pub struct TenantChanges {
     pub pcns_number: Option<Option<String>>,
     pub file_mode: Option<FileMode>,
     pub details: Option<PracticeDetails>,
+    pub small_balance_write_off_threshold_cents: Option<i64>,
 }
 
 impl UpdateTenantRequest {
     pub fn validate(self) -> AppResult<TenantChanges> {
+        if self.small_balance_write_off_threshold_cents.is_some_and(|c| !(0..=100_000_000).contains(&c)) {
+            return Err(AppError::validation("The write-off threshold must be between R0 and R1,000,000"));
+        }
         Ok(TenantChanges {
             name: self.name.map(|n| validation::text("name", &n, 200)).transpose()?,
             pcns_number: match self.pcns_number {
@@ -180,6 +188,7 @@ impl UpdateTenantRequest {
             },
             file_mode: self.file_mode,
             details: self.details.map(PracticeDetails::validate).transpose()?,
+            small_balance_write_off_threshold_cents: self.small_balance_write_off_threshold_cents,
         })
     }
 }

@@ -24,7 +24,7 @@ req POST /users "" '{"email":"billing@clinic.co.za","full_name":"Dr Billing","pa
 req POST /auth/login "" '{"email":"billing@clinic.co.za","password":"a very good password"}' "$J/owner"; T=$(j .access_token)
 req POST /tenants "$T" '{"name":"Billing Clinic","slug":"billing-clinic","pcns_number":"1234567"}'; P=$(j .id)
 req POST /auth/switch-practice "" "{\"tenant_id\":\"$P\"}" "$J/owner"; T=$(j .access_token)
-check "owner has all 33 permissions" 33 "$(jq '.permissions | length' <<<"$BODY")"
+check "owner has all 34 permissions" 34 "$(jq '.permissions | length' <<<"$BODY")"
 
 $PSQL -q <<'SQL'
 INSERT INTO icd10_codes (code, description) VALUES
@@ -527,5 +527,103 @@ req GET /accounts/$PRIV/balance "$T"; PRIV_DUE=$(j .patient_cents)
 req POST /payments "$T" "{\"account_id\":\"$PRIV\",\"method\":\"cash\",\"amount_cents\":$((PRIV_DUE + 5000))}"
 req GET /credit-balances "$T"
 check "paying more than everything owed shows up as a credit balance, biggest first" "$PRIV -5000" "$(j '.[0] | "\(.account_id) \(.unallocated_cents)"')"
+
+echo "== debtors: practice write-off threshold"
+req PATCH /tenants/current "$R" '{"small_balance_write_off_threshold_cents":5000}'
+check "reception can't change the write-off threshold -> 403" 403 $CODE
+req PATCH /tenants/current "$T" '{"small_balance_write_off_threshold_cents":-1}'
+check "a negative threshold -> 422" 422 $CODE
+req PATCH /tenants/current "$T" '{"small_balance_write_off_threshold_cents":5000}'
+check "threshold updated" 5000 "$(j .small_balance_write_off_threshold_cents)"
+
+echo "== debtors: list and ageing"
+# Three fresh accounts, isolated from everything above (PRIV is now a
+# credit balance; MA/MA2 are paid off): a small old private balance (write-off
+# candidate and the ageing-bucket fixture), a medical aid account with
+# nothing owed by the patient, and a large current private balance (over the
+# write-off threshold).
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Debtor","last_name":"Small"}}}],"guarantor":{"patient":0}}'
+DEBT_SMALL=$(j .id); DEBT_SMALL_PAT=$(j '.patients[0].patient_id')
+req POST /patient-files "$T" "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"Debtor\",\"last_name\":\"Scheme\",\"date_of_birth\":\"1991-01-01\"}}}],\"guarantor\":{\"patient\":0},\"medical_aid\":{\"new\":{\"scheme_id\":\"$SCHEME\",\"plan_id\":\"$PLAN\",\"membership_number\":\"BH-400\",\"main_member\":{\"patient\":0}}}}"
+DEBT_SCHEME=$(j .id); DEBT_SCHEME_PAT=$(j '.patients[0].patient_id')
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Debtor","last_name":"Large"}}}],"guarantor":{"patient":0}}'
+DEBT_LARGE=$(j .id); DEBT_LARGE_PAT=$(j '.patients[0].patient_id')
+
+D100=$(sa_date '100 days ago')
+req POST /invoices "$T" "$(invoice "$DEBT_SMALL" "$DEBT_SMALL_PAT" "$DOC" '[{"tariff_code":"0190","unit_price_cents":3000,"icd10_codes":["Z00.0"]}]' "{\"invoice_date\":\"$D100\"}")"
+req POST /invoices "$T" "$(invoice "$DEBT_SCHEME" "$DEBT_SCHEME_PAT" "$DOC" '[{"tariff_code":"0190","unit_price_cents":52000,"icd10_codes":["Z00.0"]}]')"
+req POST /invoices "$T" "$(invoice "$DEBT_LARGE" "$DEBT_LARGE_PAT" "$DOC" '[{"tariff_code":"0190","unit_price_cents":60000,"icd10_codes":["Z00.0"]}]')"
+
+req GET /debtors "$R"; check "reception can't list debtors -> 403" 403 $CODE
+req GET "/debtors?ageing_bucket=9" "$T"; check "ageing_bucket out of range -> 422" 422 $CODE
+
+req GET /debtors "$T"
+rows() { j --arg a "$1" '.items[] | select(.account_id == $a)'; }
+check "small old private balance ages into the 90-day bucket" "90 3000 3000" \
+  "$(rows "$DEBT_SMALL" | jq -r '"\(.bands[3]) \(.patient_bands[3]) \(.patient_cents)"')"
+check "scheme account owes the scheme, not the patient" "52000 0" \
+  "$(rows "$DEBT_SCHEME" | jq -r '"\(.medical_aid_cents) \(.patient_cents)"')"
+check "large current private balance ages into the current bucket" "current 60000" \
+  "$(rows "$DEBT_LARGE" | jq -r '"\(.bands[0]) \(.patient_bands[0])"')"
+
+req GET "/debtors?ageing_bucket=3" "$T"
+check "ageing bucket filter keeps only the 90-day debtor" "$DEBT_SMALL" "$(j '[.items[].account_id] | join(",")')"
+req GET "/debtors?scheme_id=$SCHEME" "$T"
+check "scheme filter includes the scheme account, not the private ones" "true false false" \
+  "$(j --arg s "$DEBT_SCHEME" --arg small "$DEBT_SMALL" --arg large "$DEBT_LARGE" \
+    '[.items[].account_id] as $ids | "\($ids | any(. == $s)) \($ids | any(. == $small)) \($ids | any(. == $large))"')"
+req GET "/debtors?min_balance_cents=50000" "$T"
+check "min balance filter drops the small debtor" false "$(j --arg a "$DEBT_SMALL" '[.items[].account_id] | any(. == $a)')"
+req GET "/debtors?patient_portion_only=true" "$T"
+check "patient-portion-only drops the scheme account" false "$(j --arg a "$DEBT_SCHEME" '[.items[].account_id] | any(. == $a)')"
+
+echo "== debtors: bulk write-off"
+req POST /debtors/write-off "$R" "{\"account_ids\":[\"$DEBT_SMALL\"],\"notes\":\"test\"}"
+check "reception can't write off -> 403" 403 $CODE
+req POST /debtors/write-off "$T" '{"account_ids":[],"notes":"test"}'
+check "no accounts chosen -> 422" 422 $CODE
+req POST /debtors/write-off "$T" "{\"account_ids\":[\"$DEBT_SMALL\",\"$DEBT_SCHEME\",\"$DEBT_LARGE\",\"$PRIV\"],\"notes\":\"small balance clean-up\"}"
+check "small balance written off, the rest skipped with a reason" \
+  "$DEBT_SMALL $DEBT_SCHEME:nothing is owed by the patient $DEBT_LARGE:over the practice's write-off threshold $PRIV:nothing is owed by the patient" \
+  "$(j '([.written_off[]] + [.skipped[] | "\(.account_id):\(.reason)"]) | join(" ")')"
+req GET /accounts/$DEBT_SMALL/balance "$T"; check "its patient balance is now zero" 0 "$(j .patient_cents)"
+req GET /debtors "$T"; check "written-off account drops off the debtors list" false "$(j --arg a "$DEBT_SMALL" '[.items[].account_id] | any(. == $a)')"
+
+echo "== debtors: bulk statements"
+req POST /debtors/send-statements "$R" "{\"account_ids\":[\"$DEBT_LARGE\"]}"
+check "reception can't send statements -> 403" 403 $CODE
+req POST /debtors/send-statements "$T" '{"account_ids":[]}'
+check "no accounts chosen -> 422" 422 $CODE
+req POST /debtors/send-statements "$T" "{\"account_ids\":[\"$DEBT_LARGE\"]}"
+check "statement sent" "$DEBT_LARGE" "$(j '.sent[0]')"
+req GET /debtors "$T"
+check "last_statement_at recorded" true "$(rows "$DEBT_LARGE" | jq '.last_statement_at != null')"
+
+echo "== debtors: follow-ups"
+req POST /accounts/$DEBT_LARGE/followups "$R" "{\"note\":\"call about balance\",\"next_action_date\":\"$TODAY\"}"
+check "reception can't create a follow-up -> 403" 403 $CODE
+req POST /accounts/$DEBT_LARGE/followups "$T" "{\"note\":\"  \",\"next_action_date\":\"$TODAY\"}"
+check "blank note -> 422" 422 $CODE
+req POST /accounts/$DEBT_LARGE/followups "$T" "{\"note\":\"call about balance\",\"next_action_date\":\"$(sa_date yesterday)\"}"
+check "a next-action date in the past -> 422" 422 $CODE
+req POST /accounts/$DEBT_LARGE/followups "$T" "{\"note\":\"call about balance\",\"next_action_date\":\"$TODAY\",\"assigned_to\":\"00000000-0000-0000-0000-000000000999\"}"
+check "assigning to a non-member -> 404" 404 $CODE
+req POST /accounts/$DEBT_LARGE/followups "$T" "{\"note\":\"call about balance\",\"next_action_date\":\"$TODAY\",\"assigned_to\":\"$OWNER_USER\"}"
+check "follow-up created, open" "open $DEBT_LARGE" "$(j '"\(.status) \(.account_id)"')"
+FOLLOWUP1=$(j .id)
+req GET /accounts/$DEBT_LARGE/followups "$T"; check "listed on the account" 1 "$(jq length <<<"$BODY")"
+
+req POST /debtors/followups "$T" "{\"account_ids\":[\"$DEBT_SMALL\",\"$DEBT_SCHEME\"],\"note\":\"bulk reminder\",\"next_action_date\":\"$(sa_date tomorrow)\",\"assigned_to\":\"$OWNER_USER\"}"
+check "bulk follow-up created for both accounts" 2 "$(jq length <<<"$BODY")"
+
+req GET /followups/today "$T"
+check "today's queue has the one due today, not tomorrow's bulk one" "$FOLLOWUP1" "$(j '[.[].id] | join(",")')"
+
+req POST /followups/$FOLLOWUP1/done "$R"; check "reception can't mark a follow-up done -> 403" 403 $CODE
+req POST /followups/$FOLLOWUP1/done "$T"; check "marked done" done "$(j .status)"
+check "done_at recorded" true "$(j '.done_at != null')"
+req POST /followups/$FOLLOWUP1/done "$T"; check "already done -> 409" 409 $CODE
+req POST /followups/00000000-0000-0000-0000-000000000000/done "$T"; check "unknown follow-up -> 404" 404 $CODE
+req GET /followups/today "$T"; check "done follow-up drops off today's queue" 0 "$(jq length <<<"$BODY")"
 
 summary

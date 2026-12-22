@@ -14,7 +14,12 @@ describe('navigation', () => {
   it('shows sections the user may see', () => {
     expect(labels(['patients.view'])).toEqual(['Dashboard', 'Patients'])
     expect(labels(['diary.view'])).toEqual(['Dashboard', 'Diary'])
-    expect(labels(['billing.view'])).toEqual(['Dashboard', 'Billing', 'Claims'])
+    expect(labels(['billing.view'])).toEqual([
+      'Dashboard',
+      'Billing',
+      'Claims',
+      'Finance',
+    ])
     expect(labels(['journals.manage'])).toEqual(['Dashboard', 'Finance'])
     expect(labels(['roles.view'])).toEqual(['Dashboard', 'Settings'])
     expect(labels(['booking.manage_settings'])).toEqual([
