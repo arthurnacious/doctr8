@@ -23,6 +23,7 @@ export function ChartCard({
   table,
   children,
   minHeightClassName = 'min-h-64',
+  headerAction,
 }: {
   title: string
   description?: string
@@ -36,6 +37,9 @@ export function ChartCard({
   table: ReactNode
   children: ReactNode
   minHeightClassName?: string
+  /** A link or button shown next to the chart/table toggle, e.g. a
+   * deep link into the filtered detail screen this data summarises. */
+  headerAction?: ReactNode
 }) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const titleId = useId()
@@ -54,30 +58,33 @@ export function ChartCard({
             <p className="mt-0.5 text-xs text-muted">{description}</p>
           )}
         </div>
-        {!isLoading && !error && !isEmpty && (
-          <div
-            role="group"
-            aria-label={`${title}: view as`}
-            className="inline-flex shrink-0 rounded-lg border border-border bg-card p-0.5 text-xs"
-          >
-            <button
-              type="button"
-              aria-pressed={view === 'chart'}
-              onClick={() => setView('chart')}
-              className={`min-h-7 rounded-md px-2.5 transition-colors ${view === 'chart' ? 'bg-raised text-text' : 'text-muted'}`}
+        <div className="flex shrink-0 items-center gap-2">
+          {headerAction}
+          {!isLoading && !error && !isEmpty && (
+            <div
+              role="group"
+              aria-label={`${title}: view as`}
+              className="inline-flex rounded-lg border border-border bg-card p-0.5 text-xs"
             >
-              Chart
-            </button>
-            <button
-              type="button"
-              aria-pressed={view === 'table'}
-              onClick={() => setView('table')}
-              className={`min-h-7 rounded-md px-2.5 transition-colors ${view === 'table' ? 'bg-raised text-text' : 'text-muted'}`}
-            >
-              Table
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                aria-pressed={view === 'chart'}
+                onClick={() => setView('chart')}
+                className={`min-h-7 rounded-md px-2.5 transition-colors ${view === 'chart' ? 'bg-raised text-text' : 'text-muted'}`}
+              >
+                Chart
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === 'table'}
+                onClick={() => setView('table')}
+                className={`min-h-7 rounded-md px-2.5 transition-colors ${view === 'table' ? 'bg-raised text-text' : 'text-muted'}`}
+              >
+                Table
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {error ? (

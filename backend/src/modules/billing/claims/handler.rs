@@ -5,7 +5,7 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{ClaimDetail, ClaimResponse, ClaimsFilter, ReverseClaimRequest, ValidationResult},
+    dto::{ClaimDetail, ClaimListItem, ClaimResponse, ClaimsFilter, ReverseClaimRequest, ValidationResult},
     service::ClaimsService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -14,7 +14,7 @@ pub async fn get(State(svc): State<ClaimsService>, auth: Require<perm::BillingVi
     Ok(Json(svc.get(&auth, id).await?))
 }
 
-pub async fn list(State(svc): State<ClaimsService>, auth: Require<perm::BillingView>, Query(f): Query<ClaimsFilter>) -> AppResult<Json<Vec<ClaimResponse>>> {
+pub async fn list(State(svc): State<ClaimsService>, auth: Require<perm::BillingView>, Query(f): Query<ClaimsFilter>) -> AppResult<Json<Vec<ClaimListItem>>> {
     Ok(Json(svc.list(&auth, f).await?))
 }
 

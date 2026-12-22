@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { EmptyState } from '#/components/layout/EmptyState'
 import { formatRand } from '#/features/billing/money'
@@ -492,6 +492,15 @@ function DashboardContent({ tenantId }: { tenantId: string }) {
           isEmpty={(rejectionReasons.data ?? []).length === 0}
           emptyMessage="No rejected claims in this range."
           minHeightClassName="min-h-32"
+          headerAction={
+            <Link
+              to="/claims"
+              search={{ status: 'rejected' }}
+              className="text-xs font-medium text-accent-text underline underline-offset-4"
+            >
+              View rejected claims
+            </Link>
+          }
           table={
             <DataTable
               caption="Top rejection reasons"

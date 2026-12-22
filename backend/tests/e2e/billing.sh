@@ -150,6 +150,13 @@ req POST /claims/$CLAIM/submit "$T"; check "can't submit a claim that isn't read
 check "history written by the database" "draft,ready,submitted,acknowledged,accepted" \
   "$($PSQL -tAc "SELECT string_agg(status, ',' ORDER BY changed_at) FROM claim_status_history WHERE claim_id = '$CLAIM'")"
 req GET "/claims?status=accepted" "$T"; check "claims queue filters by status" 1 "$(jq length <<<"$BODY")"
+check "claims queue row carries scheme, practitioner and patient" "Billing Health Dr A Owner Bongani Mthembu" \
+  "$(j '.[0] | "\(.scheme_name) \(.treating_provider) \(.patient.first_name) \(.patient.last_name)"')"
+req GET "/claims?scheme_id=$SCHEME&practitioner_id=$DOC" "$T"; check "claims queue filters by scheme and practitioner" 1 "$(jq length <<<"$BODY")"
+req GET "/claims?scheme_id=00000000-0000-0000-0000-000000000000" "$T"; check "a scheme nobody's on -> empty queue" 0 "$(jq length <<<"$BODY")"
+req GET "/claims?from=$TODAY&to=$TODAY" "$T"; check "today's date range includes it" true "$(jq 'length >= 1' <<<"$BODY")"
+req GET "/claims?from=2099-01-01" "$T"; check "a date range in the future -> empty queue" 0 "$(jq length <<<"$BODY")"
+req GET "/claims?min_age=0&max_age=5" "$T"; check "an age range nobody's in -> empty queue" 0 "$(jq length <<<"$BODY")"
 
 echo "== validation catches every problem at once"
 req POST /invoices "$T" "$(invoice "$MA2" "$SIPHO" "$DOC" "[{\"tariff_code\":\"0190\",\"unit_price_cents\":350000,\"icd10_codes\":[\"O80\"],\"assistant_provider_id\":\"$ASSIST\"}]")"

@@ -106,7 +106,9 @@ export function InvoiceView({
                 <span className="text-text">
                   {claimLabel(c.status)}
                   <span className="text-muted">
-                    {c.submitted_date ? ` · sent ${formatDate(c.submitted_date)}` : ''}
+                    {c.submitted_date
+                      ? ` · sent ${formatDate(c.submitted_date)}`
+                      : ''}
                     {c.status_reason ? ` · ${c.status_reason}` : ''}
                   </span>
                 </span>
@@ -306,7 +308,11 @@ function InvoiceHeader({ inv, claim }: { inv: Invoice; claim: string }) {
   )
 }
 
-function InvoiceLinesTable({ lines }: { lines: ReadonlyArray<InvoiceLine> }) {
+export function InvoiceLinesTable({
+  lines,
+}: {
+  lines: ReadonlyArray<InvoiceLine>
+}) {
   const providers = useProviders()
   const assistant = (id: string | null) => {
     const p = id ? providers.data?.find((x) => x.id === id) : undefined

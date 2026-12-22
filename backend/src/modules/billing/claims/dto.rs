@@ -125,7 +125,49 @@ pub struct ClaimsFilter {
     #[serde(default)]
     pub status: Option<ClaimStatus>,
     #[serde(default)]
+    pub scheme_id: Option<Uuid>,
+    #[serde(default)]
+    pub practitioner_id: Option<Uuid>,
+    /// By invoice date: every claim, whether submitted yet or not, has one.
+    #[serde(default)]
+    pub from: Option<NaiveDate>,
+    #[serde(default)]
+    pub to: Option<NaiveDate>,
+    /// The patient's age today, in whole years.
+    #[serde(default)]
+    pub min_age: Option<i32>,
+    #[serde(default)]
+    pub max_age: Option<i32>,
+    #[serde(default)]
     pub limit: Option<i64>,
+}
+
+/// One row of GET /claims: enough to fill the practice-wide table and its
+/// filters without a second request per row.
+#[derive(Serialize)]
+pub struct ClaimListItem {
+    pub id: Uuid,
+    pub invoice_id: Uuid,
+    pub invoice_no: i64,
+    pub invoice_date: NaiveDate,
+    pub account_id: Uuid,
+    pub account_no: i64,
+    pub status: String,
+    pub claimed_cents: i64,
+    pub submitted_date: Option<NaiveDate>,
+    pub status_reason: Option<String>,
+    pub patient: ClaimListPatient,
+    pub treating_provider: String,
+    pub scheme_name: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ClaimListPatient {
+    pub patient_id: Uuid,
+    pub dependant_code: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub date_of_birth: Option<NaiveDate>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]

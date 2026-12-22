@@ -41,6 +41,7 @@ describe('realtime → query invalidation', () => {
         ['billing', 'statement', 'a9'],
         ['billing', 'invoice'],
         ['billing', 'invoices'],
+        ['claims'],
       ])
     }
     const { qc, keys } = client()

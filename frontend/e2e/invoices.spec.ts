@@ -60,8 +60,8 @@ test.describe('invoices', () => {
   test('the practice-wide list filters', async ({ page }) => {
     await signInAs(page, 'owner@e2e.test', '/billing')
     await expect(page.getByRole('heading', { name: 'Billing' })).toBeVisible()
-    await expect(invoices(page)).toHaveCount(4)
-    await expect(page.getByRole('status')).toContainText('Showing 1–4 of 4')
+    await expect(invoices(page)).toHaveCount(7)
+    await expect(page.getByRole('status')).toContainText('Showing 1–7 of 7')
 
     await page.getByLabel('Status').selectOption('settled')
     await expect(invoices(page)).toHaveCount(1)
@@ -70,7 +70,7 @@ test.describe('invoices', () => {
 
     await page.getByLabel('Status').selectOption('')
     await page.getByLabel('Claim').selectOption('draft')
-    await expect(invoices(page)).toHaveCount(2)
+    await expect(invoices(page)).toHaveCount(3)
     await expect(invoices(page).filter({ hasText: 'Dube' })).toHaveCount(2)
 
     await page.getByLabel('Claim').selectOption('')
@@ -82,15 +82,15 @@ test.describe('invoices', () => {
     // Only an id in the URL, never the name.
     expect(page.url()).not.toMatch(/Ayanda|Dube/i)
     await page.getByRole('button', { name: 'Clear the patient filter' }).click()
-    await expect(invoices(page)).toHaveCount(4)
+    await expect(invoices(page)).toHaveCount(7)
 
     const today = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Africa/Johannesburg',
     }).format(new Date())
     await page.getByLabel('From').fill(today)
-    await expect(invoices(page)).toHaveCount(3)
+    await expect(invoices(page)).toHaveCount(6)
     await page.getByLabel('Doctor').selectOption({ label: 'Dr T Doctor' })
-    await expect(invoices(page)).toHaveCount(3)
+    await expect(invoices(page)).toHaveCount(6)
   })
 
   test('staff without billing access see no invoices', async ({ page }) => {

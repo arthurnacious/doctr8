@@ -195,3 +195,68 @@ at all.
 **Alternative considered:** Run `cargo fmt` now as part of this stage's
 cleanup. Rejected — it would touch files unrelated to claims, in the same
 commit, making the real change hard to review.
+
+## 2026-12-22 — Claims queue tabs: how "needs attention" and "in progress" are defined
+
+**Decision:** The practice-wide claims list (`/claims`) groups the nine claim
+statuses into three tabs, since the schema has no way to tell "a draft claim
+that's never been looked at" from "a draft claim that was validated, failed,
+and is sitting unfixed" (both have `validated_at = NULL`):
+- **Needs attention** — `draft`, `rejected`, `partly_paid` (something is
+  blocking it or only part of it came back).
+- **In progress** — `ready`, `submitted`, `acknowledged`, `accepted` (moving
+  through the switch normally, nothing to do yet).
+- **Paid** — `paid`.
+
+`reversed` is excluded from all three tabs by default (it's a dead end, not
+something to act on) but stays reachable via the Status filter dropdown,
+which still offers all nine values plus `reversed`, and via a direct
+`?status=reversed` link.
+
+**Why:** these are the three questions staff actually ask of the queue
+("what's stuck", "what's in flight", "what's done"), and partly-paid claims
+need the same follow-up as rejected ones (chase the remainder), so they sit
+together rather than under "in progress".
+
+**How to apply:** picking a tab sets a *status set*, not a single value; the
+Status dropdown, when used directly (including a deep link), overrides the
+active tab and shows exactly that one status instead.
+
+## 2026-12-22 — Batch submit is client-side only; no new backend endpoint
+
+**Decision:** "Select ready claims and submit them together, with a summary
+of what passed and failed" is implemented entirely in the frontend as
+sequential calls to the existing single-claim `POST /claims/{id}/submit`
+endpoint (which already re-validates as a safety net and returns a clear
+error per claim), collected into a results list shown after the batch
+finishes. No new batch endpoint was added on the backend.
+
+**Why:** the existing endpoint already does everything a batch submit needs
+per claim (validate, submit, or fail with a reason); a batch endpoint would
+just be a loop over the same logic with extra transaction-boundary
+complexity for no behavioural gain, and the brief's own stage split
+(A1 = claims backend, A2 = claims screens) suggests this was meant to be a
+frontend-only addition.
+
+**Alternative considered:** A `POST /claims/batch-submit` endpoint taking a
+list of ids, run server-side in one request. Rejected for now as unrequested
+backend scope; worth revisiting only if practices routinely submit large
+batches (tens+) where per-request latency starts to matter.
+
+## 2026-12-22 — GET /claims extended with scheme, practitioner, date and age
+filters
+
+**Decision:** `ClaimsFilter` (backend) gained `scheme_id`, `practitioner_id`,
+`from`/`to` (by invoice date, since a draft/ready claim has no
+`submitted_date` yet) and `min_age`/`max_age` (the patient's current age in
+whole years); the response changed from a bare `ClaimResponse` to a new
+`ClaimListItem` that joins in the patient's name/DOB, the treating
+practitioner's display name and the scheme's name, so the claims-list screen
+can render and filter its table without a second request per row.
+
+**Why:** Stage A2's own spec requires the practice-wide claims list to
+filter by exactly these dimensions and show patient/scheme/practitioner on
+each row; the join pattern mirrors `accounts::repository::find` (for the
+scheme join) and `invoices::repository::search` (for the patient/provider
+join and `ClaimListItem`'s row-struct-to-response-type shape), so nothing
+new was invented here, only recombined.

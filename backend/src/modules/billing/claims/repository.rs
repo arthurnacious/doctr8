@@ -2,7 +2,8 @@ use chrono::NaiveDate;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{ClaimDetail, ClaimLineResponse, ClaimResponse, ClaimStatusEvent};
+use super::dto::{ClaimDetail, ClaimLineResponse, ClaimListItem, ClaimListPatient, ClaimResponse, ClaimStatusEvent, ClaimsFilter};
+use crate::modules::billing::providers;
 
 const CLAIM_SELECT: &str = "
     SELECT c.id, c.invoice_id, i.invoice_no, i.account_id, c.status, c.claimed_cents, c.submitted_date,
@@ -62,16 +63,94 @@ pub async fn claims_for(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uu
     sqlx::query_as(&format!("{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.invoice_id = $2 ORDER BY c.created_at")).bind(tenant_id).bind(invoice_id).fetch_all(conn).await
 }
 
-pub async fn list(conn: &mut PgConnection, tenant_id: Uuid, status: Option<&str>, limit: i64) -> Result<Vec<ClaimResponse>, sqlx::Error> {
-    sqlx::query_as(&format!(
-        "{CLAIM_SELECT} WHERE c.tenant_id = $1 AND ($2::text IS NULL OR c.status = $2)
-          ORDER BY c.updated_at DESC LIMIT $3"
-    ))
+#[derive(sqlx::FromRow)]
+struct ListRow {
+    id: Uuid,
+    invoice_id: Uuid,
+    invoice_no: i64,
+    invoice_date: NaiveDate,
+    account_id: Uuid,
+    account_no: i64,
+    status: String,
+    claimed_cents: i64,
+    submitted_date: Option<NaiveDate>,
+    status_reason: Option<String>,
+    patient_id: Uuid,
+    dependant_code: String,
+    first_name: String,
+    last_name: String,
+    date_of_birth: Option<NaiveDate>,
+    provider_title: Option<String>,
+    provider_first_name: Option<String>,
+    provider_last_name: String,
+    scheme_name: Option<String>,
+}
+
+/// The practice-wide claims list: status, scheme, practitioner, date range
+/// and age filters, with enough on each row to fill the table without a
+/// second request per claim.
+pub async fn list_rich(conn: &mut PgConnection, tenant_id: Uuid, f: &ClaimsFilter) -> Result<Vec<ClaimListItem>, sqlx::Error> {
+    let rows: Vec<ListRow> = sqlx::query_as(
+        "SELECT c.id, c.invoice_id, i.invoice_no, i.invoice_date, i.account_id, a.account_no,
+                c.status, c.claimed_cents, c.submitted_date, c.status_reason,
+                pt.id AS patient_id, pt.dependant_code, pe.first_name, pe.last_name, pe.date_of_birth,
+                pr.title AS provider_title, pr.first_name AS provider_first_name, pr.last_name AS provider_last_name,
+                s.name AS scheme_name
+           FROM claims c
+           JOIN invoices i   ON i.tenant_id = c.tenant_id AND i.id = c.invoice_id
+           JOIN accounts a   ON a.tenant_id = c.tenant_id AND a.id = i.account_id
+           JOIN patients pt  ON pt.tenant_id = c.tenant_id AND pt.id = i.patient_id
+           JOIN persons pe   ON pe.tenant_id = c.tenant_id AND pe.id = pt.person_id
+           JOIN providers pr ON pr.tenant_id = c.tenant_id AND pr.id = i.treating_provider_id
+           LEFT JOIN medical_aid_memberships m ON m.tenant_id = c.tenant_id AND m.id = a.membership_id
+           LEFT JOIN medical_schemes s ON s.id = m.scheme_id
+          WHERE c.tenant_id = $1
+            AND ($2::text IS NULL OR c.status = $2)
+            AND ($3::uuid IS NULL OR m.scheme_id = $3)
+            AND ($4::uuid IS NULL OR i.treating_provider_id = $4)
+            AND ($5::date IS NULL OR i.invoice_date >= $5)
+            AND ($6::date IS NULL OR i.invoice_date <= $6)
+            AND ($7::int IS NULL OR (pe.date_of_birth IS NOT NULL
+                 AND date_part('year', age(current_date, pe.date_of_birth)) >= $7))
+            AND ($8::int IS NULL OR (pe.date_of_birth IS NOT NULL
+                 AND date_part('year', age(current_date, pe.date_of_birth)) <= $8))
+          ORDER BY c.updated_at DESC LIMIT $9",
+    )
     .bind(tenant_id)
-    .bind(status)
-    .bind(limit)
+    .bind(f.status.map(super::dto::ClaimStatus::as_str))
+    .bind(f.scheme_id)
+    .bind(f.practitioner_id)
+    .bind(f.from)
+    .bind(f.to)
+    .bind(f.min_age)
+    .bind(f.max_age)
+    .bind(f.limit.unwrap_or(50).clamp(1, 200))
     .fetch_all(conn)
-    .await
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| ClaimListItem {
+            id: r.id,
+            invoice_id: r.invoice_id,
+            invoice_no: r.invoice_no,
+            invoice_date: r.invoice_date,
+            account_id: r.account_id,
+            account_no: r.account_no,
+            status: r.status,
+            claimed_cents: r.claimed_cents,
+            submitted_date: r.submitted_date,
+            status_reason: r.status_reason,
+            patient: ClaimListPatient {
+                patient_id: r.patient_id,
+                dependant_code: r.dependant_code,
+                first_name: r.first_name,
+                last_name: r.last_name,
+                date_of_birth: r.date_of_birth,
+            },
+            treating_provider: providers::dto::display_name(r.provider_title.as_deref(), r.provider_first_name.as_deref(), &r.provider_last_name),
+            scheme_name: r.scheme_name,
+        })
+        .collect())
 }
 
 pub async fn lines_for(conn: &mut PgConnection, tenant_id: Uuid, claim_id: Uuid) -> Result<Vec<ClaimLineResponse>, sqlx::Error> {

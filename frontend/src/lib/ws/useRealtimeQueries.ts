@@ -34,6 +34,7 @@ export function invalidateFor(qc: QueryClient, msg: RealtimeMessage): void {
     }
     void qc.invalidateQueries({ queryKey: ['billing', 'invoice'] })
     void qc.invalidateQueries({ queryKey: ['billing', 'invoices'] })
+    void qc.invalidateQueries({ queryKey: ['claims'] })
   }
   if (msg.event === 'patient_file.changed') {
     void qc.invalidateQueries({ queryKey: ['patients', 'list'] })

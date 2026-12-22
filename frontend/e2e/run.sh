@@ -172,6 +172,34 @@ for code in 00 01; do
 done
 api POST /payments "{\"account_id\":\"$STM_ACC\",\"method\":\"eft\",\"amount_cents\":5000,\"reference\":\"EFT-1\"}" >/dev/null
 
+# Claims screen fixtures: one claim left untouched at draft (for the
+# validate-then-submit flow — kept separate from the Dube family's draft
+# claims, which invoices.spec.ts relies on staying draft for its own claim
+# filter count), one clean and ready to submit (its claimed cents end .00,
+# so the stub switch accepts it in full), and one walked straight to
+# rejected, with a reason, for the resubmit action and the dashboard's
+# rejection-reasons deep link.
+file() { api POST /patient-files "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"$1\",\"last_name\":\"$2\",\"date_of_birth\":\"$3\"}}}],\"guarantor\":{\"patient\":0},\"medical_aid\":{\"new\":{\"scheme_id\":\"$SCHEME\",\"plan_id\":\"$PLAN\",\"membership_number\":\"$4\",\"main_member\":{\"patient\":0}}}}"; }
+claim_for() { curl -sf "$API/invoices/$1" -H "authorization: Bearer $TA" | jq -r '.claims[0].id'; }
+DRAFT_FILE=$(file Linda Draft 1991-11-11 DFT-1)
+DRAFT_ACC=$(jq -r .id <<<"$DRAFT_FILE"); DRAFT_PAT=$(jq -r '.patients[0].patient_id' <<<"$DRAFT_FILE")
+api POST /invoices "$(jq -nc --arg a "$DRAFT_ACC" --arg p "$DRAFT_PAT" --arg d "$DOC" --arg c "$ROOMS" '{account_id:$a, patient_id:$p, treating_provider_id:$d, service_centre_id:$c, lines:[{tariff_code:"0190", unit_price_cents:52000, icd10_codes:["J06.9"]}]}')" >/dev/null
+
+READY_FILE=$(file Zola Ready 1992-03-03 RDY-1)
+READY_ACC=$(jq -r .id <<<"$READY_FILE"); READY_PAT=$(jq -r '.patients[0].patient_id' <<<"$READY_FILE")
+READY_INV=$(api POST /invoices "$(jq -nc --arg a "$READY_ACC" --arg p "$READY_PAT" --arg d "$DOC" --arg c "$ROOMS" '{account_id:$a, patient_id:$p, treating_provider_id:$d, service_centre_id:$c, lines:[{tariff_code:"0190", unit_price_cents:52000, icd10_codes:["J06.9"]}]}')" | jq -r .id)
+psql "$TEST_DATABASE_URL" -q -c "UPDATE claims SET status = 'ready' WHERE id = '$(claim_for "$READY_INV")'"
+
+REJECTED_FILE=$(file Thabo Rejected 1988-07-07 REJ-1)
+REJECTED_ACC=$(jq -r .id <<<"$REJECTED_FILE"); REJECTED_PAT=$(jq -r '.patients[0].patient_id' <<<"$REJECTED_FILE")
+REJECTED_INV=$(api POST /invoices "$(jq -nc --arg a "$REJECTED_ACC" --arg p "$REJECTED_PAT" --arg d "$DOC" --arg c "$ROOMS" '{account_id:$a, patient_id:$p, treating_provider_id:$d, service_centre_id:$c, lines:[{tariff_code:"0190", unit_price_cents:52000, icd10_codes:["J06.9"]}]}')" | jq -r .id)
+REJECTED_CLAIM=$(claim_for "$REJECTED_INV")
+psql "$TEST_DATABASE_URL" -q -c "
+  UPDATE claims SET status = 'ready' WHERE id = '$REJECTED_CLAIM';
+  UPDATE claims SET status = 'submitted', submitted_date = current_date WHERE id = '$REJECTED_CLAIM';
+  UPDATE claims SET status = 'acknowledged' WHERE id = '$REJECTED_CLAIM';
+  UPDATE claims SET status = 'rejected', status_reason = 'Missing authorisation' WHERE id = '$REJECTED_CLAIM';"
+
 echo "== starting frontend on :$WEB_PORT"
 cd "$FRONTEND"
 DOCTR8_API_URL="$API" VITE_TWO_STEP_STUB=true VITE_DEVTOOLS=false npx vite dev --port "$WEB_PORT" --strictPort >"$WORK/web.log" 2>&1 &

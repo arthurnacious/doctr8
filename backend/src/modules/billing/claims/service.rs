@@ -3,7 +3,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::{
-    dto::{claim_status_after_payment, ClaimDetail, ClaimResponse, ClaimStatus, ClaimsFilter, ReverseClaimRequest, ValidationIssue, ValidationResult},
+    dto::{claim_status_after_payment, ClaimDetail, ClaimListItem, ClaimResponse, ClaimStatus, ClaimsFilter, ReverseClaimRequest, ValidationIssue, ValidationResult},
     provider::{StubSwitchProvider, SwitchOutcome, SwitchProvider, SwitchSubmission},
     repository::{self as repo, ValidationContext},
 };
@@ -49,9 +49,9 @@ impl ClaimsService {
         Ok(out)
     }
 
-    pub async fn list(&self, actor: &TenantUser, f: ClaimsFilter) -> AppResult<Vec<ClaimResponse>> {
+    pub async fn list(&self, actor: &TenantUser, f: ClaimsFilter) -> AppResult<Vec<ClaimListItem>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let rows = repo::list(&mut tx, actor.tenant_id, f.status.map(ClaimStatus::as_str), f.limit.unwrap_or(50).clamp(1, 200)).await?;
+        let rows = repo::list_rich(&mut tx, actor.tenant_id, &f).await?;
         tx.commit().await?;
         Ok(rows)
     }
