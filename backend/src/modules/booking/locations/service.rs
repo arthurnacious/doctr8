@@ -114,12 +114,32 @@ fn room_changed_fields(c: &RoomChanges) -> Vec<&'static str> {
     fields
 }
 
-/// An active location, for creating rooms, working hours and (stage 2)
-/// appointments against it.
+/// An active location, for creating rooms, working hours and appointments
+/// against it.
 pub async fn usable(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> AppResult<LocationResponse> {
     let l = repo::find(conn, tenant_id, id).await?.ok_or(AppError::NotFound("location"))?;
     if !l.is_active {
         return Err(AppError::validation("That location is inactive"));
     }
     Ok(l)
+}
+
+/// An active room, for booking an appointment into it. Must belong to
+/// `location_id` when one is given.
+pub async fn usable_room(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    location_id: Option<Uuid>,
+) -> AppResult<RoomResponse> {
+    let r = repo::find_room(conn, tenant_id, id).await?.ok_or(AppError::NotFound("room"))?;
+    if !r.is_active {
+        return Err(AppError::validation("That room is inactive"));
+    }
+    if let Some(loc) = location_id
+        && r.location_id != loc
+    {
+        return Err(AppError::validation("That room is not at the chosen location"));
+    }
+    Ok(r)
 }

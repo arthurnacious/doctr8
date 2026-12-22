@@ -37,6 +37,9 @@ pub struct StartEncounterRequest {
     pub location_id: Uuid,
     #[serde(default)]
     pub appointment_type_id: Option<Uuid>,
+    /// Starting from a booked appointment: moves it to `in_consultation`.
+    #[serde(default)]
+    pub appointment_id: Option<Uuid>,
 }
 
 #[derive(Serialize)]
@@ -94,6 +97,7 @@ pub struct EncounterResponse {
     pub location_id: Uuid,
     pub location: String,
     pub appointment_type_id: Option<Uuid>,
+    pub appointment_id: Option<Uuid>,
     /// Empty unless this is a single-encounter fetch (the Visits list
     /// doesn't need it): the appointment type's own default tariff codes,
     /// for pre-filling "Bill this visit".

@@ -18,7 +18,7 @@ use crate::{
     modules::{
         access::tenants::dto::FileMode,
         billing::providers::{self, dto::ProviderKind},
-        booking::{appointment_types, locations},
+        booking::{appointment_types, appointments, locations},
         people::{accounts, patients::repository as patients_repo},
     },
 };
@@ -68,11 +68,18 @@ impl EncountersService {
             given_patient_id
         };
 
-        let id = repo::insert(&mut tx, t, patient_id, req.practitioner_id, req.location_id, req.appointment_type_id, by)
+        if let Some(appointment_id) = req.appointment_id {
+            appointments::service::mark_in_consultation(&mut tx, t, appointment_id, by).await?;
+        }
+
+        let id = repo::insert(&mut tx, t, patient_id, req.practitioner_id, req.location_id, req.appointment_type_id, req.appointment_id, by)
             .await
             .map_err(on_unique(ENCOUNTER_UNIQUES))?;
         let row = repo::find(&mut tx, t, id).await?.ok_or_else(|| AppError::Internal(anyhow::anyhow!("encounter vanished right after insert")))?;
 
+        if let Some(appointment_id) = req.appointment_id {
+            self.bus.publish(&mut tx, &Event::new(t, EventKind::AppointmentChanged, appointment_id).status("in_consultation")).await?;
+        }
         self.bus
             .publish(&mut tx, &Event::new(t, EventKind::EncounterStatusChanged, id).account(row.account_id).status(EncounterStatus::Open.as_str()))
             .await?;
@@ -110,6 +117,10 @@ impl EncountersService {
         require_open(&row)?;
 
         repo::complete(&mut tx, t, id, Utc::now()).await?;
+        if let Some(appointment_id) = row.appointment_id {
+            appointments::service::mark_completed(&mut tx, t, appointment_id, actor.user_id).await?;
+            self.bus.publish(&mut tx, &Event::new(t, EventKind::AppointmentChanged, appointment_id).status("completed")).await?;
+        }
         self.bus
             .publish(&mut tx, &Event::new(t, EventKind::EncounterStatusChanged, id).account(row.account_id).status(EncounterStatus::Completed.as_str()))
             .await?;
@@ -172,6 +183,7 @@ fn to_response(r: repo::EncounterRow, default_tariff_codes: Vec<super::dto::Tari
         location_id: r.location_id,
         location: r.location_name,
         appointment_type_id: r.appointment_type_id,
+        appointment_id: r.appointment_id,
         default_tariff_codes,
         billing: BillingStatus { status, id: billing_id },
         created_at: r.created_at,

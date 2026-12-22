@@ -54,7 +54,7 @@ done
 
 # Personal details used by the suites must never reach the API log.
 echo "##### privacy"
-PII='Nkosi|Thandi|Dlamini|Mokoena|Khumalo|Zanele|Mthembu|Bongani|12 Long St|9002150123088|8507045000086|8001015009087|1203105000086|0825551234|thabo@example|Palesa|Mokhele'
+PII='Nkosi|Thandi|Dlamini|Mokoena|Khumalo|Zanele|Mthembu|Bongani|12 Long St|9002150123088|8507045000086|8001015009087|1203105000086|0825551234|thabo@example|Palesa|Mokhele|Lefifi'
 if grep -Eiq "$PII" "$WORK/api.log"; then
   echo "  FAIL personal details found in API log:"; grep -Eio "$PII" "$WORK/api.log" | sort | uniq -c
   status=1

@@ -32,6 +32,11 @@ pub enum EventKind {
     /// the patient's account, `status` the encounter's new status.
     #[serde(rename = "encounter.status_changed")]
     EncounterStatusChanged,
+    /// An appointment was booked, moved, cancelled or changed status.
+    /// `status` is its new status. Tenant-wide so every open diary, for
+    /// any practitioner or day, refreshes.
+    #[serde(rename = "appointment.changed")]
+    AppointmentChanged,
 }
 
 impl EventKind {
@@ -45,6 +50,7 @@ impl EventKind {
         Self::PatientFileChanged,
         Self::DashboardChanged,
         Self::EncounterStatusChanged,
+        Self::AppointmentChanged,
     ];
 
     /// A connection only receives the event if its token holds this.
@@ -58,6 +64,7 @@ impl EventKind {
             | Self::AccountBalanceChanged => Permission::BillingView,
             Self::PatientFileChanged | Self::EncounterStatusChanged => Permission::PatientsView,
             Self::DashboardChanged => Permission::ReportsView,
+            Self::AppointmentChanged => Permission::DiaryView,
         }
     }
 
@@ -72,6 +79,7 @@ impl EventKind {
                 | Self::PatientFileChanged
                 | Self::DashboardChanged
                 | Self::EncounterStatusChanged
+                | Self::AppointmentChanged
         )
     }
 }
@@ -159,6 +167,7 @@ mod tests {
             let expected = match *k {
                 EventKind::PatientFileChanged | EventKind::EncounterStatusChanged => Permission::PatientsView,
                 EventKind::DashboardChanged => Permission::ReportsView,
+                EventKind::AppointmentChanged => Permission::DiaryView,
                 _ => Permission::BillingView,
             };
             assert_eq!(k.required_permission(), expected, "{k:?}");
@@ -166,6 +175,7 @@ mod tests {
         assert!(EventKind::PatientFileChanged.tenant_wide(), "patient lists refresh too");
         assert!(EventKind::DashboardChanged.tenant_wide(), "every open dashboard refetches");
         assert!(EventKind::EncounterStatusChanged.tenant_wide(), "diary screens refresh too");
+        assert!(EventKind::AppointmentChanged.tenant_wide(), "every open diary refreshes too");
     }
 
     #[test]

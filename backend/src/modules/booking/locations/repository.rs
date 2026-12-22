@@ -71,6 +71,14 @@ pub async fn insert_room(conn: &mut PgConnection, tenant_id: Uuid, location_id: 
     .await
 }
 
+pub async fn find_room(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<RoomResponse>, sqlx::Error> {
+    sqlx::query_as(&format!("SELECT {ROOM_COLUMNS} FROM rooms WHERE tenant_id = $1 AND id = $2"))
+        .bind(tenant_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}
+
 pub async fn update_room(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, c: &RoomChanges) -> Result<Option<RoomResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "UPDATE rooms SET name = COALESCE($3, name), is_active = COALESCE($4, is_active)

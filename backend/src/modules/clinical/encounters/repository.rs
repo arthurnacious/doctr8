@@ -8,7 +8,7 @@ const ROW_COLUMNS: &str = "
     e.id, e.status, e.start_time, e.end_time, e.created_at,
     e.patient_id, pt.account_id, pt.dependant_code, per.id AS person_id, per.first_name, per.last_name,
     e.practitioner_id, pr.title AS practitioner_title, pr.first_name AS practitioner_first_name, pr.last_name AS practitioner_last_name,
-    e.location_id, loc.name AS location_name, e.appointment_type_id,
+    e.location_id, loc.name AS location_name, e.appointment_type_id, e.appointment_id,
     inv.id AS invoice_id, d.id AS draft_id";
 
 const ROW_JOINS: &str = "
@@ -40,6 +40,7 @@ pub struct EncounterRow {
     pub location_id: Uuid,
     pub location_name: String,
     pub appointment_type_id: Option<Uuid>,
+    pub appointment_id: Option<Uuid>,
     pub invoice_id: Option<Uuid>,
     pub draft_id: Option<Uuid>,
 }
@@ -84,11 +85,12 @@ pub async fn insert(
     practitioner_id: Uuid,
     location_id: Uuid,
     appointment_type_id: Option<Uuid>,
+    appointment_id: Option<Uuid>,
     created_by: Uuid,
 ) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO encounters (tenant_id, patient_id, practitioner_id, location_id, appointment_type_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        "INSERT INTO encounters (tenant_id, patient_id, practitioner_id, location_id, appointment_type_id, appointment_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id",
     )
     .bind(tenant_id)
@@ -96,6 +98,7 @@ pub async fn insert(
     .bind(practitioner_id)
     .bind(location_id)
     .bind(appointment_type_id)
+    .bind(appointment_id)
     .bind(created_by)
     .fetch_one(conn)
     .await

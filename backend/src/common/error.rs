@@ -126,6 +126,11 @@ impl From<sqlx::Error> for AppError {
                         "This change conflicts with related records".into(),
                     );
                 }
+                // exclusion_violation — e.g. a GiST overlap constraint, such
+                // as a double-booked practitioner or room.
+                Some("23P01") => {
+                    return Self::Conflict("That overlaps an existing booking".into());
+                }
                 // insufficient_privilege — includes RLS WITH CHECK failures
                 Some("42501") => return Self::forbidden(),
                 _ => {}
@@ -228,6 +233,11 @@ mod tests {
             AppError::Conflict(msg) => assert!(msg.contains("exactly one patient")),
             other => panic!("expected conflict, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn exclusion_violation_is_conflict() {
+        assert!(matches!(AppError::from(db_error("23P01", Some("appointments_practitioner_no_overlap"), "overlap")), AppError::Conflict(_)));
     }
 
     #[test]
