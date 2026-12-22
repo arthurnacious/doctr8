@@ -26,10 +26,20 @@ import type { PaletteItem } from './types'
 type Navigate = ReturnType<typeof useNavigate>
 
 /** "for Mokoena, Naledi (00)", or "" with no patient open right now. */
-function forContext(): { suffix: string; accountId?: string; patientId?: string } {
+function forContext(): {
+  suffix: string
+  accountId?: string
+  patientId?: string
+  label?: string
+} {
   const ctx = getPatientContext()
   return ctx
-    ? { suffix: ` for ${ctx.label}`, accountId: ctx.accountId, patientId: ctx.patientId }
+    ? {
+        suffix: ` for ${ctx.label}`,
+        accountId: ctx.accountId,
+        patientId: ctx.patientId,
+        label: ctx.label,
+      }
     : { suffix: '' }
 }
 
@@ -117,13 +127,18 @@ export function useActionItems(navigate: Navigate): Array<PaletteItem> {
   }
 
   if (canBook) {
+    const { suffix, patientId, label } = forContext()
     items.push({
       id: 'action.new-booking',
       section: 'actions',
-      label: 'New booking',
+      label: `New booking${suffix}`,
       icon: CalendarPlus,
       shortcut: 'n b',
-      run: () => void navigate({ to: '/diary' }),
+      run: () =>
+        void navigate({
+          to: '/diary',
+          search: patientId ? { patient: patientId, patientLabel: label } : {},
+        }),
     })
   }
   if (canCreateFile) {

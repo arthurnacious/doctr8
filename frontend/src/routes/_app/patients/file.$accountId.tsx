@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, FileText, Pencil, Plus } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, FileText, Pencil, Plus } from 'lucide-react'
 
 import { Button } from '#/components/ui/Button'
 import { Alert, TextField } from '#/components/ui/Field'
@@ -88,6 +88,7 @@ function PatientFilePage() {
   const { accountId } = Route.useParams()
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
+  const canBook = useCan('appointments.book')
   const file = usePatientFile(accountId)
 
   const earlySelected = file.data
@@ -220,7 +221,26 @@ function PatientFilePage() {
               </span>
             </h2>
             <div className="flex flex-col items-end gap-2">
-              <StartConsultationButton patientId={selected.patient_id} />
+              <div className="flex gap-2">
+                {canBook && (
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      void navigate({
+                        to: '/diary',
+                        search: {
+                          patient: selected.patient_id,
+                          patientLabel: `${selected.last_name}, ${selected.first_name} (${f.account_no}-${selected.dependant_code})`,
+                        },
+                      })
+                    }
+                  >
+                    <CalendarPlus className="size-4" aria-hidden="true" />
+                    Book appointment
+                  </Button>
+                )}
+                <StartConsultationButton patientId={selected.patient_id} />
+              </div>
               <StatusControl
                 key={selected.patient_id}
                 accountId={f.id}

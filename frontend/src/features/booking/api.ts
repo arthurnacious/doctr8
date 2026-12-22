@@ -3,8 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '#/lib/api/client'
 import { useCodeSearch } from '#/features/billing/draft/api'
 import type {
+  Appointment,
+  AppointmentStatus,
   AppointmentType,
   ExceptionKind,
+  FreeSlot,
   Location,
   Room,
   TariffCodeRef,
@@ -23,6 +26,10 @@ export const bookingKeys = {
     ['booking', 'working-hours', providerId, locationId ?? null] as const,
   exceptions: (from: string, to: string, providerId?: string) =>
     ['booking', 'working-hour-exceptions', from, to, providerId ?? null] as const,
+  appointments: (filter: AppointmentFilter) =>
+    ['booking', 'appointments', filter] as const,
+  freeSlots: (filter: FreeSlotsFilter) =>
+    ['booking', 'free-slots', filter] as const,
 }
 
 // -----------------------------------------------------------------------------
@@ -245,5 +252,129 @@ export function useDeleteException() {
         queryKey: ['booking', 'working-hour-exceptions'],
       })
     },
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Appointments (the diary)
+// -----------------------------------------------------------------------------
+
+export interface AppointmentFilter {
+  from: string
+  to: string
+  practitioner_id?: string
+  location_id?: string
+  patient_id?: string
+}
+
+function appointmentQuery(filter: object): string {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(filter as Record<string, string | undefined>)) {
+    if (v) qs.set(k, v)
+  }
+  return qs.toString()
+}
+
+export function useAppointments(filter: AppointmentFilter) {
+  return useQuery({
+    queryKey: bookingKeys.appointments(filter),
+    queryFn: () =>
+      api<Array<Appointment>>(`/appointments?${appointmentQuery(filter)}`),
+  })
+}
+
+export interface FreeSlotsFilter {
+  practitioner_id: string
+  appointment_type_id: string
+  from: string
+  to: string
+  location_id?: string
+}
+
+export function useFreeSlots(filter: FreeSlotsFilter, enabled = true) {
+  return useQuery({
+    queryKey: bookingKeys.freeSlots(filter),
+    queryFn: () =>
+      api<Array<FreeSlot>>(`/appointments/free-slots?${appointmentQuery(filter)}`),
+    enabled:
+      enabled &&
+      Boolean(filter.practitioner_id) &&
+      Boolean(filter.appointment_type_id),
+  })
+}
+
+export interface BookingInput {
+  patient_id: string
+  practitioner_id: string
+  location_id: string
+  room_id?: string
+  appointment_type_id: string
+  starts_at: string
+  ends_at?: string
+  notes?: string
+  overbook?: boolean
+}
+
+function invalidateDiary(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: ['booking', 'appointments'] })
+  void qc.invalidateQueries({ queryKey: ['booking', 'free-slots'] })
+}
+
+export function useBookAppointment() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: BookingInput) =>
+      api<Appointment>('/appointments', { method: 'POST', json: input }),
+    onSuccess: () => invalidateDiary(qc),
+  })
+}
+
+export interface WalkInInput {
+  patient_id: string
+  practitioner_id: string
+  location_id: string
+  room_id?: string
+  appointment_type_id: string
+  notes?: string
+  overbook?: boolean
+}
+
+export function useWalkIn() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: WalkInInput) =>
+      api<Appointment>('/appointments/walk-in', { method: 'POST', json: input }),
+    onSuccess: () => invalidateDiary(qc),
+  })
+}
+
+export interface RescheduleInput {
+  starts_at: string
+  ends_at: string
+  practitioner_id?: string
+  /** Leave unset to keep the current room, `null` to clear it. */
+  room_id?: string | null
+  overbook?: boolean
+}
+
+/** Takes the appointment id per call, so one instance can reschedule any block dragged in the grid. */
+export function useRescheduleAppointment() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...input }: RescheduleInput & { id: string }) =>
+      api<Appointment>(`/appointments/${id}`, { method: 'PUT', json: input }),
+    onSuccess: () => invalidateDiary(qc),
+  })
+}
+
+export function useSetAppointmentStatus(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { status: AppointmentStatus; reason?: string }) =>
+      api<Appointment>(`/appointments/${id}/status`, {
+        method: 'PUT',
+        json: input,
+      }),
+    onSuccess: () => invalidateDiary(qc),
   })
 }

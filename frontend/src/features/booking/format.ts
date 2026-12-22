@@ -1,4 +1,4 @@
-import type { ExceptionKind, Weekday } from './types'
+import type { AppointmentStatus, ExceptionKind, Weekday } from './types'
 
 export const WEEKDAY_LABELS: Record<Weekday, string> = {
   0: 'Monday',
@@ -34,4 +34,46 @@ export function exceptionNeedsHours(kind: ExceptionKind): boolean {
 /** "08:00:00" -> "08:00" */
 export function formatTime(t: string): string {
   return t.slice(0, 5)
+}
+
+/** An ISO instant's local HH:MM, in the viewer's own time zone. */
+export function formatClock(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-ZA', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
+export const STATUS_LABELS: Record<AppointmentStatus, string> = {
+  booked: 'Booked',
+  confirmed: 'Confirmed',
+  arrived: 'Arrived',
+  in_consultation: 'In consultation',
+  completed: 'Completed',
+  no_show: 'No-show',
+  cancelled: 'Cancelled',
+}
+
+/** Status is never shown by colour alone: each also gets one of these icon names. */
+export const STATUS_ICON_NAMES: Record<AppointmentStatus, string> = {
+  booked: 'calendar-clock',
+  confirmed: 'calendar-check',
+  arrived: 'door-open',
+  in_consultation: 'stethoscope',
+  completed: 'check-circle-2',
+  no_show: 'user-x',
+  cancelled: 'x-circle',
+}
+
+export const BOOKABLE_STATUSES: ReadonlyArray<AppointmentStatus> = [
+  'booked',
+  'confirmed',
+  'arrived',
+  'in_consultation',
+]
+
+/** Minutes between two ISO instants. */
+export function minutesBetween(a: string, b: string): number {
+  return (new Date(b).getTime() - new Date(a).getTime()) / 60_000
 }

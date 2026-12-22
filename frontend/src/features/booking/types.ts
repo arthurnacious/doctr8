@@ -58,3 +58,48 @@ export interface TariffCodeRef {
   code: string
   description: string
 }
+
+/** Booking stage 2: appointments and availability. */
+
+export type AppointmentStatus =
+  | 'booked'
+  | 'confirmed'
+  | 'arrived'
+  | 'in_consultation'
+  | 'completed'
+  | 'no_show'
+  | 'cancelled'
+
+export interface Appointment {
+  id: string
+  patient_id: string
+  account_id: string
+  dependant_code: string
+  patient_first_name: string
+  patient_last_name: string
+  practitioner_id: string
+  practitioner_title: string | null
+  practitioner_first_name: string | null
+  practitioner_last_name: string
+  location_id: string
+  location_name: string
+  room_id: string | null
+  room_name: string | null
+  appointment_type_id: string
+  appointment_type_name: string
+  appointment_type_color: string
+  starts_at: string
+  ends_at: string
+  status: AppointmentStatus
+  cancel_reason: string | null
+  notes: string | null
+  overbooked: boolean
+  status_changed_at: string
+  created_at: string
+}
+
+export interface FreeSlot {
+  location_id: string
+  starts_at: string
+  ends_at: string
+}

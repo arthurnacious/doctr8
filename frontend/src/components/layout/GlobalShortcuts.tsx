@@ -136,7 +136,13 @@ export function GlobalShortcuts() {
       powerModeOnly: true,
       permission: 'appointments.book',
     },
-    () => void navigate({ to: '/diary' }),
+    () => {
+      const ctx = getPatientContext()
+      void navigate({
+        to: '/diary',
+        search: ctx ? { patient: ctx.patientId, patientLabel: ctx.label } : {},
+      })
+    },
   )
   useShortcut(
     {

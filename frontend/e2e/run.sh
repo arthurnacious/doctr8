@@ -125,6 +125,19 @@ DOC=$(api POST /providers '{"kind":"practice","title":"Dr","first_name":"Thandi"
 REF=$(api POST /providers '{"kind":"external","title":"Dr","last_name":"Referrer","practice_number":"7654321"}' | jq -r .id)
 ASSIST=$(api POST /providers '{"kind":"external","title":"Dr","last_name":"Assist","hpcsa_number":"MP7777777"}' | jq -r .id)
 ROOMS=$(curl -sf "$API/service-centres" -H "authorization: Bearer $TA" | jq -r '.[0].id')
+
+# Booking: a location and room, one appointment type, a practitioner of its
+# own (so the diary tests' working hours never collide with the booking
+# settings tests' own, on Dr Doctor) with wide-open hours every weekday, so
+# the diary always has free slots no matter which day the suite runs on.
+BOOKING_LOCATION=$(api POST /locations '{"name":"Diary Clinic"}' | jq -r .id)
+BOOKING_ROOM=$(api POST "/locations/$BOOKING_LOCATION/rooms" '{"name":"Diary Room"}' | jq -r .id)
+APPT_TYPE=$(api POST /appointment-types '{"name":"Diary Consult","default_duration_mins":45,"color":"#2f6fed","tariff_code_ids":[]}' | jq -r .id)
+DIARY_DOC=$(api POST /providers '{"kind":"practice","title":"Dr","first_name":"Katlego","last_name":"Mabaso","practice_number":"2345678","hpcsa_number":"MP0234567"}' | jq -r .id)
+for WD in 0 1 2 3 4 5 6; do
+  api POST "/providers/$DIARY_DOC/working-hours" "{\"location_id\":\"$BOOKING_LOCATION\",\"weekday\":$WD,\"starts_at\":\"07:00\",\"ends_at\":\"19:00\"}" >/dev/null
+done
+api POST /patient-files '{"patients":[{"person":{"new":{"first_name":"Boipelo","last_name":"Dibakwane"}}}],"guarantor":{"patient":0}}' >/dev/null
 STM=$(api POST /patient-files "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"Lerato\",\"last_name\":\"Statement\",\"date_of_birth\":\"1985-04-12\"}}}],\"guarantor\":{\"patient\":0},\"medical_aid\":{\"new\":{\"scheme_id\":\"$SCHEME\",\"plan_id\":\"$PLAN\",\"membership_number\":\"STM-1\",\"main_member\":{\"patient\":0}}}}")
 STM_ACC=$(jq -r .id <<<"$STM"); STM_PAT=$(jq -r '.patients[0].patient_id' <<<"$STM")
 inv() { api POST /invoices "$(jq -nc --arg a "$STM_ACC" --arg p "$STM_PAT" --arg d "$DOC" --arg c "$ROOMS" --argjson lines "$1" --argjson extra "$2" \

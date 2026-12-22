@@ -36,6 +36,7 @@ export interface Encounter {
   location_id: string
   location: string
   appointment_type_id: string | null
+  appointment_id: string | null
   /** Empty except on a single-encounter fetch. */
   default_tariff_codes: Array<TariffRef>
   billing: BillingStatus

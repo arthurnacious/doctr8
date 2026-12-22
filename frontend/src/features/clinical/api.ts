@@ -69,6 +69,7 @@ export function useStartEncounter(patientId: string) {
       practitioner_id: string
       location_id: string
       appointment_type_id?: string | null
+      appointment_id?: string | null
     }) =>
       api<Encounter>(`/patients/${patientId}/encounters`, {
         method: 'POST',
@@ -77,6 +78,9 @@ export function useStartEncounter(patientId: string) {
     onSuccess: (encounter) => {
       qc.setQueryData(clinicalKeys.encounter(encounter.id), encounter)
       void qc.invalidateQueries({ queryKey: ['clinical', 'visits'] })
+      if (encounter.appointment_id) {
+        void qc.invalidateQueries({ queryKey: ['booking', 'appointments'] })
+      }
     },
   })
 }
@@ -89,6 +93,9 @@ export function useCompleteEncounter(id: string) {
     onSuccess: (encounter) => {
       qc.setQueryData(clinicalKeys.encounter(id), encounter)
       void qc.invalidateQueries({ queryKey: ['clinical', 'visits'] })
+      if (encounter.appointment_id) {
+        void qc.invalidateQueries({ queryKey: ['booking', 'appointments'] })
+      }
     },
   })
 }
