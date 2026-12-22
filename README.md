@@ -139,4 +139,4 @@ refetch over REST. Protocol details: `backend/src/common/ws/mod.rs`.
 - [x] Practices & access — schema + `backend/src/modules/access`
 - [x] Patients & medical aid — `0002_patients_and_medical_aid.sql` + `backend/src/modules/people`
 - [x] Billing & statements — `0003_billing.sql` + `backend/src/modules/{billing,coding}`
-- [ ] Booking
+- [x] Booking — `0021_booking_appointments.sql`, `0022_booking_reminders_and_waitlist.sql` + `backend/src/modules/booking`
