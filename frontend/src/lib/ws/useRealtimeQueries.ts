@@ -59,6 +59,13 @@ export function invalidateFor(qc: QueryClient, msg: RealtimeMessage): void {
     void qc.invalidateQueries({ queryKey: ['clinical', 'encounter', msg.id] })
     void qc.invalidateQueries({ queryKey: ['clinical', 'visits'] })
   }
+  if (msg.event === 'appointment.changed') {
+    // Every open diary (any date range, any practitioner) refetches, so a
+    // booking, move, cancellation or status change made by someone else
+    // shows up without a reload.
+    void qc.invalidateQueries({ queryKey: ['booking', 'appointments'] })
+    void qc.invalidateQueries({ queryKey: ['booking', 'free-slots'] })
+  }
 }
 
 export function useRealtimeQueries(): void {

@@ -127,4 +127,60 @@ test.describe('the diary', () => {
       /already has an appointment/i,
     )
   })
+
+  test('a booking made elsewhere appears live, with no reload', async ({
+    page,
+  }) => {
+    await signInAs(page, 'owner@e2e.test', '/diary')
+    await expect(page.getByRole('heading', { name: 'Diary' })).toBeVisible()
+    await expect(page.getByText('Listtest, Pat15')).toHaveCount(0)
+
+    // Someone else — via the API, as this session's own WebSocket user —
+    // books an appointment while the diary stays open.
+    const { api, headers } = await apiAs('owner@e2e.test', 'Practice A')
+    const providers = await (await api.get('/providers', { headers })).json()
+    const doc = (providers as Array<{ id: string; last_name: string }>).find(
+      (p) => p.last_name === 'Mabaso',
+    )!
+    const locations = await (await api.get('/locations', { headers })).json()
+    const location = (
+      locations as Array<{ id: string; name: string }>
+    ).find((l) => l.name === 'Diary Clinic')!
+    const types = await (
+      await api.get('/appointment-types', { headers })
+    ).json()
+    const type = (types as Array<{ id: string; name: string }>).find(
+      (t) => t.name === 'Diary Consult',
+    )!
+    const found = await (
+      await api.post('/patients/search', {
+        headers,
+        data: { query: 'Pat15 Listtest', status: 'all', page: 1, page_size: 1 },
+      })
+    ).json()
+    const patientId = found.items[0].patient_id as string
+
+    const starts = new Date()
+    starts.setHours(9, 0, 0, 0)
+    const ends = new Date(starts)
+    ends.setMinutes(ends.getMinutes() + 45)
+    const booked = await api.post('/appointments', {
+      headers,
+      data: {
+        patient_id: patientId,
+        practitioner_id: doc.id,
+        location_id: location.id,
+        appointment_type_id: type.id,
+        starts_at: starts.toISOString(),
+        ends_at: ends.toISOString(),
+      },
+    })
+    expect(booked.ok()).toBe(true)
+    await api.dispose()
+
+    // No reload: the WebSocket event refreshes the open diary.
+    await expect(page.getByText('Listtest, Pat15')).toBeVisible({
+      timeout: 10_000,
+    })
+  })
 })

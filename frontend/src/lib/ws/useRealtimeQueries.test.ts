@@ -48,6 +48,20 @@ describe('realtime → query invalidation', () => {
     expect(keys()).toEqual([])
   })
 
+  it('an appointment change refreshes every open diary', () => {
+    const { qc, keys } = client()
+    invalidateFor(qc, {
+      type: 'event',
+      event: 'appointment.changed',
+      id: 'appt1',
+      status: 'in_consultation',
+    })
+    expect(keys()).toEqual([
+      ['booking', 'appointments'],
+      ['booking', 'free-slots'],
+    ])
+  })
+
   it('resync refreshes everything', () => {
     const { qc, keys } = client()
     invalidateFor(qc, { type: 'resync' })
