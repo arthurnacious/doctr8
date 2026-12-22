@@ -9,8 +9,11 @@ import type {
   ExceptionKind,
   FreeSlot,
   Location,
+  ReminderChannel,
+  ReminderSetting,
   Room,
   TariffCodeRef,
+  WaitingListEntry,
   WorkingHour,
   WorkingHourException,
 } from './types'
@@ -30,6 +33,10 @@ export const bookingKeys = {
     ['booking', 'appointments', filter] as const,
   freeSlots: (filter: FreeSlotsFilter) =>
     ['booking', 'free-slots', filter] as const,
+  reminderSettings: ['booking', 'reminder-settings'] as const,
+  waitingList: ['booking', 'waiting-list'] as const,
+  waitingListMatches: (practitionerId: string, appointmentTypeId?: string) =>
+    ['booking', 'waiting-list', 'matches', practitionerId, appointmentTypeId ?? null] as const,
 }
 
 // -----------------------------------------------------------------------------
@@ -376,5 +383,92 @@ export function useSetAppointmentStatus(id: string) {
         json: input,
       }),
     onSuccess: () => invalidateDiary(qc),
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Reminder settings
+// -----------------------------------------------------------------------------
+
+export function useReminderSettings() {
+  return useQuery({
+    queryKey: bookingKeys.reminderSettings,
+    queryFn: () => api<Array<ReminderSetting>>('/reminder-settings'),
+  })
+}
+
+export function useCreateReminderSetting() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { channel: ReminderChannel; lead_minutes: number }) =>
+      api<ReminderSetting>('/reminder-settings', { method: 'POST', json: input }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
+  })
+}
+
+export function useSetReminderSettingActive(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (is_active: boolean) =>
+      api<ReminderSetting>(`/reminder-settings/${id}`, {
+        method: 'PUT',
+        json: { is_active },
+      }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
+  })
+}
+
+export function useDeleteReminderSetting() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/reminder-settings/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
+  })
+}
+
+// -----------------------------------------------------------------------------
+// Waiting list
+// -----------------------------------------------------------------------------
+
+export function useWaitingList() {
+  return useQuery({
+    queryKey: bookingKeys.waitingList,
+    queryFn: () => api<Array<WaitingListEntry>>('/waiting-list'),
+  })
+}
+
+/** Entries wanting an earlier slot with this practitioner (and this
+ * appointment type, when given) — what a cancellation just freed up. */
+export function useWaitingListMatches(practitionerId: string, appointmentTypeId?: string) {
+  const qs = new URLSearchParams({ practitioner_id: practitionerId })
+  if (appointmentTypeId) qs.set('appointment_type_id', appointmentTypeId)
+  return useQuery({
+    queryKey: bookingKeys.waitingListMatches(practitionerId, appointmentTypeId),
+    queryFn: () => api<Array<WaitingListEntry>>(`/waiting-list/matches?${qs}`),
+    enabled: Boolean(practitionerId),
+  })
+}
+
+export interface WaitingListEntryInput {
+  patient_id: string
+  practitioner_id: string
+  appointment_type_id?: string
+  notes?: string
+}
+
+export function useAddToWaitingList() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: WaitingListEntryInput) =>
+      api<WaitingListEntry>('/waiting-list', { method: 'POST', json: input }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['booking', 'waiting-list'] }),
+  })
+}
+
+export function useRemoveFromWaitingList() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/waiting-list/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['booking', 'waiting-list'] }),
   })
 }

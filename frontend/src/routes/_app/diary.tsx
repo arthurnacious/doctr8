@@ -7,11 +7,16 @@ import { Alert } from '#/components/ui/Field'
 import { SegmentedControl } from '#/components/ui/SegmentedControl'
 import { useProviders } from '#/features/billing/api'
 import { providerName } from '#/features/billing/invoice'
-import { useAppointments, useRescheduleAppointment } from '#/features/booking/api'
+import {
+  useAppointments,
+  useRemoveFromWaitingList,
+  useRescheduleAppointment,
+} from '#/features/booking/api'
 import { AppointmentDetail } from '#/features/booking/diary/AppointmentDetail'
 import { BookingDialog } from '#/features/booking/diary/BookingDialog'
 import { DiaryGrid } from '#/features/booking/diary/DiaryGrid'
 import { FrontDeskPanel } from '#/features/booking/diary/FrontDeskPanel'
+import { WaitingListPanel } from '#/features/booking/diary/WaitingListPanel'
 import {
   addDays,
   isoBounds,
@@ -25,7 +30,7 @@ import { navRule } from '#/lib/nav'
 import { nextRowIndex } from '#/lib/hooks/rowNav'
 import { useShortcut, useShortcutScreen } from '#/lib/shortcuts/useShortcut'
 import type { DiaryColumn } from '#/features/booking/diary/DiaryGrid'
-import type { Appointment } from '#/features/booking/types'
+import type { Appointment, WaitingListEntry } from '#/features/booking/types'
 
 interface DiarySearch {
   view?: 'day' | 'week'
@@ -50,6 +55,10 @@ export const Route = createFileRoute('/_app/diary')({
 interface PendingSlot {
   column: DiaryColumn
   startsAt: string
+  patientId?: string
+  patientLabel?: string
+  /** Set when this booking fills a waiting-list match: removed on success. */
+  waitingListEntryId?: string
 }
 
 function DiaryPage() {
@@ -112,6 +121,7 @@ function DiaryPage() {
   const sorted = [...appointments].sort((a, b) => a.starts_at.localeCompare(b.starts_at))
   const reschedule = useRescheduleAppointment()
   const [rescheduleError, setRescheduleError] = useState<string | null>(null)
+  const removeFromWaitingList = useRemoveFromWaitingList()
 
   function setDate(d: string) {
     void navigate({ search: (prev) => ({ ...prev, date: d }) })
@@ -126,6 +136,23 @@ function DiaryPage() {
   function openBooking(column: DiaryColumn, startsAt: string) {
     setPendingSlot({ column, startsAt })
     setBookingSlot({ column, startsAt })
+  }
+
+  function bookWaitingEntry(entry: WaitingListEntry, freed: Appointment) {
+    setDetail(null)
+    setBookingSlot({
+      column: {
+        key: entry.practitioner_id,
+        label: '',
+        practitionerId: entry.practitioner_id,
+        locationId: freed.location_id,
+        dateKey,
+      },
+      startsAt: freed.starts_at,
+      patientId: entry.patient_id,
+      patientLabel: `${entry.patient_last_name}, ${entry.patient_first_name}`,
+      waitingListEntryId: entry.id,
+    })
   }
 
   useShortcutScreen('diary')
@@ -319,21 +346,26 @@ function DiaryPage() {
             }}
           />
         </div>
-        {dateKey === today && view === 'day' && (
-          <div className="w-full lg:w-80 lg:shrink-0">
+        <div className="flex w-full flex-col gap-4 lg:w-80 lg:shrink-0">
+          {dateKey === today && view === 'day' && (
             <FrontDeskPanel appointments={appointments} />
-          </div>
-        )}
+          )}
+          {(canBook || canManage) && <WaitingListPanel />}
+        </div>
       </div>
 
       {bookingSlot && (
         <BookingDialog
           defaultPractitionerId={bookingSlot.column.practitionerId}
+          defaultLocationId={bookingSlot.column.locationId ?? undefined}
           defaultStartsAt={bookingSlot.startsAt}
-          initialPatientId={search.patient}
-          initialPatientLabel={search.patientLabel}
+          initialPatientId={bookingSlot.patientId ?? search.patient}
+          initialPatientLabel={bookingSlot.patientLabel ?? search.patientLabel}
           onClose={() => setBookingSlot(null)}
           onBooked={() => {
+            if (bookingSlot.waitingListEntryId) {
+              removeFromWaitingList.mutate(bookingSlot.waitingListEntryId)
+            }
             setBookingSlot(null)
             if (search.patient) clearPatientIntent()
           }}
@@ -341,7 +373,11 @@ function DiaryPage() {
       )}
 
       {detail && (
-        <AppointmentDetail appointment={detail} onClose={() => setDetail(null)} />
+        <AppointmentDetail
+          appointment={detail}
+          onClose={() => setDetail(null)}
+          onBookForWaitingEntry={bookWaitingEntry}
+        />
       )}
     </div>
   )

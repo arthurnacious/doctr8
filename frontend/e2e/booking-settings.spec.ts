@@ -58,6 +58,19 @@ test.describe('booking settings', () => {
 
     await page.getByRole('button', { name: 'Remove' }).first().click()
     await expect(page.getByText('08:00–12:00 · Main branch')).toHaveCount(0)
+
+    // Reminders
+    await page.getByRole('tab', { name: 'Reminders' }).click()
+    await page.getByRole('button', { name: 'New reminder' }).click()
+    await page.getByLabel('Channel').selectOption('whatsapp')
+    await page.getByLabel('Minutes before the appointment').fill('60')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(page.getByText('WhatsApp')).toBeVisible()
+    await expect(page.getByText('1 hour before')).toBeVisible()
+    await page.getByRole('button', { name: 'Deactivate' }).click()
+    await expect(page.getByRole('button', { name: 'Reactivate' })).toBeVisible()
+    await page.getByRole('button', { name: 'Delete WhatsApp reminder' }).click()
+    await expect(page.getByText('WhatsApp')).toHaveCount(0)
   })
 
   test("reception (no booking settings permission) can't reach settings", async ({

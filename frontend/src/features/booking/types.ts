@@ -103,3 +103,32 @@ export interface FreeSlot {
   starts_at: string
   ends_at: string
 }
+
+/** Booking stage 5: reminders and the waiting list. */
+
+export type ReminderChannel = 'sms' | 'whatsapp' | 'email'
+
+export interface ReminderSetting {
+  id: string
+  channel: ReminderChannel
+  lead_minutes: number
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface WaitingListEntry {
+  id: string
+  patient_id: string
+  account_id: string
+  dependant_code: string
+  patient_first_name: string
+  patient_last_name: string
+  practitioner_id: string
+  practitioner_first_name: string | null
+  practitioner_last_name: string
+  appointment_type_id: string | null
+  appointment_type_name: string | null
+  notes: string | null
+  created_at: string
+}
