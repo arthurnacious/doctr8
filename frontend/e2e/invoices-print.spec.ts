@@ -5,7 +5,7 @@ import { signInAs } from './helpers'
 test.describe('printable invoice', () => {
   test.beforeEach(async ({ page }) => {
     await signInAs(page, 'owner@e2e.test', '/billing')
-    await page.getByRole('link', { name: '2', exact: true }).click()
+    await page.getByRole('row', { name: 'Open invoice 2', exact: true }).click()
     await expect(
       page.getByRole('table', { name: 'Invoice lines' }),
     ).toBeVisible()

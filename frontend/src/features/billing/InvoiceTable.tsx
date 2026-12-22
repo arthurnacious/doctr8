@@ -1,9 +1,9 @@
 /**
- * A list of invoices. The invoice number is a link, so keyboard users Tab
- * through invoices and Enter opens one. Amounts are aligned tabular figures.
+ * A list of invoices. One row is in the tab order at a time: Up/Down (and
+ * Home/End, and with power mode on, j/k) move between rows, Enter opens the
+ * invoice. Clicking a row opens it too. Amounts are aligned tabular figures.
  */
-import { Link } from '@tanstack/react-router'
-
+import { useRovingRows } from '#/lib/hooks/useRovingRows'
 import { formatDate } from '../patients/format'
 import { claimLabel } from './invoice'
 import { formatRand } from './money'
@@ -14,12 +14,21 @@ export function InvoiceTable({
   items,
   caption,
   showAccount = false,
+  onOpen,
+  powerModeOn,
 }: {
   items: ReadonlyArray<InvoiceListItem>
   caption: string
   /** Practice-wide lists show the file number too. */
   showAccount?: boolean
+  onOpen: (item: InvoiceListItem) => void
+  powerModeOn?: boolean
 }) {
+  const { current, registerRow, onKeyDown, setActive } = useRovingRows<
+    InvoiceListItem,
+    HTMLTableRowElement
+  >(items, onOpen, powerModeOn)
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[40rem] text-sm">
@@ -58,19 +67,19 @@ export function InvoiceTable({
           </tr>
         </thead>
         <tbody>
-          {items.map((i) => (
+          {items.map((i, index) => (
             <tr
               key={i.id}
-              className="border-b border-border last:border-0 hover:bg-raised"
+              ref={registerRow(index)}
+              tabIndex={index === current ? 0 : -1}
+              onKeyDown={(e) => onKeyDown(e, index)}
+              onFocus={() => setActive(index)}
+              onClick={() => onOpen(i)}
+              aria-label={`Open invoice ${i.invoice_no}`}
+              className="cursor-pointer border-b border-border last:border-0 hover:bg-raised focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
             >
-              <td className={td}>
-                <Link
-                  to="/billing/invoices/$invoiceId"
-                  params={{ invoiceId: i.id }}
-                  className="inline-flex min-h-11 items-center font-semibold tabular-nums text-text underline-offset-4 hover:underline"
-                >
-                  {i.invoice_no}
-                </Link>
+              <td className={`${td} py-3 font-semibold tabular-nums text-text`}>
+                {i.invoice_no}
               </td>
               <td
                 className={`${td} whitespace-nowrap py-3 tabular-nums text-muted`}

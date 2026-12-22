@@ -4,7 +4,8 @@ import type { FormEvent } from 'react'
 
 import { Button } from '#/components/ui/Button'
 import { Alert } from '#/components/ui/Field'
-import { useCan } from '#/lib/auth/session'
+import { useCan, useSession } from '#/lib/auth/session'
+import { useRovingRows } from '#/lib/hooks/useRovingRows'
 import { friendlyError } from '#/features/patients/errors'
 import { DOC_TYPE_LABELS, formatBytes, formatDateTime } from '#/features/patients/format'
 import {
@@ -12,7 +13,7 @@ import {
   useEncounterDocuments,
   useUploadDocument,
 } from '#/features/patients/documents/api'
-import type { DocType } from '#/features/patients/types'
+import type { DocType, Document } from '#/features/patients/types'
 
 const DOC_TYPES: Array<DocType> = ['report', 'other']
 
@@ -30,6 +31,17 @@ export function VisitDocumentsSection({
   const canManage = useCan('documents.manage')
   const docs = useEncounterDocuments(encounterId)
   const [uploading, setUploading] = useState(false)
+  const session = useSession()
+  const powerModeOn = session.status === 'signed_in' && session.user.power_mode
+  const list = docs.data ?? []
+  const { current, registerRow, onKeyDown, setActive } = useRovingRows<
+    Document,
+    HTMLLIElement
+  >(
+    list,
+    (d) => void fetchDownloadLink(d.id).then((l) => window.open(l.url, '_blank', 'noopener')),
+    powerModeOn,
+  )
 
   if (!canView) {
     return (
@@ -41,8 +53,6 @@ export function VisitDocumentsSection({
       </section>
     )
   }
-
-  const list = docs.data ?? []
 
   return (
     <section aria-label="Lab results and scans" className="rounded-lg border border-border bg-panel p-5">
@@ -65,11 +75,21 @@ export function VisitDocumentsSection({
       ) : list.length === 0 && !uploading ? (
         <p className="mt-2 text-sm text-muted">Nothing attached to this visit yet.</p>
       ) : (
-        <ul className="mt-2 flex flex-col gap-2">
-          {list.map((d) => (
+        <ul className="mt-2 flex flex-col gap-2" aria-label="Attachments">
+          {list.map((d, index) => (
             <li
               key={d.id}
-              className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2"
+              ref={registerRow(index)}
+              tabIndex={index === current ? 0 : -1}
+              onKeyDown={(e) => onKeyDown(e, index)}
+              onFocus={() => setActive(index)}
+              onClick={() =>
+                void fetchDownloadLink(d.id).then((l) =>
+                  window.open(l.url, '_blank', 'noopener'),
+                )
+              }
+              aria-label={`Download ${d.original_filename}`}
+              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
             >
               <div>
                 <p className="text-sm text-text">{d.original_filename}</p>
@@ -78,13 +98,7 @@ export function VisitDocumentsSection({
                   {formatDateTime(d.created_at)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void fetchDownloadLink(d.id).then((l) => window.open(l.url, '_blank', 'noopener'))}
-                className="text-xs text-muted hover:text-text"
-              >
-                Download
-              </button>
+              <span className="text-xs text-muted">Download</span>
             </li>
           ))}
         </ul>

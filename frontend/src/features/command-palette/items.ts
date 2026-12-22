@@ -58,9 +58,9 @@ export function useActionItems(navigate: Navigate): Array<PaletteItem> {
           ? void navigate({
               to: '/patients/file/$accountId',
               params: { accountId },
-              search: { patient: patientId, tab: 'billing' },
+              search: { patient: patientId, tab: 'billing', intent: 'invoice' },
             })
-          : void navigate({ to: '/patients' }),
+          : void navigate({ to: '/patients', search: { intent: 'invoice' } }),
     })
   }
   if (canPay) {
@@ -76,9 +76,9 @@ export function useActionItems(navigate: Navigate): Array<PaletteItem> {
           ? void navigate({
               to: '/patients/file/$accountId',
               params: { accountId },
-              search: { patient: patientId, tab: 'billing' },
+              search: { patient: patientId, tab: 'billing', intent: 'payment' },
             })
-          : void navigate({ to: '/patients' }),
+          : void navigate({ to: '/patients', search: { intent: 'payment' } }),
     })
   }
   if (canStart) {

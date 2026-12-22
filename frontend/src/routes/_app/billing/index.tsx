@@ -12,8 +12,9 @@ import {
 } from '#/features/billing/api'
 import { providerName } from '#/features/billing/invoice'
 import { errorMessage } from '#/lib/api/errors'
-import { useCan } from '#/lib/auth/session'
+import { useCan, useSession } from '#/lib/auth/session'
 import type { ClaimFilter, DueFilter } from '#/features/billing/api'
+import type { InvoiceListItem } from '#/features/billing/types'
 
 /** Dates and ids only: nothing personal in the URL. */
 interface BillingSearch {
@@ -59,6 +60,8 @@ function BillingPage() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const canSearchPatients = useCan('patients.view')
+  const session = useSession()
+  const powerModeOn = session.status === 'signed_in' && session.user.power_mode
   const providers = useProviders()
   const [patientLabel, setPatientLabel] = useState<string | undefined>()
   const page = search.page ?? 1
@@ -220,7 +223,18 @@ function BillingPage() {
           aria-label="Invoices"
           className="rounded-lg border border-border bg-panel p-2 sm:p-4"
         >
-          <InvoiceTable items={data.items} caption="Invoices" showAccount />
+          <InvoiceTable
+            items={data.items}
+            caption="Invoices"
+            showAccount
+            powerModeOn={powerModeOn}
+            onOpen={(item: InvoiceListItem) =>
+              void navigate({
+                to: '/billing/invoices/$invoiceId',
+                params: { invoiceId: item.id },
+              })
+            }
+          />
           <nav
             aria-label="Pages"
             className="mt-3 flex flex-wrap items-center justify-between gap-3 px-2"

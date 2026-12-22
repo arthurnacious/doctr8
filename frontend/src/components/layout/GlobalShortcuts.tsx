@@ -166,9 +166,9 @@ export function GlobalShortcuts() {
         ? navigate({
             to: '/patients/file/$accountId',
             params: { accountId: ctx.accountId },
-            search: { patient: ctx.patientId, tab: 'billing' },
+            search: { patient: ctx.patientId, tab: 'billing', intent: 'invoice' },
           })
-        : navigate({ to: '/patients' }))
+        : navigate({ to: '/patients', search: { intent: 'invoice' } }))
     },
   )
   useShortcut(
@@ -187,9 +187,9 @@ export function GlobalShortcuts() {
         ? navigate({
             to: '/patients/file/$accountId',
             params: { accountId: ctx.accountId },
-            search: { patient: ctx.patientId, tab: 'billing' },
+            search: { patient: ctx.patientId, tab: 'billing', intent: 'payment' },
           })
-        : navigate({ to: '/patients' }))
+        : navigate({ to: '/patients', search: { intent: 'payment' } }))
     },
   )
 

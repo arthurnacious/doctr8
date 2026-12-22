@@ -21,12 +21,21 @@ import { useDebouncedValue } from '#/lib/hooks/useDebouncedValue'
 import { useShortcut, useShortcutScreen } from '#/lib/shortcuts/useShortcut'
 import type { PatientListItem, StatusFilter } from '#/features/patients/types'
 
+type PendingIntent = 'invoice' | 'payment'
+
 interface ListSearch {
   status?: StatusFilter
   page?: number
+  /** A create-shortcut's pending action, carried here until a file is opened. */
+  intent?: PendingIntent
 }
 
 const DEFAULT_SEARCH = { status: 'active', page: 1 } as const
+
+const INTENT_LABELS: Record<PendingIntent, string> = {
+  invoice: 'Pick a patient to invoice.',
+  payment: 'Pick a patient to record a payment for.',
+}
 
 export const Route = createFileRoute('/_app/patients/')({
   // Only the filter and page live in the URL; the search text may be a
@@ -35,6 +44,8 @@ export const Route = createFileRoute('/_app/patients/')({
     status:
       s.status === 'inactive' || s.status === 'all' ? s.status : undefined,
     page: Number(s.page) > 1 ? Math.floor(Number(s.page)) : undefined,
+    intent:
+      s.intent === 'invoice' || s.intent === 'payment' ? s.intent : undefined,
   }),
   // Keep URLs clean: defaults aren't written to the address bar.
   search: { middlewares: [stripSearchParams(DEFAULT_SEARCH)] },
@@ -49,8 +60,11 @@ const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
 ]
 
 function PatientList() {
-  const { status = DEFAULT_SEARCH.status, page = DEFAULT_SEARCH.page } =
-    Route.useSearch()
+  const {
+    status = DEFAULT_SEARCH.status,
+    page = DEFAULT_SEARCH.page,
+    intent,
+  } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [query, setQuery] = useListQuery()
   const canCreate = useCan('patients.manage')
@@ -82,7 +96,15 @@ function PatientList() {
     void navigate({
       to: '/patients/file/$accountId',
       params: { accountId: row.account_id },
-      search: { patient: row.patient_id },
+      search: intent
+        ? { patient: row.patient_id, tab: 'billing', intent }
+        : { patient: row.patient_id },
+    })
+
+  const clearIntent = () =>
+    void navigate({
+      search: (prev) => ({ ...prev, intent: undefined }),
+      replace: true,
     })
 
   const data = list.data
@@ -116,6 +138,22 @@ function PatientList() {
           )}
         </div>
       </header>
+
+      {intent && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-panel px-4 py-3 text-sm"
+        >
+          <span className="text-text">{INTENT_LABELS[intent]}</span>
+          <button
+            type="button"
+            onClick={clearIntent}
+            className="font-medium text-muted hover:text-text"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-col gap-4 md:flex-row md:items-end">
         <TextField

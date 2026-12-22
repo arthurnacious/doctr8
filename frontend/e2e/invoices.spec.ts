@@ -18,7 +18,7 @@ test.describe('invoices', () => {
     const logs = captureConsole(page)
     await openFileBilling(page, 'Lerato', /Lerato/)
     await expect(invoices(page)).toHaveCount(2)
-    await page.getByRole('link', { name: '2', exact: true }).click()
+    await page.getByRole('row', { name: 'Open invoice 2', exact: true }).click()
     await expect(page).toHaveURL(/\/billing\/invoices\/[0-9a-f-]+$/)
 
     const inv = page.getByRole('article', { name: 'Invoice 2' })
@@ -101,7 +101,7 @@ test.describe('invoices', () => {
 
   test('an open invoice updates when its claim changes', async ({ page }) => {
     await openFileBilling(page, 'dube', /Dube, Ayanda/)
-    await invoices(page).first().getByRole('link').click()
+    await invoices(page).first().click()
     const header = page
       .getByRole('article', { name: /^Invoice/ })
       .locator('header')

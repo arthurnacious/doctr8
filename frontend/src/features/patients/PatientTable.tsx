@@ -1,6 +1,4 @@
-import { useRef, useState } from 'react'
-
-import { nextRowIndex } from './keyboard'
+import { useRovingRows } from '#/lib/hooks/useRovingRows'
 import { formatDate, listName, medicalAidLabel } from './format'
 import type { PatientListItem } from './types'
 
@@ -18,25 +16,10 @@ interface Props {
  * it too. With power mode on, j/k are synonyms for Down/Up.
  */
 export function PatientTable({ rows, onOpen, caption, powerModeOn }: Props) {
-  const [active, setActive] = useState(0)
-  const rowRefs = useRef<Array<HTMLTableRowElement | null>>([])
-  const current = Math.min(active, Math.max(0, rows.length - 1))
-
-  function onKeyDown(
-    e: React.KeyboardEvent<HTMLTableRowElement>,
-    index: number,
-  ) {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      onOpen(rows[index])
-      return
-    }
-    const next = nextRowIndex(e.key, index, rows.length, powerModeOn)
-    if (next === null) return
-    e.preventDefault()
-    setActive(next)
-    rowRefs.current[next]?.focus()
-  }
+  const { current, registerRow, onKeyDown, setActive } = useRovingRows<
+    PatientListItem,
+    HTMLTableRowElement
+  >(rows, onOpen, powerModeOn)
 
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
@@ -71,9 +54,7 @@ export function PatientTable({ rows, onOpen, caption, powerModeOn }: Props) {
           {rows.map((r, i) => (
             <tr
               key={r.patient_id}
-              ref={(el) => {
-                rowRefs.current[i] = el
-              }}
+              ref={registerRow(i)}
               tabIndex={i === current ? 0 : -1}
               onKeyDown={(e) => onKeyDown(e, i)}
               onFocus={() => setActive(i)}

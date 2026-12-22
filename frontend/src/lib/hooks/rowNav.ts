@@ -1,7 +1,7 @@
 /**
- * Row navigation for lists: which row index a key moves focus to. `j`/`k`
- * are power-mode synonyms for Down/Up; `powerModeOn` gates them so a plain
- * keypress on a focused row doesn't hijack the letters for everyone else.
+ * Row navigation shared by every list: which row index a key moves focus
+ * to. `j`/`k` are power-mode synonyms for Down/Up; `powerModeOn` gates them
+ * so a plain keypress doesn't hijack the letters for everyone else.
  */
 export function nextRowIndex(
   key: string,

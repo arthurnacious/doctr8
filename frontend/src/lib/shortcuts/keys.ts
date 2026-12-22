@@ -88,6 +88,19 @@ export function matchesStep(
   return true
 }
 
+/**
+ * While typing, only this allow-list of shortcuts fires: open the palette,
+ * save, and sign/submit. Everything else — modifier combo or not — stays
+ * silent so it never clashes with text editing (Ctrl+A, Ctrl+Z, Ctrl+B in
+ * rich text, and so on). A shortcut can still opt in explicitly with
+ * `allowInInputs` for a case this list doesn't cover.
+ */
+export function isAllowedWhileTyping(step: ShortcutStep): boolean {
+  if (step.alt || step.shift) return false
+  if (step.mod) return step.key === 'k' || step.key === 's' || step.key === 'enter'
+  return step.key === 'escape'
+}
+
 function displayKey(key: string): string {
   return DISPLAY_KEYS[key] ?? (key.length === 1 ? key.toUpperCase() : key)
 }

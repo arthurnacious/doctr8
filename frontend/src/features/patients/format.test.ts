@@ -9,7 +9,6 @@ import {
   pageSummary,
   formatAddress,
 } from './format'
-import { nextRowIndex } from './keyboard'
 
 describe('patient formatting', () => {
   it('formats calendar dates without timezone drift', () => {
@@ -67,17 +66,5 @@ describe('addresses', () => {
       }),
     ).toBe('12 Long St, Durban, 4001')
     expect(formatAddress({ ...blank, suburb: '  ' })).toBeNull()
-  })
-})
-
-describe('row keyboard navigation', () => {
-  it('moves within bounds', () => {
-    expect(nextRowIndex('ArrowDown', 0, 3)).toBe(1)
-    expect(nextRowIndex('ArrowDown', 2, 3)).toBe(2)
-    expect(nextRowIndex('ArrowUp', 0, 3)).toBe(0)
-    expect(nextRowIndex('Home', 2, 3)).toBe(0)
-    expect(nextRowIndex('End', 0, 3)).toBe(2)
-    expect(nextRowIndex('a', 0, 3)).toBeNull()
-    expect(nextRowIndex('ArrowDown', 0, 0)).toBeNull()
   })
 })

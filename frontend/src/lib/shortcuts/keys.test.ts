@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   formatKeys,
   formatKeySteps,
+  isAllowedWhileTyping,
   isTypingTarget,
   matchesStep,
   parseKeys,
@@ -108,6 +109,39 @@ describe('formatKeys / formatKeySteps', () => {
   it('formats a chord as "then"', () => {
     expect(formatKeys('g d', false)).toBe('G then D')
     expect(formatKeySteps('g d', false)).toEqual(['G', 'D'])
+  })
+})
+
+describe('isAllowedWhileTyping', () => {
+  it('allows the palette, save and sign/submit combos', () => {
+    expect(isAllowedWhileTyping({ key: 'k', mod: true })).toBe(true)
+    expect(isAllowedWhileTyping({ key: 's', mod: true })).toBe(true)
+    expect(isAllowedWhileTyping({ key: 'enter', mod: true })).toBe(true)
+  })
+
+  it('allows plain Escape', () => {
+    expect(isAllowedWhileTyping({ key: 'escape' })).toBe(true)
+  })
+
+  it('rejects other modifier combos, even common editing shortcuts', () => {
+    expect(isAllowedWhileTyping({ key: 'a', mod: true })).toBe(false)
+    expect(isAllowedWhileTyping({ key: 'z', mod: true })).toBe(false)
+    expect(isAllowedWhileTyping({ key: 'b', mod: true })).toBe(false)
+  })
+
+  it('rejects a bare letter or digit', () => {
+    expect(isAllowedWhileTyping({ key: 'g' })).toBe(false)
+    expect(isAllowedWhileTyping({ key: '4' })).toBe(false)
+  })
+
+  it('rejects the allow-listed key with an extra modifier', () => {
+    expect(isAllowedWhileTyping({ key: 'k', mod: true, shift: true })).toBe(
+      false,
+    )
+    expect(isAllowedWhileTyping({ key: 'k', mod: true, alt: true })).toBe(
+      false,
+    )
+    expect(isAllowedWhileTyping({ key: 'escape', shift: true })).toBe(false)
   })
 })
 

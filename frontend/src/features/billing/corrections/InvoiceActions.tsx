@@ -113,12 +113,15 @@ export function InvoiceActions({
 export function AccountPayment({
   accountId,
   today,
+  autoOpen = false,
 }: {
   accountId: string
   today: string
+  /** Open the form straight away, e.g. from the "Record payment" shortcut. */
+  autoOpen?: boolean
 }) {
   const canPay = useCan('payments.manage')
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(autoOpen)
   const [receipt, setReceipt] = useState<Transaction | null>(null)
   if (!canPay) return null
   return (

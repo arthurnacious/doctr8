@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef } from 'react'
 
-import { isTypingTarget, matchesStep } from './keys'
+import { isAllowedWhileTyping, isTypingTarget, matchesStep } from './keys'
 import { listActiveShortcuts } from './registry'
 import type { RegisteredShortcut } from './types'
 
@@ -50,11 +50,15 @@ export function ShortcutListener({
 
       for (const entry of active) {
         if (entry.steps.length !== 1) continue
-        // A bare letter or punctuation key is ordinary typing; a modifier
-        // combo (like the save/sign and open-palette shortcuts) never is,
-        // so only plain, unmodified bindings need the explicit allow-list.
-        const plain = !entry.steps[0].mod
-        if (typing && plain && !entry.allowInInputs) continue
+        // While typing, only the allow-list (palette, save, sign/submit) or
+        // an explicit opt-in fires — everything else stays silent so it
+        // never steals a native editing shortcut.
+        if (
+          typing &&
+          !entry.allowInInputs &&
+          !isAllowedWhileTyping(entry.steps[0])
+        )
+          continue
         if (matchesStep(entry.steps[0], e)) {
           e.preventDefault()
           bufferRef.current = []

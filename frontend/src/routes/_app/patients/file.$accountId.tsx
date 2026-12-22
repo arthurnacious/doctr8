@@ -64,15 +64,21 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
+type Intent = 'invoice' | 'payment'
+
 interface FileSearch {
   patient?: string
   tab?: Tab
+  /** A pending action to run once this file (and its billing tab) is open. */
+  intent?: Intent
 }
 
 export const Route = createFileRoute('/_app/patients/file/$accountId')({
   validateSearch: (s: Record<string, unknown>): FileSearch => ({
     patient: typeof s.patient === 'string' ? s.patient : undefined,
     tab: TABS.some((t) => t.id === s.tab) ? (s.tab as Tab) : undefined,
+    intent:
+      s.intent === 'invoice' || s.intent === 'payment' ? s.intent : undefined,
   }),
   head: () => ({ meta: [{ title: 'Patient file · doctr8' }] }),
   component: PatientFilePage,
@@ -130,6 +136,11 @@ function PatientFilePage() {
   const tab: Tab = search.tab ?? 'details'
   const select = (next: FileSearch) =>
     void navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
+  const clearIntent = () =>
+    void navigate({
+      search: (prev) => ({ ...prev, intent: undefined }),
+      replace: true,
+    })
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
@@ -261,7 +272,13 @@ function PatientFilePage() {
                   personId={selected.person_id}
                 />
               )}
-              {tab === 'billing' && <BillingTab accountId={f.id} />}
+              {tab === 'billing' && (
+                <BillingTab
+                  accountId={f.id}
+                  intent={search.intent}
+                  onIntentConsumed={clearIntent}
+                />
+              )}
             </Tabs>
           </div>
           <MoveControl key={selected.patient_id} file={f} patient={selected} />
@@ -291,7 +308,15 @@ function useRecordRecentPatient(
 }
 
 /** Billing is per file (account): invoices and the statement cover everyone on it. */
-function BillingTab({ accountId }: { accountId: string }) {
+function BillingTab({
+  accountId,
+  intent,
+  onIntentConsumed,
+}: {
+  accountId: string
+  intent?: Intent
+  onIntentConsumed: () => void
+}) {
   const canView = useCan('billing.view')
   if (!canView) {
     return (
@@ -300,15 +325,31 @@ function BillingTab({ accountId }: { accountId: string }) {
       </p>
     )
   }
-  return <AccountBilling accountId={accountId} />
+  return (
+    <AccountBilling
+      accountId={accountId}
+      intent={intent}
+      onIntentConsumed={onIntentConsumed}
+    />
+  )
 }
 
-function AccountBilling({ accountId }: { accountId: string }) {
+function AccountBilling({
+  accountId,
+  intent,
+  onIntentConsumed,
+}: {
+  accountId: string
+  intent?: Intent
+  onIntentConsumed: () => void
+}) {
   const invoices = useAccountInvoices(accountId)
   const canInvoice = useCan('billing.manage')
   const drafts = useAccountDrafts(accountId)
   const create = useCreateDraft()
   const navigate = useNavigate()
+  const session = useSession()
+  const powerModeOn = session.status === 'signed_in' && session.user.power_mode
   const newInvoice = () =>
     create.mutate({ account_id: accountId }, {
       onSuccess: (d) =>
@@ -317,6 +358,17 @@ function AccountBilling({ accountId }: { accountId: string }) {
           params: { draftId: d.id },
         }),
     })
+
+  // A pending action carried here by URL, e.g. from the "New invoice"
+  // shortcut: consumed (and cleared from the URL) exactly once.
+  const consumedIntent = useRef<Intent | undefined>(undefined)
+  useEffect(() => {
+    if (!intent || consumedIntent.current === intent) return
+    consumedIntent.current = intent
+    onIntentConsumed()
+    if (intent === 'invoice' && canInvoice) newInvoice()
+  }, [intent, canInvoice])
+
   return (
     <div className="flex flex-col gap-4 py-2">
       <div className="flex flex-wrap items-center gap-3">
@@ -336,7 +388,11 @@ function AccountBilling({ accountId }: { accountId: string }) {
         </Link>
       </div>
       {create.isError && <Alert>{friendlyError(create.error)}</Alert>}
-      <AccountPayment accountId={accountId} today={todayInSA()} />
+      <AccountPayment
+        accountId={accountId}
+        today={todayInSA()}
+        autoOpen={intent === 'payment'}
+      />
       {(drafts.data?.length ?? 0) > 0 && (
         <section
           aria-labelledby="drafts-heading"
@@ -373,7 +429,17 @@ function AccountBilling({ accountId }: { accountId: string }) {
       ) : invoices.data.length === 0 ? (
         <p className="text-sm text-muted">No invoices on this file yet.</p>
       ) : (
-        <InvoiceTable items={invoices.data} caption="Invoices on this file" />
+        <InvoiceTable
+          items={invoices.data}
+          caption="Invoices on this file"
+          powerModeOn={powerModeOn}
+          onOpen={(item) =>
+            void navigate({
+              to: '/billing/invoices/$invoiceId',
+              params: { invoiceId: item.id },
+            })
+          }
+        />
       )}
     </div>
   )
