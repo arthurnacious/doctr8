@@ -7,8 +7,12 @@ import {
 
 import { api } from '#/lib/api/client'
 import type {
+  BankImportResult,
+  BankLine,
+  BankLineStatus,
   BulkStatementResult,
   BulkWriteOffResult,
+  CashUpSummary,
   CreditBalance,
   DebtorsFilter,
   DebtorsPage,
@@ -35,6 +39,10 @@ export const financeKeys = {
   debtors: (f: DebtorsFilter) => ['finance', 'debtors', f] as const,
   followUpsToday: () => ['finance', 'followups', 'today'] as const,
   billingSettings: () => ['finance', 'billing-settings'] as const,
+  cashup: (locationId: string, date: string | undefined) =>
+    ['finance', 'cashup', locationId, date] as const,
+  bankLines: (status: BankLineStatus | undefined) =>
+    ['finance', 'bank-lines', status] as const,
 }
 
 /** After any match/ignore/import: remittances, the queue and statements
@@ -145,6 +153,7 @@ export function useRefund() {
       method: string
       amount_cents: number
       reference?: string
+      location_id?: string
     }) => api('/refunds', { method: 'POST', json: body }),
     onSuccess: refresh,
   })
@@ -261,5 +270,75 @@ export function useUpdateWriteOffThreshold() {
       }),
     onSuccess: () =>
       void qc.invalidateQueries({ queryKey: financeKeys.billingSettings() }),
+  })
+}
+
+export function useCashUp(locationId: string, date: string | undefined) {
+  return useQuery({
+    queryKey: financeKeys.cashup(locationId, date),
+    queryFn: () =>
+      api<CashUpSummary>(
+        `/cashup?location_id=${locationId}${date ? `&date=${date}` : ''}`,
+      ),
+    enabled: !!locationId,
+  })
+}
+
+export function useCloseCashUp() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      location_id: string
+      business_date?: string
+      counted_cash_cents: number
+      counted_card_cents: number
+      counted_eft_cents: number
+      notes?: string
+    }) => api('/cashup/close', { method: 'POST', json: body }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ['finance', 'cashup'] }),
+  })
+}
+
+export function useBankLines(status?: BankLineStatus) {
+  return useQuery({
+    queryKey: financeKeys.bankLines(status),
+    queryFn: () =>
+      api<Array<BankLine>>(
+        `/bank-statement-lines${status ? `?status=${status}` : ''}`,
+      ),
+  })
+}
+
+export function useImportBankStatement() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<BankImportResult>('/bank-statements/import', { method: 'POST' }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ['finance', 'bank-lines'] }),
+  })
+}
+
+export function useMatchBankLine() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, transactionId }: { id: string; transactionId: string }) =>
+      api<BankLine>(`/bank-statement-lines/${id}/match`, {
+        method: 'POST',
+        json: { transaction_id: transactionId },
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ['finance', 'bank-lines'] }),
+  })
+}
+
+export function useIgnoreBankLine() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api<BankLine>(`/bank-statement-lines/${id}/ignore`, { method: 'POST' }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ['finance', 'bank-lines'] }),
   })
 }

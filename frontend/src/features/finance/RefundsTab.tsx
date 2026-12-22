@@ -1,7 +1,8 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 
 import { Alert, TextField } from '#/components/ui/Field'
 import { Button } from '#/components/ui/Button'
+import { useLocations } from '#/features/booking/api'
 import { formatRand } from '#/features/billing/money'
 import { td, th } from '#/features/billing/tables'
 import { useCan } from '#/lib/auth/session'
@@ -114,6 +115,12 @@ function RefundForm({
     (-balance.unallocated_cents / 100).toFixed(2),
   )
   const [reference, setReference] = useState('')
+  const locations = useLocations()
+  const multipleLocations = (locations.data?.length ?? 0) > 1
+  const singleLocationId =
+    locations.data?.length === 1 ? locations.data[0].id : undefined
+  const [locationId, setLocationId] = useState('')
+  const locationSelectId = useId()
   const refund = useRefund()
 
   return (
@@ -148,6 +155,29 @@ function RefundForm({
           value={reference}
           onChange={(e) => setReference(e.target.value)}
         />
+        {multipleLocations && (
+          <div>
+            <label
+              htmlFor={locationSelectId}
+              className="mb-1.5 block text-sm font-medium text-text"
+            >
+              Location (for cash-up)
+            </label>
+            <select
+              id={locationSelectId}
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className="block min-h-11 w-full rounded-lg border border-border bg-page px-3 text-base text-text"
+            >
+              <option value="">Choose a location…</option>
+              {locations.data?.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
       {refund.error && <Alert>{errorMessage(refund.error)}</Alert>}
       <div className="flex flex-wrap gap-3">
@@ -162,6 +192,7 @@ function RefundForm({
                 method,
                 amount_cents: cents,
                 reference: reference || undefined,
+                location_id: singleLocationId ?? (locationId || undefined),
               },
               { onSuccess: onDone },
             )

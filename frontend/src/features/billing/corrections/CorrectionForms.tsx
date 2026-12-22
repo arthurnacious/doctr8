@@ -3,12 +3,13 @@
  * changed. TanStack Form + zod; errors show once a field is touched or a
  * save is attempted; backend errors are shown in plain language.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { revalidateLogic, useStore } from '@tanstack/react-form'
 
 import { firstError, useAppForm } from '#/components/form/form'
 import { Button } from '#/components/ui/Button'
 import { Alert } from '#/components/ui/Field'
+import { useLocations } from '#/features/booking/api'
 import { ApiError, errorMessage } from '#/lib/api/errors'
 import { useAccountInvoices } from '../api'
 import { mapBackendError } from '../draft/model'
@@ -250,6 +251,12 @@ export function PaymentForm({
 }) {
   const pay = useRecordPayment()
   const ref = useFocusFirst()
+  const locations = useLocations()
+  const multipleLocations = (locations.data?.length ?? 0) > 1
+  const singleLocationId =
+    locations.data?.length === 1 ? locations.data[0].id : undefined
+  const [locationId, setLocationId] = useState('')
+  const locationSelectId = useId()
   const defaults: PaymentValues = {
     method: 'cash',
     amount:
@@ -266,7 +273,14 @@ export function PaymentForm({
     validators: { onDynamic: paymentSchema(today) },
     onSubmit: async ({ value }) => {
       const r = (await attempt(() =>
-        pay.mutateAsync(paymentRequest(value, accountId, invoice)),
+        pay.mutateAsync(
+          paymentRequest(
+            value,
+            accountId,
+            invoice,
+            singleLocationId ?? locationId,
+          ),
+        ),
       )) as Transaction | undefined
       if (r) onDone(r)
     },
@@ -317,6 +331,29 @@ export function PaymentForm({
             />
           )}
         </form.AppField>
+        {multipleLocations && (
+          <div>
+            <label
+              htmlFor={locationSelectId}
+              className="mb-1.5 block text-sm font-medium text-text"
+            >
+              Location (for cash-up)
+            </label>
+            <select
+              id={locationSelectId}
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className="block min-h-11 w-full rounded-lg border border-border bg-page px-3 text-base text-text"
+            >
+              <option value="">Choose a location…</option>
+              {locations.data?.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
       {invoice && (
         <form.AppField name="allocate">

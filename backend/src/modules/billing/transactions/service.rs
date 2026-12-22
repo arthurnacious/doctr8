@@ -69,6 +69,11 @@ impl TransactionsService {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         db::lock(&mut tx, p.account_id).await?;
         account(&mut tx, t, p.account_id).await?;
+        if let Some(loc) = p.location_id
+            && !repo::location_exists(&mut tx, t, loc).await?
+        {
+            return Err(AppError::NotFound("location"));
+        }
 
         let dues = repo::invoice_dues(&mut tx, t, p.account_id).await?;
         let (allocated, remainder) = match &p.allocations {
@@ -105,6 +110,7 @@ impl TransactionsService {
         n.notes = p.notes;
         n.entries = entries;
         n.receipt_no = Some(invoices::repository::next_number(&mut tx, t, "receipt").await?);
+        n.location_id = p.location_id;
         let id = post(&mut tx, t, actor.user_id, &n).await?;
 
         self.bus.publish(&mut tx, &Event::balance_changed(t, p.account_id)).await?;
@@ -122,6 +128,11 @@ impl TransactionsService {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         db::lock(&mut tx, r.account_id).await?;
         account(&mut tx, t, r.account_id).await?;
+        if let Some(loc) = r.location_id
+            && !repo::location_exists(&mut tx, t, loc).await?
+        {
+            return Err(AppError::NotFound("location"));
+        }
 
         let (_, _, unallocated) = repo::account_totals(&mut tx, t, r.account_id).await?;
         let dues = repo::invoice_dues(&mut tx, t, r.account_id).await?;
@@ -140,6 +151,7 @@ impl TransactionsService {
         n.payment_method = Some(r.method);
         n.reference = r.reference;
         n.notes = r.notes;
+        n.location_id = r.location_id;
         n.entries = allocated
             .into_iter()
             .map(|(invoice_id, cents)| Entry { invoice_id, bucket: Bucket::Patient, amount_cents: cents })

@@ -516,3 +516,98 @@ role) is a reasonable future addition but out of scope for this stage;
 defaulting to the creator is the one choice that makes the follow-up
 immediately useful without it, and the backend already supports assigning
 to someone else via the API if a later screen adds that.
+
+## 2026-12-22 — Cash-up is keyed on `locations`, not `service_centres`
+
+**Decision:** the new `transactions.location_id` (nullable) references
+`locations` (the booking/clinical "physical site" table, already used by
+`appointments`, `encounters` and `rooms`), not `service_centres` (the
+billing/claims "place of service" classification used on invoice lines).
+`PaymentRequest`/`RefundRequest` both grow an optional `location_id`; the
+frontend's payment and refund forms only show a location picker when a
+practice has more than one active location, and silently attach the one
+location a single-site practice has.
+
+**Why:** "cash-up" is reception counting a physical till, which maps to
+where staff and patients actually are (`locations`), not to how a line is
+coded for a medical aid claim (`service_centres`) — an invoice's service
+centre can differ per line and isn't reachable from a payment at all
+(a payment isn't tied to one invoice). Nothing in the codebase linked
+`transactions` to any location before this stage; grepping every
+migration confirmed it. Making the field required would have broken
+every existing payment-posting test and fixture across the whole e2e
+suite for no real benefit, so it stays optional both in the API and the
+UI.
+
+## 2026-12-22 — Cash-up variance is a stored fact, not a posted journal
+
+**Decision:** `cash_ups` holds `expected_*_cents` (computed from
+`transactions` at close time) and `counted_*_cents` (what reception
+typed in) and `variance_cents` as plain columns; closing a cash-up never
+calls `TransactionsService::journal` or posts any new transaction.
+
+**Why:** every `transactions` row needs an `account_id` — a till variance
+isn't owed by or to any one patient, there's no "practice account" to
+attach it to. `transactions` is also immutable once posted (a DB trigger
+forbids UPDATE/DELETE), so a cash-up can't be modeled as "mark these
+transactions as counted" either; it has to be its own row. One close per
+location per day is enforced by a unique constraint
+(`cash_ups_date_uq`), serialised with the same `pg_advisory_xact_lock`
+pattern `transactions` posting already uses, keyed on the location id.
+
+## 2026-12-22 — Bank reconciliation only reconciles money coming in
+
+**Decision:** `cashup::provider::BankStatementSource` (stub:
+`StubBankStatementSource`) only echoes back `patient_payment` and
+`remittance` transactions as deposit lines, and `bank_statement_lines`
+rejects a zero-or-negative `amount_cents` by constraint. Refunds (money
+going back out) are not part of this stage's reconciliation.
+
+**Why:** matches the brief's stub-and-document approach used for
+`SwitchProvider` and `RemittanceSource`: the trait's job is "what would a
+bank statement contain", and a deposit-only first cut covers the common
+case (checking that payments actually hit the bank) without inventing a
+signed-amount model the rest of the schema doesn't need yet. A later
+source implementation (real OFX/CSV import) can widen `BankLine` to carry
+sign without changing the trait's shape.
+
+## 2026-12-22 — A bank line matches at most one transaction, ambiguity is left for a person
+
+**Decision:** `cashup::repository::find_by_reference`/`find_by_amount_date`
+only return a candidate when the query finds *exactly one* unreconciled
+transaction; zero or several candidates both fall through to "unmatched".
+A `UNIQUE` index (`bank_statement_lines_matched_txn_uq`, partial on
+`status = 'matched'`) stops a transaction being linked to two lines even
+by two separate manual matches.
+
+**Why:** the same principle `era`'s claim-matching cascade already uses —
+guessing a wrong match (two same-amount, same-day payments transposed) is
+worse than leaving it in the review queue. Reference is tried before
+amount+date, same order as `era`.
+
+## 2026-12-22 — Manual bank match has no transaction picker yet
+
+**Decision:** the frontend's manual-match form for an unmatched bank line
+is a single "Transaction ID" text field, not a search-and-pick UI (unlike
+`era`'s manual match, which searches accounts by name). The id has to be
+read off the Payments list or a statement.
+
+**Why:** a transaction search endpoint/UI is a reasonable follow-up but a
+new piece of surface area on its own; this stage's e2e and Playwright
+coverage exercise the real matching logic (reference, amount+date,
+ambiguity, double-matching) through the API and through auto-match, which
+is where the actual risk is. Named here as the gap a later screen should
+close, same as the debtors follow-up assignee picker.
+
+## 2026-12-22 — One `cashup.manage` permission for both cash-up and banking
+
+**Decision:** a single new permission (`cashup.manage`) gates closing a
+cash-up, importing a bank statement, and matching/ignoring a bank line,
+rather than two separate permissions.
+
+**Why:** both are "finance back-office" actions typically done by the
+same role (a practice manager or senior reception), and the brief's own
+stage groups them together ("daily cash-up and bank reconciliation" is
+one commit). Matches how `debtors.manage` already covers several related
+actions (statements, write-off is `journals.manage` since it's a real
+posting; follow-ups) rather than one permission per endpoint.

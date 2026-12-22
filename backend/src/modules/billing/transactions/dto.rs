@@ -152,6 +152,10 @@ pub struct NewTransaction {
     pub reverses_transaction_id: Option<Uuid>,
     /// Patient payments only: the practice's receipt number.
     pub receipt_no: Option<i64>,
+    /// Which location took the money, for cash-up. Optional: not every
+    /// payment is captured at a physical location, and existing rows have
+    /// none.
+    pub location_id: Option<Uuid>,
     pub entries: Vec<Entry>,
 }
 
@@ -172,6 +176,7 @@ impl NewTransaction {
             reason_type_id: None,
             reverses_transaction_id: None,
             receipt_no: None,
+            location_id: None,
             entries: Vec::new(),
         }
     }
@@ -285,6 +290,9 @@ pub struct PaymentRequest {
     /// on the account as credit.
     #[serde(default)]
     pub allocations: Option<Vec<Allocation>>,
+    /// Which location took the payment, for cash-up.
+    #[serde(default)]
+    pub location_id: Option<Uuid>,
 }
 
 pub struct ValidPayment {
@@ -295,6 +303,7 @@ pub struct ValidPayment {
     pub reference: Option<String>,
     pub notes: Option<String>,
     pub allocations: Option<Vec<Allocation>>,
+    pub location_id: Option<Uuid>,
 }
 
 impl PaymentRequest {
@@ -314,6 +323,7 @@ impl PaymentRequest {
             reference: reference(self.reference.as_deref())?,
             notes: validation::optional_text("notes", self.notes.as_deref(), 500)?,
             allocations,
+            location_id: self.location_id,
         })
     }
 }
@@ -329,6 +339,9 @@ pub struct RefundRequest {
     pub reference: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    /// Which location paid the refund out, for cash-up.
+    #[serde(default)]
+    pub location_id: Option<Uuid>,
 }
 
 pub struct ValidRefund {
@@ -338,6 +351,7 @@ pub struct ValidRefund {
     pub amount_cents: i64,
     pub reference: Option<String>,
     pub notes: Option<String>,
+    pub location_id: Option<Uuid>,
 }
 
 impl RefundRequest {
@@ -349,6 +363,7 @@ impl RefundRequest {
             amount_cents: amount("amount_cents", self.amount_cents)?,
             reference: reference(self.reference.as_deref())?,
             notes: validation::optional_text("notes", self.notes.as_deref(), 500)?,
+            location_id: self.location_id,
         })
     }
 }

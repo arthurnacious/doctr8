@@ -86,6 +86,7 @@ define_permissions! {
     ClinicalNotesWrite => "clinical_notes.write" : "Write and sign consultation notes, record vitals, manage allergies and chronic conditions",
     PrescriptionsPrescribe => "prescriptions.prescribe" : "Prescribe medicines and print a prescription",
     DebtorsManage => "debtors.manage" : "Send statements and manage debtor follow-ups",
+    CashupManage => "cashup.manage" : "Close daily cash-ups and import and match bank statements",
 }
 
 impl Serialize for Permission {

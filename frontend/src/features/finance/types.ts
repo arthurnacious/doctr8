@@ -159,3 +159,55 @@ export interface FollowUp {
 export interface PracticeBillingSettings {
   small_balance_write_off_threshold_cents: number
 }
+
+/** Daily cash-up per location, and bank statement import/reconciliation
+ * (backend/src/modules/billing/cashup). */
+export interface MethodTotals {
+  cash_cents: number
+  card_cents: number
+  eft_cents: number
+}
+
+export interface CashUp {
+  id: string
+  location_id: string
+  business_date: string
+  counted_cash_cents: number
+  counted_card_cents: number
+  counted_eft_cents: number
+  expected_cash_cents: number
+  expected_card_cents: number
+  expected_eft_cents: number
+  variance_cents: number
+  notes: string | null
+  closed_at: string
+}
+
+export interface CashUpSummary {
+  location_id: string
+  business_date: string
+  expected: MethodTotals
+  closed: CashUp | null
+}
+
+export type BankLineStatus = 'matched' | 'unmatched' | 'ignored'
+
+export interface BankLine {
+  id: string
+  bank_statement_id: string
+  statement_reference: string
+  txn_date: string
+  amount_cents: number
+  reference: string | null
+  description: string
+  status: BankLineStatus
+  matched_transaction_id: string | null
+  created_at: string
+}
+
+export interface BankImportResult {
+  bank_statement_id: string
+  lines_imported: number
+  lines_matched: number
+  lines_unmatched: number
+}

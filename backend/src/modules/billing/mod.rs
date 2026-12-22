@@ -10,10 +10,13 @@
 //! * `statements`   — account statement as of a date, with ageing
 //! * `debtors`       — the practice-wide ageing list, bulk write-off,
 //!   bulk statement sending and follow-ups
+//! * `cashup`        — daily cash-up per location, and bank statement
+//!   import and reconciliation
 //!
 //! Money is integer cents (`i64`) everywhere. Posted money is never edited
 //! or deleted; corrections are new transactions.
 
+pub mod cashup;
 pub mod claims;
 pub mod debtors;
 pub mod drafts;
@@ -48,6 +51,7 @@ pub fn router() -> Router<AppState> {
         .merge(era::router())
         .merge(statements::router())
         .merge(debtors::router())
+        .merge(cashup::router())
 }
 
 #[cfg(test)]

@@ -37,6 +37,7 @@ export const PERMISSIONS = [
   'clinical_notes.write',
   'prescriptions.prescribe',
   'debtors.manage',
+  'cashup.manage',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

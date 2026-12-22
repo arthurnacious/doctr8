@@ -9,8 +9,8 @@ pub async fn insert_transaction(conn: &mut PgConnection, tenant_id: Uuid, t: &Ne
         "INSERT INTO transactions
                 (tenant_id, account_id, kind, txn_date, amount_cents, payment_method, reference, notes,
                  invoice_id, claim_id, credit_note_id, remittance_id, reason_type_id, reverses_transaction_id, created_by,
-                 receipt_no)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                 receipt_no, location_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          RETURNING id",
     )
     .bind(tenant_id)
@@ -29,6 +29,7 @@ pub async fn insert_transaction(conn: &mut PgConnection, tenant_id: Uuid, t: &Ne
     .bind(t.reverses_transaction_id)
     .bind(by)
     .bind(t.receipt_no)
+    .bind(t.location_id)
     .fetch_one(conn)
     .await
 }
@@ -396,6 +397,14 @@ pub async fn list_credit_balances(conn: &mut PgConnection, tenant_id: Uuid, limi
 pub async fn scheme_exists(conn: &mut PgConnection, scheme_id: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM medical_schemes WHERE id = $1 AND is_active)")
         .bind(scheme_id)
+        .fetch_one(conn)
+        .await
+}
+
+pub async fn location_exists(conn: &mut PgConnection, tenant_id: Uuid, location_id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM locations WHERE tenant_id = $1 AND id = $2 AND is_active)")
+        .bind(tenant_id)
+        .bind(location_id)
         .fetch_one(conn)
         .await
 }

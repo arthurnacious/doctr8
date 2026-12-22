@@ -137,6 +137,7 @@ export function paymentRequest(
   v: PaymentValues,
   accountId: string,
   invoice?: { id: string; patient_due_cents: number },
+  locationId?: string,
 ) {
   const cents = parseRand(v.amount) ?? 0
   const toInvoice =
@@ -149,6 +150,7 @@ export function paymentRequest(
     amount_cents: cents,
     reference: v.reference.trim() || undefined,
     txn_date: v.txn_date,
+    location_id: locationId || undefined,
     allocations:
       toInvoice > 0
         ? [{ invoice_id: invoice!.id, amount_cents: toInvoice }]

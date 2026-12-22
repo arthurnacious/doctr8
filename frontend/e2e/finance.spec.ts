@@ -220,5 +220,10 @@ test.describe('finance', () => {
     await expect(
       page.getByRole('button', { name: 'Write off small balances' }),
     ).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Cash-up & Banking' }).click()
+    await expect(page).toHaveURL(/tab=cashup/)
+    await expect(
+      page.getByRole('button', { name: 'Import bank statement' }),
+    ).toHaveCount(0)
   })
 })

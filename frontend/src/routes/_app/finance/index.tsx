@@ -1,19 +1,27 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
+import { CashupTab } from '#/features/finance/CashupTab'
 import { DebtorsTab } from '#/features/finance/DebtorsTab'
 import { PaymentsTab } from '#/features/finance/PaymentsTab'
 import { RefundsTab } from '#/features/finance/RefundsTab'
 import { RemittancesTab } from '#/features/finance/RemittancesTab'
 import type { DebtorsSearch } from '#/features/finance/DebtorsTab'
 
-type Tab = 'remittances' | 'payments' | 'refunds' | 'debtors'
-const TAB_IDS: Array<Tab> = ['remittances', 'payments', 'refunds', 'debtors']
+type Tab = 'remittances' | 'payments' | 'refunds' | 'debtors' | 'cashup'
+const TAB_IDS: Array<Tab> = [
+  'remittances',
+  'payments',
+  'refunds',
+  'debtors',
+  'cashup',
+]
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'remittances', label: 'Remittances' },
   { id: 'payments', label: 'Payments' },
   { id: 'refunds', label: 'Refunds' },
   { id: 'debtors', label: 'Debtors' },
+  { id: 'cashup', label: 'Cash-up & Banking' },
 ]
 
 interface FinanceSearch extends DebtorsSearch {
@@ -81,6 +89,7 @@ function FinancePage() {
           }
         />
       )}
+      {activeTab === 'cashup' && <CashupTab />}
     </div>
   )
 }

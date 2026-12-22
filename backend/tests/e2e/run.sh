@@ -47,7 +47,7 @@ curl -sf "127.0.0.1:$API_PORT/health" >/dev/null || { echo "API did not start:";
 
 set +e
 status=0
-for suite in access people billing documents consent booking reporting clinical; do
+for suite in access people billing documents consent booking reporting clinical cashup; do
   echo "##### $suite"
   "$ROOT/tests/e2e/$suite.sh" "http://127.0.0.1:$API_PORT" "$PSQL" | tee "$WORK/$suite.result"
   grep -q 'RESULT: .* 0 failed' "$WORK/$suite.result" || status=1

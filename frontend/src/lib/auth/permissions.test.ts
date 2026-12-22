@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { PERMISSIONS, parsePermissions, satisfies } from './permissions'
 
 describe('permissions', () => {
-  it('mirrors the 34 API permissions', () => {
-    expect(PERMISSIONS).toHaveLength(34)
-    expect(new Set(PERMISSIONS).size).toBe(34)
+  it('mirrors the 35 API permissions', () => {
+    expect(PERMISSIONS).toHaveLength(35)
+    expect(new Set(PERMISSIONS).size).toBe(35)
   })
 
   it('drops keys this build does not know', () => {
