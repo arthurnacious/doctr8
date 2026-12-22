@@ -45,7 +45,7 @@ test.describe('printable invoice', () => {
     await expect(header).toContainText('Practice A')
     await expect(header).toContainText('Lerato Statement (dependant 00)')
     await expect(header).toContainText('STM-1')
-    await expect(header).toContainText('Claim accepted')
+    await expect(header).toContainText('Claim partly paid')
     await expect(header).toContainText('AUTH77')
     await expect(
       inv.getByRole('table', { name: 'Invoice lines' }),

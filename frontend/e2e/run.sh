@@ -144,7 +144,19 @@ inv() { api POST /invoices "$(jq -nc --arg a "$STM_ACC" --arg p "$STM_PAT" --arg
   '{account_id:$a, patient_id:$p, treating_provider_id:$d, service_centre_id:$c, lines:$lines} + $extra')" | jq -r .id; }
 OLD=$(inv '[{"tariff_code":"0190","unit_price_cents":52000,"icd10_codes":["J06.9"]}]' "{\"invoice_date\":\"$(sa_date '100 days ago')\"}")
 NEW=$(inv "[{\"tariff_code\":\"0191\",\"unit_price_cents\":39000,\"modifiers\":[\"0018\"],\"icd10_codes\":[\"J06.9\",\"Z00.0\"],\"assistant_provider_id\":\"$ASSIST\"},{\"nappi_code\":\"716541001\",\"quantity\":\"2\",\"unit_price_cents\":1250,\"icd10_codes\":[\"J06.9\"]}]" "{\"referring_provider_id\":\"$REF\",\"authorisation_number\":\"AUTH 77\"}")
-api POST /invoices/$OLD/claims '{}' >/dev/null; api POST /invoices/$NEW/claims '{}' >/dev/null
+# A claim is auto-created (as draft) the moment each invoice is posted.
+# Walked straight to accepted at the database level: this is fixture data
+# for the UI, not an exercise of the claims validation/submission flow
+# (that's covered in backend/tests/e2e/billing.sh) — which matters here
+# because NEW's assistant-provider line has no modifier 0009 on it.
+OLD_CLAIM=$(curl -sf "$API/invoices/$OLD" -H "authorization: Bearer $TA" | jq -r '.claims[0].id')
+NEW_CLAIM=$(curl -sf "$API/invoices/$NEW" -H "authorization: Bearer $TA" | jq -r '.claims[0].id')
+psql "$TEST_DATABASE_URL" -q -c "
+  UPDATE claims SET status = 'ready' WHERE id IN ('$OLD_CLAIM', '$NEW_CLAIM');
+  UPDATE claims SET status = 'submitted', submitted_date = current_date, switch_reference = 'E2E-SEED'
+    WHERE id IN ('$OLD_CLAIM', '$NEW_CLAIM');
+  UPDATE claims SET status = 'acknowledged' WHERE id IN ('$OLD_CLAIM', '$NEW_CLAIM');
+  UPDATE claims SET status = 'accepted' WHERE id IN ('$OLD_CLAIM', '$NEW_CLAIM');"
 RA=$(api POST /remittances "{\"scheme_id\":\"$SCHEME\",\"reference\":\"RA-E2E\",\"received_date\":\"$(sa_date today)\",\"total_cents\":82000}" | jq -r .id)
 api POST /remittances/$RA/allocations "{\"account_id\":\"$STM_ACC\",\"lines\":[{\"invoice_id\":\"$OLD\",\"amount_cents\":52000},{\"invoice_id\":\"$NEW\",\"amount_cents\":30000}]}" >/dev/null
 api POST /liability-transfers "{\"invoice_id\":\"$NEW\",\"from\":\"medical_aid\",\"amount_cents\":9000,\"notes\":\"co-payment\"}" >/dev/null

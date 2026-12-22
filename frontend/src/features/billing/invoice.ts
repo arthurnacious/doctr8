@@ -2,10 +2,15 @@
 import type { ClaimStatus, InvoiceLine, Provider } from './types'
 
 export const CLAIM_LABELS: Record<ClaimStatus, string> = {
+  draft: 'Claim pending',
+  ready: 'Claim pending',
   submitted: 'Claim submitted',
+  acknowledged: 'Claim submitted',
   accepted: 'Claim accepted',
-  rejected: 'Claim rejected',
+  partly_paid: 'Claim partly paid',
   paid: 'Claim paid',
+  rejected: 'Claim rejected',
+  reversed: 'Claim reversed',
 }
 
 export function claimLabel(status: ClaimStatus | null | undefined): string {

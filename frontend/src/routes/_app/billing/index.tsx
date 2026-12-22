@@ -31,10 +31,15 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 const STATUSES: Array<DueFilter> = ['outstanding', 'settled']
 const CLAIMS: Array<ClaimFilter> = [
   'none',
+  'draft',
+  'ready',
   'submitted',
+  'acknowledged',
   'accepted',
-  'rejected',
+  'partly_paid',
   'paid',
+  'rejected',
+  'reversed',
 ]
 
 export const Route = createFileRoute('/_app/billing/')({
@@ -183,10 +188,15 @@ function BillingPage() {
           >
             <option value="">Any</option>
             <option value="none">Not claimed</option>
+            <option value="draft">Draft</option>
+            <option value="ready">Ready</option>
             <option value="submitted">Submitted</option>
+            <option value="acknowledged">Acknowledged</option>
             <option value="accepted">Accepted</option>
-            <option value="rejected">Rejected</option>
+            <option value="partly_paid">Partly paid</option>
             <option value="paid">Paid</option>
+            <option value="rejected">Rejected</option>
+            <option value="reversed">Reversed</option>
           </select>
         </div>
         {canSearchPatients && (

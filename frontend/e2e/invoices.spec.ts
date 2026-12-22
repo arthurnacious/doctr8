@@ -33,7 +33,7 @@ test.describe('invoices', () => {
     )
     await expect(header).toContainText('Dr Referrer · Pr 7654321')
     await expect(header).toContainText('AUTH77')
-    await expect(header).toContainText('Claim accepted')
+    await expect(header).toContainText('Claim partly paid')
 
     const lines = inv.getByRole('table', { name: 'Invoice lines' })
     await expect(lines.locator('tbody tr')).toHaveCount(2)
@@ -69,7 +69,7 @@ test.describe('invoices', () => {
     await expect(page).toHaveURL(/status=settled/)
 
     await page.getByLabel('Status').selectOption('')
-    await page.getByLabel('Claim').selectOption('none')
+    await page.getByLabel('Claim').selectOption('draft')
     await expect(invoices(page)).toHaveCount(2)
     await expect(invoices(page).filter({ hasText: 'Dube' })).toHaveCount(2)
 
@@ -105,17 +105,21 @@ test.describe('invoices', () => {
     const header = page
       .getByRole('article', { name: /^Invoice/ })
       .locator('header')
-    await expect(header).toContainText('Not claimed')
+    // A medical aid invoice gets a draft claim the moment it's posted.
+    await expect(header).toContainText('Claim pending')
     const invoiceId = page.url().split('/invoices/')[1]
 
     const { api, headers } = await apiAs('owner@e2e.test', 'Practice A')
-    const r = await api.post(`/invoices/${invoiceId}/claims`, {
+    const invoiceRes = await api.get(`/invoices/${invoiceId}`, { headers })
+    const claimId = (await invoiceRes.json()).claims[0].id as string
+    await api.post(`/claims/${claimId}/validate`, { headers, data: {} })
+    const r = await api.post(`/claims/${claimId}/submit`, {
       headers,
       data: {},
     })
     expect(r.ok()).toBe(true)
     await api.dispose()
 
-    await expect(header).toContainText('Claim submitted')
+    await expect(header).toContainText('Claim accepted')
   })
 })

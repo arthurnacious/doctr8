@@ -1,7 +1,8 @@
 //! Billing & statements.
 //!
 //! * `providers`    — doctors named on invoices, and service centres
-//! * `invoices`     — invoices, lines, credit notes, claims
+//! * `invoices`     — invoices, lines and credit notes
+//! * `claims`       — the medical aid claim lifecycle and switch submission
 //! * `drafts`       — invoices being prepared (editable until finalised)
 //! * `transactions` — the money ledger: payments, refunds, remittances,
 //!   journals, liability transfers, reversals
@@ -10,6 +11,7 @@
 //! Money is integer cents (`i64`) everywhere. Posted money is never edited
 //! or deleted; corrections are new transactions.
 
+pub mod claims;
 pub mod drafts;
 pub mod invoices;
 pub mod providers;
@@ -35,6 +37,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .merge(providers::router())
         .merge(invoices::router())
+        .merge(claims::router())
         .merge(drafts::router())
         .merge(transactions::router())
         .merge(statements::router())

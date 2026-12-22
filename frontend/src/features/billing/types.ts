@@ -141,7 +141,16 @@ export interface Statement {
 // Invoices (backend/src/modules/billing/invoices)
 // -----------------------------------------------------------------------------
 
-export type ClaimStatus = 'submitted' | 'accepted' | 'rejected' | 'paid'
+export type ClaimStatus =
+  | 'draft'
+  | 'ready'
+  | 'submitted'
+  | 'acknowledged'
+  | 'accepted'
+  | 'partly_paid'
+  | 'paid'
+  | 'rejected'
+  | 'reversed'
 
 /** One row of POST /invoices/search and GET /accounts/{id}/invoices. */
 export interface InvoiceListItem {
@@ -186,8 +195,10 @@ export interface Claim {
   account_id: string
   status: ClaimStatus
   claimed_cents: number
-  submitted_date: string
+  submitted_date: string | null
   status_reason: string | null
+  switch_reference: string | null
+  resubmission_of: string | null
   updated_at: string
 }
 

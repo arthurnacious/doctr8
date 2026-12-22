@@ -12,6 +12,7 @@ use crate::{
     },
     modules::{
         billing::{
+            claims::dto::ClaimResponse,
             providers::dto::place_of_service,
             statements::dto::{StatementLine, StatementMedicalAid, StatementPractice},
             transactions::dto::MAX_AMOUNT_CENTS,
@@ -252,103 +253,6 @@ fn prefixed(path: &str, err: AppError) -> AppError {
     }
 }
 
-// --- claims ----------------------------------------------------------------------
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ClaimStatus {
-    Submitted,
-    Accepted,
-    Rejected,
-    Paid,
-}
-
-impl ClaimStatus {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Submitted => "submitted",
-            Self::Accepted => "accepted",
-            Self::Rejected => "rejected",
-            Self::Paid => "paid",
-        }
-    }
-
-    pub fn from_db(s: &str) -> anyhow::Result<Self> {
-        Ok(match s {
-            "submitted" => Self::Submitted,
-            "accepted" => Self::Accepted,
-            "rejected" => Self::Rejected,
-            "paid" => Self::Paid,
-            other => anyhow::bail!("unknown claim status {other}"),
-        })
-    }
-
-    /// Mirrors app.claims_status() in migrations/0003.
-    pub const fn can_become(self, next: Self) -> bool {
-        matches!(
-            (self, next),
-            (Self::Submitted, Self::Accepted | Self::Rejected | Self::Paid) | (Self::Accepted, Self::Paid | Self::Rejected)
-        )
-    }
-
-    pub const fn is_open(self) -> bool {
-        matches!(self, Self::Submitted | Self::Accepted)
-    }
-}
-
-/// Where an open claim goes once the scheme has paid something and
-/// `medical_aid_due_after` is still owed by the scheme.
-pub fn claim_status_after_payment(current: ClaimStatus, medical_aid_due_after: i64) -> Option<ClaimStatus> {
-    if !current.is_open() {
-        return None;
-    }
-    if medical_aid_due_after <= 0 {
-        Some(ClaimStatus::Paid)
-    } else if current == ClaimStatus::Submitted {
-        Some(ClaimStatus::Accepted)
-    } else {
-        None
-    }
-}
-
-#[derive(Deserialize)]
-pub struct SubmitClaimRequest {
-    #[serde(default)]
-    pub submitted_date: Option<NaiveDate>,
-    /// Defaults to what the medical aid currently owes on the invoice.
-    #[serde(default)]
-    pub claimed_cents: Option<i64>,
-}
-
-#[derive(Deserialize)]
-pub struct ClaimStatusRequest {
-    pub status: ClaimStatus,
-    /// e.g. the scheme's rejection reason. No patient details.
-    #[serde(default)]
-    pub reason: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub struct ClaimsFilter {
-    #[serde(default)]
-    pub status: Option<ClaimStatus>,
-    #[serde(default)]
-    pub limit: Option<i64>,
-}
-
-#[derive(Serialize, sqlx::FromRow)]
-pub struct ClaimResponse {
-    pub id: Uuid,
-    pub invoice_id: Uuid,
-    pub invoice_no: i64,
-    pub account_id: Uuid,
-    pub status: String,
-    pub claimed_cents: i64,
-    pub submitted_date: NaiveDate,
-    pub status_reason: Option<String>,
-    pub updated_at: DateTime<Utc>,
-}
-
 // --- credit notes ----------------------------------------------------------------
 
 #[derive(Deserialize)]
@@ -521,20 +425,30 @@ pub enum DueFilter {
 pub enum ClaimFilter {
     /// Never claimed (e.g. private accounts).
     None,
+    Draft,
+    Ready,
     Submitted,
+    Acknowledged,
     Accepted,
-    Rejected,
+    PartlyPaid,
     Paid,
+    Rejected,
+    Reversed,
 }
 
 impl ClaimFilter {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::None => "none",
+            Self::Draft => "draft",
+            Self::Ready => "ready",
             Self::Submitted => "submitted",
+            Self::Acknowledged => "acknowledged",
             Self::Accepted => "accepted",
-            Self::Rejected => "rejected",
+            Self::PartlyPaid => "partly_paid",
             Self::Paid => "paid",
+            Self::Rejected => "rejected",
+            Self::Reversed => "reversed",
         }
     }
 }
@@ -796,30 +710,6 @@ mod tests {
         assert!(validate(v).is_err());
     }
 
-    #[test]
-    fn claim_transitions_match_the_database() {
-        use ClaimStatus::*;
-        let all = [Submitted, Accepted, Rejected, Paid];
-        let allowed = [(Submitted, Accepted), (Submitted, Rejected), (Submitted, Paid), (Accepted, Paid), (Accepted, Rejected)];
-        for from in all {
-            for to in all {
-                assert_eq!(from.can_become(to), allowed.contains(&(from, to)), "{from:?} -> {to:?}");
-            }
-            assert_eq!(ClaimStatus::from_db(from.as_str()).unwrap(), from);
-        }
-        assert!(Submitted.is_open() && Accepted.is_open() && !Rejected.is_open() && !Paid.is_open());
-    }
-
-    #[test]
-    fn claim_status_follows_payment() {
-        use ClaimStatus::*;
-        assert_eq!(claim_status_after_payment(Submitted, 0), Some(Paid));
-        assert_eq!(claim_status_after_payment(Submitted, 1500), Some(Accepted), "part-paid implies accepted");
-        assert_eq!(claim_status_after_payment(Accepted, 1500), None);
-        assert_eq!(claim_status_after_payment(Accepted, -10), Some(Paid));
-        assert_eq!(claim_status_after_payment(Rejected, 0), None, "closed claims are left alone");
-        assert_eq!(claim_status_after_payment(Paid, 0), None);
-    }
 
     #[test]
     fn credit_note_request_rules() {

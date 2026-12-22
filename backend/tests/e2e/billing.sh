@@ -89,6 +89,11 @@ req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Zanel
 PRIV=$(j .id); ZANELE=$(j '.patients[0].patient_id')
 req POST /patient-files "$T" "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"Bongani\",\"last_name\":\"Mthembu\",\"address_line1\":\"12 Long St\",\"city\":\"Durban\",\"postal_code\":\"4001\"}}}],\"guarantor\":{\"patient\":0},\"medical_aid\":{\"new\":{\"scheme_id\":\"$SCHEME\",\"plan_id\":\"$PLAN\",\"membership_number\":\"BH-100\",\"main_member\":{\"patient\":0}}}}"
 MA=$(j .id); BONGANI=$(j '.patients[0].patient_id')
+# Created here, before the WS probes start listening below: a patient-file
+# change is tenant-wide and reception (patients.view) would otherwise see it,
+# breaking the "no billing events reach reception" assertion further down.
+req POST /patient-files "$T" "{\"patients\":[{\"person\":{\"new\":{\"first_name\":\"Sipho\",\"last_name\":\"Dlamini\",\"address_line1\":\"1 Beach Rd\",\"city\":\"Durban\",\"postal_code\":\"4001\",\"sex\":\"male\",\"date_of_birth\":\"1990-01-01\"}}}],\"guarantor\":{\"patient\":0},\"medical_aid\":{\"new\":{\"scheme_id\":\"$SCHEME\",\"plan_id\":\"$PLAN\",\"membership_number\":\"BH-200\",\"main_member\":{\"patient\":0}}}}"
+MA2=$(j .id); SIPHO=$(j '.patients[0].patient_id')
 
 echo "== websocket clients"
 req POST /roles "$T" '{"name":"Reception","permissions":["patients.view"]}'; RROLE=$(j .id)
@@ -114,7 +119,7 @@ check "place of service from Rooms" 11 "$(j '.lines[0].place_of_service')"
 check "ICD-10 normalised" J06.9 "$(j '.lines[0].icd10_codes[0]')"
 LINE_MED=$(j '.lines[1].id')
 
-req POST /invoices "$T" "$(invoice "$MA" "$BONGANI" "$DOC" "[{\"tariff_code\":\"0191\",\"unit_price_cents\":52000,\"amount_cents\":39000,\"modifiers\":[\"0018\"],\"icd10_codes\":[\"J06.9\",\"Z00.0\"],\"assistant_provider_id\":\"$ASSIST\"}]" "{\"referring_provider_id\":\"$REF\",\"authorisation_number\":\"AUTH 77\"}")"
+req POST /invoices "$T" "$(invoice "$MA" "$BONGANI" "$DOC" "[{\"tariff_code\":\"0191\",\"unit_price_cents\":52000,\"amount_cents\":39000,\"modifiers\":[\"0018\",\"0009\"],\"icd10_codes\":[\"J06.9\",\"Z00.0\"],\"assistant_provider_id\":\"$ASSIST\"}]" "{\"referring_provider_id\":\"$REF\",\"authorisation_number\":\"AUTH 77\"}")"
 check "medical aid invoice created" 201 $CODE; INV_M=$(j .id)
 check "medical aid owes it all" "39000 0" "$(j '"\(.medical_aid_due_cents) \(.patient_due_cents)"')"
 check "modifier and explicit amount kept" "0018 39000" "$(j '"\(.lines[0].modifiers[0]) \(.lines[0].amount_cents)"')"
@@ -132,15 +137,44 @@ bad "$(invoice "$PRIV" "$ZANELE" "$DOC" '[{"tariff_code":"0190","unit_price_cent
 bad "$(invoice "$PRIV" "$ZANELE" "$DOC" "$CONSULT" "{\"invoice_date\":\"$(sa_date tomorrow)\"}")" "future invoice date -> 422"
 
 echo "== claims"
-req POST /invoices/$INV_M/claims "$T" '{}'; check "claim submitted" submitted "$(j .status)"; CLAIM=$(j .id)
-check "claims what the scheme owes" 39000 "$(j .claimed_cents)"
-req POST /invoices/$INV_M/claims "$T" '{}'; check "second open claim -> 409" 409 $CODE
-req POST /invoices/$INV_P/claims "$T" '{}'; check "claim on a private account -> 409" 409 $CODE
-req POST /claims/$CLAIM/status "$T" '{"status":"accepted"}'; check "claim accepted" accepted "$(j .status)"
-req POST /claims/$CLAIM/status "$T" '{"status":"submitted"}'; check "accepted -> submitted not allowed" 409 $CODE
-check "history written by the database" "submitted,accepted" \
+req GET /invoices/$INV_M "$T"; CLAIM=$(j '.claims[0].id')
+check "draft claim auto-created for what the scheme owes" "draft 39000" "$(j '"\(.claims[0].status) \(.claims[0].claimed_cents)"')"
+req GET /invoices/$INV_P "$T"; check "private invoice gets no claim" 0 "$(j '.claims | length')"
+
+req POST /claims/$CLAIM/validate "$T"; check "clean claim validates" "true 0" "$(j '"\(.ok) \(.issues | length)"')"
+req GET /claims/$CLAIM "$T"; check "validated claim moves to ready" ready "$(j .status)"
+
+req POST /claims/$CLAIM/submit "$T"; check "accepted in full (claimed cents end .00)" accepted "$(j .status)"
+check "switch reference recorded" true "$(j '.switch_reference | startswith("STUB-")')"
+req POST /claims/$CLAIM/submit "$T"; check "can't submit a claim that isn't ready -> 409" 409 $CODE
+check "history written by the database" "draft,ready,submitted,acknowledged,accepted" \
   "$($PSQL -tAc "SELECT string_agg(status, ',' ORDER BY changed_at) FROM claim_status_history WHERE claim_id = '$CLAIM'")"
 req GET "/claims?status=accepted" "$T"; check "claims queue filters by status" 1 "$(jq length <<<"$BODY")"
+
+echo "== validation catches every problem at once"
+req POST /invoices "$T" "$(invoice "$MA2" "$SIPHO" "$DOC" "[{\"tariff_code\":\"0190\",\"unit_price_cents\":350000,\"icd10_codes\":[\"O80\"],\"assistant_provider_id\":\"$ASSIST\"}]")"
+CLAIM_BAD=$(j '.claims[0].id')
+req POST /claims/$CLAIM_BAD/validate "$T"
+check "not ok" false "$(j .ok)"
+check "every problem reported at once" "authorisation_required,icd10_sex_mismatch,modifier_mismatch" "$(j '[.issues[].code] | sort | join(",")')"
+req GET /claims/$CLAIM_BAD "$T"; check "an invalid claim stays draft" draft "$(j .status)"
+req POST /claims/$CLAIM_BAD/submit "$T"; check "can't submit from draft -> 409" 409 $CODE
+req POST /claims/$CLAIM_BAD/reverse "$T" '{"reason":""}'; check "reversal needs a reason -> 422" 422 $CODE
+req POST /claims/$CLAIM_BAD/reverse "$T" '{"reason":"invoice raised with the wrong assistant modifier"}'
+check "draft claim reversed with a reason" reversed "$(j .status)"
+req POST /claims/$CLAIM_BAD/reverse "$T" '{"reason":"again"}'; check "already-reversed claim can't reverse again -> 409" 409 $CODE
+
+echo "== rejection and resubmission"
+req POST /invoices "$T" "$(invoice "$MA2" "$SIPHO" "$DOC" '[{"tariff_code":"0190","unit_price_cents":10013,"icd10_codes":["Z00.0"]}]')"
+CLAIM_REJ=$(j '.claims[0].id')
+req POST /claims/$CLAIM_REJ/validate "$T"; check "this one validates cleanly" true "$(j .ok)"
+req POST /claims/$CLAIM_REJ/submit "$T"; check "stub rejects amounts ending .13" rejected "$(j .status)"
+check "rejection reason recorded on the claim" true "$(j '(.status_reason | length) > 0')"
+req GET /claims/$CLAIM_REJ "$T"; check "rejected line carries the scheme's reason" true "$(j '(.lines[0].reason_code | length) > 0')"
+req POST /claims/$CLAIM_REJ/resubmit "$T"
+check "resubmission links back to the rejected claim, starts at draft" "$CLAIM_REJ draft" "$(j '"\(.resubmission_of) \(.status)"')"
+req GET /claims/$CLAIM_REJ "$T"; check "the rejected claim itself is untouched" rejected "$(j .status)"
+req POST /claims/$CLAIM_BAD/resubmit "$T"; check "can't resubmit a non-rejected claim -> 409" 409 $CODE
 
 echo "== remittances"
 REMIT="{\"scheme_id\":\"$SCHEME\",\"reference\":\"RA-001\",\"received_date\":\"$TODAY\",\"total_cents\":50000}"
@@ -153,11 +187,13 @@ check "paying more than the scheme owes -> 422" 422 $CODE
 req POST /remittances/$RA/allocations "$T" "{\"account_id\":\"$MA\",\"lines\":[{\"invoice_id\":\"$INV_M\",\"amount_cents\":30000}]}"
 check "partial allocation" 20000 "$(j .unallocated_cents)"
 req GET /invoices/$INV_M "$T"
-check "part-paid claim stays accepted" accepted "$(j '.claims[0].status')"
+check "part-paid claim moves to partly_paid" partly_paid "$(j '.claims[0].status')"
 check "scheme still owes R90" 9000 "$(j .medical_aid_due_cents)"
 
-req POST /invoices "$T" "$(invoice "$MA" "$BONGANI" "$DOC" '[{"tariff_code":"0191","unit_price_cents":10000,"icd10_codes":["Z00.0"]}]')"; INV_M2=$(j .id)
-req POST /invoices/$INV_M2/claims "$T" '{}'; CLAIM2=$(j .id)
+req POST /invoices "$T" "$(invoice "$MA" "$BONGANI" "$DOC" '[{"tariff_code":"0190","unit_price_cents":10000,"icd10_codes":["Z00.0"]}]')"; INV_M2=$(j .id)
+CLAIM2=$(j '.claims[0].id')
+req POST /claims/$CLAIM2/validate "$T"
+req POST /claims/$CLAIM2/submit "$T"; check "second claim accepted in full too" accepted "$(j .status)"
 req POST /remittances/$RA/allocations "$T" "{\"account_id\":\"$MA\",\"lines\":[{\"invoice_id\":\"$INV_M2\",\"amount_cents\":10000}]}"
 check "second allocation" 10000 "$(j .unallocated_cents)"
 check "allocations listed" 2 "$(j '.allocations | length')"
@@ -172,10 +208,11 @@ check "transfer more than owed -> 422" 422 $CODE
 req POST /liability-transfers "$T" "{\"invoice_id\":\"$INV_M\",\"from\":\"medical_aid\",\"amount_cents\":9000,\"notes\":\"co-payment scheme won't pay\"}"
 check "co-payment moved to patient" 201 $CODE; TRANSFER=$(j .id)
 check "transfer is two balancing entries" "0" "$(j '[.entries[].amount_cents] | add')"
-req GET /invoices/$INV_M "$T"; check "now patient owes the R90" "0 9000" "$(j '"\(.medical_aid_due_cents) \(.patient_due_cents)"')"
+req GET /invoices/$INV_M "$T"
+check "now patient owes the R90" "0 9000" "$(j '"\(.medical_aid_due_cents) \(.patient_due_cents)"')"
+check "a liability transfer doesn't itself settle the claim (only a remittance does)" partly_paid "$(j '.claims[0].status')"
 req POST /liability-transfers "$T" "{\"invoice_id\":\"$INV_P\",\"from\":\"patient\",\"amount_cents\":100,\"notes\":\"x\"}"
 check "no medical aid to transfer to on private account -> 422" 422 $CODE
-req POST /claims/$CLAIM/status "$T" '{"status":"paid"}'; check "claim marked paid" paid "$(j .status)"
 
 echo "== payments, credit notes, refunds"
 req POST /payments "$T" "{\"account_id\":\"$PRIV\",\"method\":\"card\",\"amount_cents\":20000}"
@@ -320,7 +357,7 @@ VALUES ('$P', '00000000-0000-0000-0000-0000000000f3', '$MA', '$INV_M', 'medical_
 COMMIT;
 SQL
 ); contains "over-allocated remittance rejected at commit" "exceed the remittance total" "$out"
-out=$($PSQL -c "UPDATE claims SET status = 'submitted' WHERE id = '$CLAIM'" 2>&1); contains "claim can't reopen" "can't go from paid to submitted" "$out"
+out=$($PSQL -c "UPDATE claims SET status = 'submitted' WHERE id = '$CLAIM'" 2>&1); contains "claim can't reopen" "can't go from partly_paid to submitted" "$out"
 out=$($PSQL -c "SET ROLE doctr8_app; SELECT set_config('app.tenant_id', '$P', false); UPDATE transactions SET notes = 'x' WHERE id = '$JOURNAL'" 2>&1)
 contains "app role has no UPDATE on the ledger" "permission denied" "$out"
 
@@ -371,9 +408,9 @@ echo "== websocket events"
 sleep 0.5; kill $PROBE_OWNER $PROBE_REC 2>/dev/null; wait $PROBE_OWNER $PROBE_REC 2>/dev/null
 events() { jq -c 'select(.type == "event")' "$1"; }
 count() { events "$J/ws_owner" | jq -c "select(.event == \"$1\" $2)" | wc -l | tr -d ' '; }
-check "claim status changes streamed in order" "submitted,accepted,paid" \
+check "claim status changes streamed in order" "draft,ready,submitted,acknowledged,accepted,partly_paid" \
   "$(events "$J/ws_owner" | jq -r "select(.event == \"claim.status_changed\" and .id == \"$CLAIM\") | .status" | paste -sd,)"
-check "auto-paid claim streamed" "submitted,paid" \
+check "auto-paid claim streamed" "draft,ready,submitted,acknowledged,accepted,paid" \
   "$(events "$J/ws_owner" | jq -r "select(.event == \"claim.status_changed\" and .id == \"$CLAIM2\") | .status" | paste -sd,)"
 check "remittance received once (duplicate rolled back, no event)" 1 "$(count remittance.received)"
 check "two successful allocations (failed ones emitted nothing)" 2 "$(count remittance.allocated)"

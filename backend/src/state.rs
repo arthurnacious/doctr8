@@ -12,8 +12,9 @@ use crate::{
             tenants::service::TenantsService, users::service::UsersService,
         },
         billing::{
-            drafts::service::DraftsService, invoices::service::InvoicesService, providers::service::ProvidersService,
-            statements::service::StatementsService, transactions::service::TransactionsService,
+            claims::service::ClaimsService, drafts::service::DraftsService, invoices::service::InvoicesService,
+            providers::service::ProvidersService, statements::service::StatementsService,
+            transactions::service::TransactionsService,
         },
         booking::{
             appointment_types::service::AppointmentTypesService, appointments::service::AppointmentsService,
@@ -53,6 +54,7 @@ pub struct AppState {
     pub coding: CodingService,
     pub providers: ProvidersService,
     pub invoices: InvoicesService,
+    pub claims: ClaimsService,
     pub drafts: DraftsService,
     pub transactions: TransactionsService,
     pub statements: StatementsService,
@@ -99,6 +101,7 @@ impl AppState {
             coding: CodingService::new(pool.clone()),
             providers: ProvidersService::new(pool.clone()),
             invoices: InvoicesService::new(pool.clone(), events.clone()),
+            claims: ClaimsService::new(pool.clone(), events.clone()),
             drafts: DraftsService::new(pool.clone(), events.clone()),
             transactions: TransactionsService::new(pool.clone(), events.clone()),
             statements: StatementsService::new(pool.clone()),

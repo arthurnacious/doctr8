@@ -5,9 +5,8 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        CentreRef, ClaimResponse, ClaimStatus, ClaimStatusRequest, ClaimsFilter, CreateInvoiceRequest, CreditNoteRequest,
-        CreditNoteResponse, InvoiceListItem, NewInvoice, InvoiceListPatient, InvoicePage, InvoicePatient, InvoiceResponse,
-        InvoiceSearch, InvoiceSearchRequest, LineItem, ProviderRef, SubmitClaimRequest, claim_status_after_payment,
+        CentreRef, CreateInvoiceRequest, CreditNoteRequest, CreditNoteResponse, InvoiceListItem, NewInvoice, InvoiceListPatient,
+        InvoicePage, InvoicePatient, InvoiceResponse, InvoiceSearch, InvoiceSearchRequest, LineItem, ProviderRef,
     },
     repository::{self as repo, ListRow, ResolvedLine},
 };
@@ -16,12 +15,12 @@ use crate::{
         auth::TenantUser,
         db,
         error::{AppError, AppResult},
-        validation,
         ws::{Event, EventBus, EventKind},
     },
     modules::{
         access,
         billing::{
+            claims,
             providers::{self, dto::{ProviderKind, ProviderResponse}},
             statements::{self, dto::StatementPractice},
             today,
@@ -144,89 +143,6 @@ impl InvoicesService {
         Ok(out)
     }
 
-    /// Record that a claim was submitted (actual switching comes later).
-    pub async fn submit_claim(&self, actor: &TenantUser, invoice_id: Uuid, req: SubmitClaimRequest) -> AppResult<ClaimResponse> {
-        let t = actor.tenant_id;
-        let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let account_id = repo::invoice_account(&mut tx, t, invoice_id).await?.ok_or(AppError::NotFound("invoice"))?;
-        db::lock(&mut tx, account_id).await?;
-        let invoice = repo::find(&mut tx, t, invoice_id).await?.ok_or(AppError::NotFound("invoice"))?;
-
-        let account = transactions::repository::account_billing(&mut tx, t, account_id).await?.ok_or(AppError::NotFound("account"))?;
-        if account.membership_id.is_none() {
-            return Err(AppError::Conflict("This is a private account: there is no medical aid to claim from".into()));
-        }
-        if repo::open_claim(&mut tx, t, invoice_id).await?.is_some() {
-            return Err(AppError::Conflict("This invoice already has an open claim".into()));
-        }
-        let due = transactions::repository::invoice_due(&mut tx, t, invoice_id).await?.ok_or(AppError::NotFound("invoice"))?;
-        let claimed = req.claimed_cents.unwrap_or(due.medical_aid_cents);
-        if due.medical_aid_cents <= 0 {
-            return Err(AppError::validation("Nothing is owed by the medical aid on this invoice"));
-        }
-        if claimed <= 0 || claimed > invoice.total_cents {
-            return Err(AppError::validation("claimed_cents must be more than zero and no more than the invoice total"));
-        }
-        let date = req.submitted_date.unwrap_or_else(today);
-        if date < invoice.invoice_date || date > today() {
-            return Err(AppError::validation("submitted_date must be between the invoice date and today"));
-        }
-
-        let claim_id = repo::insert_claim(&mut tx, t, invoice_id, claimed, date, actor.user_id).await?;
-        let mut record = NewTransaction::new(account_id, TxnKind::ClaimSubmitted, date, claimed);
-        record.invoice_id = Some(invoice_id);
-        record.claim_id = Some(claim_id);
-        record.reference = Some(format!("INV{}", invoice.invoice_no));
-        transactions::service::post(&mut tx, t, actor.user_id, &record).await?;
-
-        self.bus.publish(&mut tx, &claim_event(t, claim_id, invoice_id, account_id, ClaimStatus::Submitted)).await?;
-        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
-        let out = repo::find_claim(&mut tx, t, claim_id).await?.ok_or(AppError::NotFound("claim"))?;
-        tx.commit().await?;
-        Ok(out)
-    }
-
-    pub async fn set_claim_status(&self, actor: &TenantUser, claim_id: Uuid, req: ClaimStatusRequest) -> AppResult<ClaimResponse> {
-        let reason = validation::optional_text("reason", req.reason.as_deref(), 500)?;
-        let t = actor.tenant_id;
-        let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let claim = repo::find_claim(&mut tx, t, claim_id).await?.ok_or(AppError::NotFound("claim"))?;
-        db::lock(&mut tx, claim.account_id).await?;
-        let current = ClaimStatus::from_db(&claim.status)?;
-        if !current.can_become(req.status) {
-            return Err(AppError::Conflict(format!("A claim can't go from {} to {}", current.as_str(), req.status.as_str())));
-        }
-        repo::set_claim_status(&mut tx, t, claim_id, req.status.as_str(), reason.as_deref()).await?;
-        self.bus.publish(&mut tx, &claim_event(t, claim_id, claim.invoice_id, claim.account_id, req.status)).await?;
-        self.bus.publish(&mut tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
-        let out = repo::find_claim(&mut tx, t, claim_id).await?.ok_or(AppError::NotFound("claim"))?;
-        tx.commit().await?;
-        Ok(out)
-    }
-
-    pub async fn list_claims(&self, actor: &TenantUser, f: ClaimsFilter) -> AppResult<Vec<ClaimResponse>> {
-        let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let rows = repo::list_claims(&mut tx, actor.tenant_id, f.status.map(ClaimStatus::as_str), f.limit.unwrap_or(50).clamp(1, 200)).await?;
-        tx.commit().await?;
-        Ok(rows)
-    }
-}
-
-fn claim_event(tenant_id: Uuid, claim_id: Uuid, invoice_id: Uuid, account_id: Uuid, status: ClaimStatus) -> Event {
-    Event::new(tenant_id, EventKind::ClaimStatusChanged, claim_id)
-        .account(account_id)
-        .invoice(invoice_id)
-        .status(status.as_str())
-}
-
-/// After the scheme paid on `invoice_id`, move its open claim along.
-/// Returns the event to publish, if the status changed.
-pub async fn claim_paid(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid, medical_aid_due_after: i64) -> AppResult<Option<Event>> {
-    let Some(claim) = repo::open_claim(conn, tenant_id, invoice_id).await? else { return Ok(None) };
-    let current = ClaimStatus::from_db(&claim.status)?;
-    let Some(next) = claim_status_after_payment(current, medical_aid_due_after) else { return Ok(None) };
-    repo::set_claim_status(conn, tenant_id, claim.id, next.as_str(), None).await?;
-    Ok(Some(claim_event(tenant_id, claim.id, invoice_id, claim.account_id, next)))
 }
 
 /// Split a credit of `amount` across buckets: what the medical aid still
@@ -364,6 +280,11 @@ pub async fn post_invoice(
     bus.publish(&mut *tx, &Event::balance_changed(t, inv.account_id)).await?;
     bus.publish(&mut *tx, &Event::new(t, EventKind::DashboardChanged, t)).await?;
 
+    if bucket == Bucket::MedicalAid {
+        let new = claims::service::NewDraftClaim { invoice_id, account_id: inv.account_id, claimed_cents: total, resubmission_of: None, by: actor.user_id };
+        claims::service::create_draft(&mut *tx, bus, t, &new).await?;
+    }
+
     Ok(invoice_id)
 }
 
@@ -416,7 +337,7 @@ pub async fn load(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> AppResu
         note_lines.entry(l.credit_note_id).or_default().push(l);
     }
     let due = transactions::repository::invoice_due(conn, tenant_id, id).await?.ok_or(AppError::NotFound("invoice"))?;
-    let claims = repo::claims_for(conn, tenant_id, id).await?;
+    let claims = claims::repository::claims_for(conn, tenant_id, id).await?;
 
     Ok(InvoiceResponse {
         id: inv.id,
@@ -503,12 +424,5 @@ mod tests {
             }
         }
         assert!(split_credit(0, 10, 10, Bucket::Patient).is_empty());
-    }
-
-    #[test]
-    fn claim_events_carry_ids_and_status_only() {
-        let e = claim_event(Uuid::nil(), Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3), ClaimStatus::Rejected);
-        assert_eq!((e.kind, e.id, e.invoice_id, e.account_id), (EventKind::ClaimStatusChanged, Uuid::from_u128(1), Some(Uuid::from_u128(2)), Some(Uuid::from_u128(3))));
-        assert_eq!(e.status.as_deref(), Some("rejected"));
     }
 }

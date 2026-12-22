@@ -53,14 +53,23 @@ req POST /auth/login "" "{\"email\":\"recep@clinic.co.za\",\"password\":\"anothe
 
 echo "== today's activity"
 req POST /invoices "$T" "$(invoice "$PRIV" "$ZANELE" "$DOC1" 50000 J06.9)"; INV_P=$(j .id)
-req POST /invoices "$T" "$(invoice "$MA" "$BONGANI" "$DOC2" 40000 Z00.0)"; INV_M=$(j .id)
-req POST /invoices "$T" "$(invoice "$MA" "$BONGANI" "$DOC2" 10000 Z00.0)"; INV_M2=$(j .id)
+req POST /invoices "$T" "$(invoice "$MA" "$BONGANI" "$DOC2" 40000 Z00.0)"; INV_M=$(j .id); CLAIM=$(j '.claims[0].id')
+req POST /invoices "$T" "$(invoice "$MA" "$BONGANI" "$DOC2" 10000 Z00.0)"; INV_M2=$(j .id); CLAIM2=$(j '.claims[0].id')
 
-req POST /invoices/$INV_M/claims "$T" '{}'; CLAIM=$(j .id)
-req POST /claims/$CLAIM/status "$T" '{"status":"accepted"}'; check "claim 1 accepted" accepted "$(j .status)"
-req POST /invoices/$INV_M2/claims "$T" '{}'; CLAIM2=$(j .id)
-req POST /claims/$CLAIM2/status "$T" '{"status":"rejected","reason":"Missing authorisation"}'
-check "claim 2 rejected" rejected "$(j .status)"
+# Claim 2 is walked straight to rejected at the database level first: fixture
+# data for the reporting feature, not another exercise of the claims
+# lifecycle (that's covered exhaustively in billing.sh) — and done before
+# claim 1 validates, since a rejected claim is excluded from the duplicate-
+# claim check and these two invoices share a patient, tariff and date.
+$PSQL -q -c "
+  UPDATE claims SET status = 'ready' WHERE id = '$CLAIM2';
+  UPDATE claims SET status = 'submitted', submitted_date = '$TODAY' WHERE id = '$CLAIM2';
+  UPDATE claims SET status = 'acknowledged' WHERE id = '$CLAIM2';
+  UPDATE claims SET status = 'rejected', status_reason = 'Missing authorisation' WHERE id = '$CLAIM2';"
+req GET /claims/$CLAIM2 "$T"; check "claim 2 rejected" rejected "$(j .status)"
+
+req POST /claims/$CLAIM/validate "$T"
+req POST /claims/$CLAIM/submit "$T"; check "claim 1 accepted (claimed cents end .00)" accepted "$(j .status)"
 
 req POST /payments "$T" "{\"account_id\":\"$PRIV\",\"method\":\"cash\",\"amount_cents\":20000,\"allocations\":[{\"invoice_id\":\"$INV_P\",\"amount_cents\":20000}]}"
 check "patient payment recorded" 201 $CODE

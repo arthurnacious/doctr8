@@ -1,12 +1,12 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use uuid::Uuid;
 
 use super::{
-    dto::{ClaimResponse, ClaimStatusRequest, ClaimsFilter, CreateInvoiceRequest, CreditNoteRequest, InvoiceListItem, InvoicePage, InvoiceResponse, InvoiceSearchRequest, SubmitClaimRequest},
+    dto::{CreateInvoiceRequest, CreditNoteRequest, InvoiceListItem, InvoicePage, InvoiceResponse, InvoiceSearchRequest},
     service::InvoicesService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -38,32 +38,6 @@ pub async fn credit(
     Json(req): Json<CreditNoteRequest>,
 ) -> AppResult<(StatusCode, Json<InvoiceResponse>)> {
     Ok((StatusCode::CREATED, Json(svc.credit(&auth, id, req).await?)))
-}
-
-pub async fn submit_claim(
-    State(svc): State<InvoicesService>,
-    auth: Require<perm::BillingManage>,
-    Path(id): Path<Uuid>,
-    Json(req): Json<SubmitClaimRequest>,
-) -> AppResult<(StatusCode, Json<ClaimResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.submit_claim(&auth, id, req).await?)))
-}
-
-pub async fn set_claim_status(
-    State(svc): State<InvoicesService>,
-    auth: Require<perm::BillingManage>,
-    Path(id): Path<Uuid>,
-    Json(req): Json<ClaimStatusRequest>,
-) -> AppResult<Json<ClaimResponse>> {
-    Ok(Json(svc.set_claim_status(&auth, id, req).await?))
-}
-
-pub async fn list_claims(
-    State(svc): State<InvoicesService>,
-    auth: Require<perm::BillingView>,
-    Query(f): Query<ClaimsFilter>,
-) -> AppResult<Json<Vec<ClaimResponse>>> {
-    Ok(Json(svc.list_claims(&auth, f).await?))
 }
 
 /// `POST /invoices/search`: the practice's invoices, filtered and paged.

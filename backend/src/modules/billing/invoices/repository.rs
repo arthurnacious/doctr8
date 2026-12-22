@@ -3,7 +3,7 @@ use rust_decimal::Decimal;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{ClaimResponse, CreditNoteLineResponse, InvoiceSearch, LineResponse, NewInvoice};
+use super::dto::{CreditNoteLineResponse, InvoiceSearch, LineResponse, NewInvoice};
 
 /// Next per-practice document number ('invoice' | 'credit_note').
 pub async fn next_number(conn: &mut PgConnection, tenant_id: Uuid, kind: &str) -> Result<i64, sqlx::Error> {
@@ -349,73 +349,3 @@ pub async fn search(conn: &mut PgConnection, tenant_id: Uuid, s: &InvoiceSearch)
     .await
 }
 
-// --- claims ----------------------------------------------------------------------
-
-const CLAIM_SELECT: &str = "
-    SELECT c.id, c.invoice_id, i.invoice_no, i.account_id, c.status, c.claimed_cents, c.submitted_date,
-           c.status_reason, c.updated_at
-      FROM claims c
-      JOIN invoices i ON i.tenant_id = c.tenant_id AND i.id = c.invoice_id";
-
-pub async fn insert_claim(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid, claimed: i64, date: NaiveDate, by: Uuid) -> Result<Uuid, sqlx::Error> {
-    sqlx::query_scalar(
-        "INSERT INTO claims (tenant_id, invoice_id, claimed_cents, submitted_date, created_by)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
-    )
-    .bind(tenant_id)
-    .bind(invoice_id)
-    .bind(claimed)
-    .bind(date)
-    .bind(by)
-    .fetch_one(conn)
-    .await
-}
-
-pub async fn find_claim(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<ClaimResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
-}
-
-pub async fn open_claim(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Option<ClaimResponse>, sqlx::Error> {
-    sqlx::query_as(&format!(
-        "{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.invoice_id = $2 AND c.status IN ('submitted', 'accepted')"
-    ))
-    .bind(tenant_id)
-    .bind(invoice_id)
-    .fetch_optional(conn)
-    .await
-}
-
-pub async fn claims_for(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Vec<ClaimResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.invoice_id = $2 ORDER BY c.created_at"))
-        .bind(tenant_id)
-        .bind(invoice_id)
-        .fetch_all(conn)
-        .await
-}
-
-pub async fn list_claims(conn: &mut PgConnection, tenant_id: Uuid, status: Option<&str>, limit: i64) -> Result<Vec<ClaimResponse>, sqlx::Error> {
-    sqlx::query_as(&format!(
-        "{CLAIM_SELECT} WHERE c.tenant_id = $1 AND ($2::text IS NULL OR c.status = $2)
-          ORDER BY c.updated_at DESC LIMIT $3"
-    ))
-    .bind(tenant_id)
-    .bind(status)
-    .bind(limit)
-    .fetch_all(conn)
-    .await
-}
-
-pub async fn set_claim_status(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, status: &str, reason: Option<&str>) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE claims SET status = $3, status_reason = $4 WHERE tenant_id = $1 AND id = $2")
-        .bind(tenant_id)
-        .bind(id)
-        .bind(status)
-        .bind(reason)
-        .execute(conn)
-        .await?;
-    Ok(())
-}

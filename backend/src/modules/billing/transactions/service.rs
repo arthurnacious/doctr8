@@ -20,7 +20,7 @@ use crate::{
         validation,
         ws::{Event, EventBus, EventKind},
     },
-    modules::billing::{invoices, today},
+    modules::billing::{claims, invoices, today},
 };
 
 const REASON_UNIQUES: &[(&str, &str)] = &[("journal_reason_types_code_uq", "A journal reason with this code already exists")];
@@ -355,7 +355,7 @@ impl TransactionsService {
 
         for l in &lines {
             let after = dues[&l.invoice_id] - l.amount_cents;
-            if let Some(event) = invoices::service::claim_paid(&mut tx, t, l.invoice_id, after).await? {
+            if let Some(event) = claims::service::claim_paid(&mut tx, t, l.invoice_id, after).await? {
                 self.bus.publish(&mut tx, &event.account(account_id)).await?;
             }
         }

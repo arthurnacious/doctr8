@@ -106,8 +106,7 @@ export function InvoiceView({
                 <span className="text-text">
                   {claimLabel(c.status)}
                   <span className="text-muted">
-                    {' '}
-                    · sent {formatDate(c.submitted_date)}
+                    {c.submitted_date ? ` · sent ${formatDate(c.submitted_date)}` : ''}
                     {c.status_reason ? ` · ${c.status_reason}` : ''}
                   </span>
                 </span>
