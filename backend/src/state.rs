@@ -14,7 +14,7 @@ use crate::{
         billing::{
             cashup::service::CashupService, claims::service::ClaimsService, debtors::service::DebtorsService,
             drafts::service::DraftsService, era::service::EraService, invoices::service::InvoicesService,
-            providers::service::ProvidersService, statements::service::StatementsService,
+            ledger::service::LedgerService, providers::service::ProvidersService, statements::service::StatementsService,
             transactions::service::TransactionsService,
         },
         booking::{
@@ -62,6 +62,7 @@ pub struct AppState {
     pub statements: StatementsService,
     pub debtors: DebtorsService,
     pub cashup: CashupService,
+    pub ledger: LedgerService,
     pub documents: DocumentsService,
     pub consent: ConsentService,
     pub appointment_types: AppointmentTypesService,
@@ -113,6 +114,7 @@ impl AppState {
             statements: StatementsService::new(pool.clone()),
             debtors: DebtorsService::new(pool.clone(), transactions),
             cashup: CashupService::new(pool.clone(), events.clone()),
+            ledger: LedgerService::new(pool.clone()),
             consent: ConsentService::new(pool.clone(), events.clone()),
             appointment_types: AppointmentTypesService::new(pool.clone()),
             locations: LocationsService::new(pool.clone()),

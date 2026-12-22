@@ -211,3 +211,88 @@ export interface BankImportResult {
   lines_matched: number
   lines_unmatched: number
 }
+
+/** Ledger integrity check, finance reports and month-end close
+ * (backend/src/modules/billing/ledger). */
+export interface AccountDiscrepancy {
+  account_id: string
+  account_no: number
+  ledger_medical_aid_cents: number
+  ledger_patient_cents: number
+  balance_medical_aid_cents: number
+  balance_patient_cents: number
+}
+
+export interface BalanceCheckResult {
+  as_of: string
+  accounts_checked: number
+  discrepancies: Array<AccountDiscrepancy>
+}
+
+export interface KindTotal {
+  kind: string
+  txn_count: number
+  amount_cents: number
+}
+
+export interface JournalEntryRow {
+  transaction_id: string
+  txn_date: string
+  posted_at: string
+  kind: string
+  account_id: string
+  account_no: number
+  amount_cents: number
+  payment_method: string | null
+  reference: string | null
+  reason_name: string | null
+  created_by_name: string | null
+}
+
+export interface JournalPage {
+  items: Array<JournalEntryRow>
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface CollectionsRow {
+  txn_date: string
+  cash_cents: number
+  card_cents: number
+  eft_cents: number
+}
+
+export interface OutstandingSummary {
+  as_of: string
+  medical_aid_cents: number
+  patient_cents: number
+}
+
+export interface AdjustmentRow {
+  transaction_id: string
+  txn_date: string
+  kind: string
+  account_id: string
+  account_no: number
+  amount_cents: number
+  reason_name: string | null
+  notes: string | null
+  created_by_name: string | null
+}
+
+export interface LedgerClose {
+  id: string
+  period_end: string
+  invoiced_cents: number
+  collected_cents: number
+  written_off_cents: number
+  outstanding_medical_aid_cents: number
+  outstanding_patient_cents: number
+  closed_at: string
+}
+
+export interface DateRange {
+  from: string
+  to: string
+}

@@ -7,19 +7,27 @@ import {
 
 import { api } from '#/lib/api/client'
 import type {
+  AdjustmentRow,
+  BalanceCheckResult,
   BankImportResult,
   BankLine,
   BankLineStatus,
   BulkStatementResult,
   BulkWriteOffResult,
   CashUpSummary,
+  CollectionsRow,
   CreditBalance,
+  DateRange,
   DebtorsFilter,
   DebtorsPage,
   EraLine,
   EraLineStatus,
   FollowUp,
   ImportResult,
+  JournalPage,
+  KindTotal,
+  LedgerClose,
+  OutstandingSummary,
   PaymentListItem,
   PaymentsQuery,
   PracticeBillingSettings,
@@ -43,6 +51,18 @@ export const financeKeys = {
     ['finance', 'cashup', locationId, date] as const,
   bankLines: (status: BankLineStatus | undefined) =>
     ['finance', 'bank-lines', status] as const,
+  ledgerBalanceCheck: () => ['finance', 'ledger', 'balance-check'] as const,
+  ledgerKindsSummary: (range: DateRange) =>
+    ['finance', 'ledger', 'kinds-summary', range] as const,
+  ledgerJournal: (range: DateRange, page: number) =>
+    ['finance', 'ledger', 'journal', range, page] as const,
+  ledgerCollections: (range: DateRange) =>
+    ['finance', 'ledger', 'collections', range] as const,
+  ledgerOutstanding: (asOf: string | undefined) =>
+    ['finance', 'ledger', 'outstanding', asOf] as const,
+  ledgerAdjustments: (range: DateRange) =>
+    ['finance', 'ledger', 'adjustments', range] as const,
+  ledgerCloses: () => ['finance', 'ledger', 'closes'] as const,
 }
 
 /** After any match/ignore/import: remittances, the queue and statements
@@ -340,5 +360,83 @@ export function useIgnoreBankLine() {
       api<BankLine>(`/bank-statement-lines/${id}/ignore`, { method: 'POST' }),
     onSuccess: () =>
       void qc.invalidateQueries({ queryKey: ['finance', 'bank-lines'] }),
+  })
+}
+
+export function useLedgerBalanceCheck() {
+  return useQuery({
+    queryKey: financeKeys.ledgerBalanceCheck(),
+    queryFn: () => api<BalanceCheckResult>('/ledger/balance-check'),
+  })
+}
+
+export function useLedgerKindsSummary(range: DateRange) {
+  return useQuery({
+    queryKey: financeKeys.ledgerKindsSummary(range),
+    queryFn: () =>
+      api<Array<KindTotal>>(
+        `/ledger/reports/kinds-summary?from=${range.from}&to=${range.to}`,
+      ),
+  })
+}
+
+export function useLedgerJournal(range: DateRange, page: number) {
+  return useQuery({
+    queryKey: financeKeys.ledgerJournal(range, page),
+    queryFn: () =>
+      api<JournalPage>(
+        `/ledger/reports/journal?from=${range.from}&to=${range.to}&page=${page}`,
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useLedgerCollections(range: DateRange) {
+  return useQuery({
+    queryKey: financeKeys.ledgerCollections(range),
+    queryFn: () =>
+      api<Array<CollectionsRow>>(
+        `/ledger/reports/collections?from=${range.from}&to=${range.to}`,
+      ),
+  })
+}
+
+export function useLedgerOutstanding(asOf: string | undefined) {
+  return useQuery({
+    queryKey: financeKeys.ledgerOutstanding(asOf),
+    queryFn: () =>
+      api<OutstandingSummary>(
+        `/ledger/reports/outstanding${asOf ? `?as_of=${asOf}` : ''}`,
+      ),
+  })
+}
+
+export function useLedgerAdjustments(range: DateRange) {
+  return useQuery({
+    queryKey: financeKeys.ledgerAdjustments(range),
+    queryFn: () =>
+      api<Array<AdjustmentRow>>(
+        `/ledger/reports/adjustments?from=${range.from}&to=${range.to}`,
+      ),
+  })
+}
+
+export function useLedgerCloses() {
+  return useQuery({
+    queryKey: financeKeys.ledgerCloses(),
+    queryFn: () => api<Array<LedgerClose>>('/ledger/closes'),
+  })
+}
+
+export function useCloseLedgerPeriod() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (periodEnd: string) =>
+      api<LedgerClose>('/ledger/closes', {
+        method: 'POST',
+        json: { period_end: periodEnd },
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ['finance', 'ledger'] }),
   })
 }

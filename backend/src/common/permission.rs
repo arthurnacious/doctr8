@@ -87,6 +87,7 @@ define_permissions! {
     PrescriptionsPrescribe => "prescriptions.prescribe" : "Prescribe medicines and print a prescription",
     DebtorsManage => "debtors.manage" : "Send statements and manage debtor follow-ups",
     CashupManage => "cashup.manage" : "Close daily cash-ups and import and match bank statements",
+    LedgerManage => "ledger.manage" : "Close an accounting period, locking it against new postings",
 }
 
 impl Serialize for Permission {

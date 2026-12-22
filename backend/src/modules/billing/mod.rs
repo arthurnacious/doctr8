@@ -12,6 +12,8 @@
 //!   bulk statement sending and follow-ups
 //! * `cashup`        — daily cash-up per location, and bank statement
 //!   import and reconciliation
+//! * `ledger`        — ledger integrity check, finance reports and
+//!   month-end close
 //!
 //! Money is integer cents (`i64`) everywhere. Posted money is never edited
 //! or deleted; corrections are new transactions.
@@ -22,6 +24,7 @@ pub mod debtors;
 pub mod drafts;
 pub mod era;
 pub mod invoices;
+pub mod ledger;
 pub mod providers;
 pub mod statements;
 pub mod transactions;
@@ -52,6 +55,7 @@ pub fn router() -> Router<AppState> {
         .merge(statements::router())
         .merge(debtors::router())
         .merge(cashup::router())
+        .merge(ledger::router())
 }
 
 #[cfg(test)]

@@ -4,6 +4,15 @@ import { expect, test } from '@playwright/test'
 
 import { apiAs, signInAs } from './helpers'
 
+/** Today's date in SA time: the backend rejects a `next_action_date`
+ * before today, and SA (UTC+2) can be a calendar day ahead of UTC, so a
+ * plain `new Date().toISOString()` sometimes submits "yesterday". */
+function saTodayIso(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Johannesburg',
+  }).format(new Date())
+}
+
 /** A private (no medical aid) account with one invoice for `cents`. */
 async function privateDebtor(first: string, cents: number): Promise<string> {
   const { api, headers } = await apiAs('owner@e2e.test', 'Practice B')
@@ -98,7 +107,7 @@ test.describe('debtors', () => {
     await page.getByLabel('Note').fill('Call about the outstanding balance')
     await page
       .getByLabel('Next action date')
-      .fill(new Date().toISOString().slice(0, 10))
+      .fill(saTodayIso())
     await page
       .getByRole('button', { name: /Add follow-up to \d+ account/ })
       .click()

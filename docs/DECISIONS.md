@@ -611,3 +611,83 @@ stage groups them together ("daily cash-up and bank reconciliation" is
 one commit). Matches how `debtors.manage` already covers several related
 actions (statements, write-off is `journals.manage` since it's a real
 posting; follow-ups) rather than one permission per endpoint.
+
+## 2026-12-23 — The balance check re-derives, it doesn't independently prove
+
+**Decision:** `GET /ledger/balance-check` recomputes each account's
+medical-aid and patient totals with a fresh query over `transaction_entries`
+(`ledger::repository::computed_account_totals`) and compares that to
+`transactions::repository::account_totals` (the query the live balance
+endpoint already uses), reporting any account where the two disagree.
+
+**Why:** every transaction already balances on its own — a DB constraint
+trigger (`app.validate_transaction`) rejects an insert whose entries don't
+match what its `kind` requires, and that can't be bypassed through the
+API. A from-scratch, independently-derivable "trial balance" (debits vs.
+credits against separate GL cash/revenue accounts) isn't meaningful here:
+this ledger is a single-sided accounts-receivable sub-ledger, not a full
+general ledger, and nothing it stores would let one be computed without
+just re-deriving the same figure a different way. So this check is
+deliberately framed as a regression guard and a concrete "0 discrepancies,
+N accounts checked" artifact for a month-end sign-off, not a check that
+can currently fail — it would only catch a future bug (the balance query
+changing or being cached/materialized without the other side following,
+or a migration/backfill that bypasses the trigger). Documented here so a
+reader doesn't mistake it for a check that proves more than it does.
+
+## 2026-12-23 — Five finance reports, chosen to not duplicate the dashboard's
+
+**Decision:** `ledger`'s five reports (totals by transaction kind, a
+chronological journal/audit trail, daily collections by payment method,
+a practice-wide outstanding summary, and adjustments with their reasons)
+are new; they don't repeat `reporting`'s existing KPI/cashflow/revenue
+breakdowns or `debtors`'s per-account ageing list.
+
+**Why:** `reporting` (built earlier, for the dashboard) already covers
+cashflow, registrations, claims funnel and revenue-by-X breakdowns well;
+re-building those under `/ledger` would be pure duplication. What neither
+`reporting` nor `debtors` offers is: a full practice-wide audit trail of
+every posting, a reason-annotated adjustments report (journals, transfers,
+reversals), and a single point-in-time outstanding total. Those five are
+scoped as finance/bookkeeping artifacts (what changed, who touched money,
+what's still owed) rather than as the business-intelligence lens
+`reporting` already provides.
+
+## 2026-12-23 — Month-end close only locks `transactions::service::post`
+
+**Decision:** `ledger_closes` is append-only (one row per closed period,
+never edited); the lock itself lives in one place —
+`transactions::service::post`, the single function every transaction kind
+(invoice, claim, credit note, remittance, payment, refund, journal,
+transfer, reversal) already goes through to post — which rejects any
+`txn_date` on or before the latest `ledger_closes.period_end`.
+
+**Why:** `post` was already the one choke point every money-moving write
+passes through (confirmed by grepping every caller), so it's the one
+place a closed-period check can live without touching nine call sites
+individually or risking one being missed. A period can only be closed on
+or after its own last day (`period_end` must be the last calendar day of
+a month, and before today), and only forward (a new close must be after
+the last one) — there's no "re-open" endpoint; fixing a closed period
+means a correcting transaction dated after it, same as every other
+correction in this ledger.
+
+## 2026-12-23 — `outstanding_totals` counts unallocated patient entries, `balance-check` doesn't
+
+**Decision:** the five reports' "outstanding" figure sums every
+patient-bucket entry for an account (allocated to an invoice or not,
+matching `transactions::service::balance`'s own `patient_cents =
+pt_invoices + unallocated`), while the balance-check's comparison
+deliberately mirrors `account_totals`'s raw three-way split (medical aid,
+invoice-allocated patient, unallocated) field-for-field, so it's comparing
+like with like rather than a reshaped total.
+
+**Why:** these two queries serve different purposes — "how much does the
+practice actually have outstanding" (outstanding report) needs to include
+credit balances and un-invoiced write-offs, or a write-off with no invoice
+to post against would look like it changed nothing; the balance-check's
+job is only to catch the two totals drifting apart, so it has to compare
+the exact same shape on both sides. Missing this distinction on the first
+pass produced a report that silently ignored every write-off with no
+`invoice_id` — caught by the suite's own fixture (an invoice, paid in
+part, with the remainder written off) before this was committed.

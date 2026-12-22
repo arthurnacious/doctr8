@@ -423,6 +423,11 @@ impl TransactionsService {
 /// Insert a transaction and its entries. The caller holds the account lock
 /// and owns the transaction; the database re-validates the shape at COMMIT.
 pub async fn post(conn: &mut PgConnection, tenant_id: Uuid, by: Uuid, t: &NewTransaction) -> AppResult<Uuid> {
+    if let Some(closed) = crate::modules::billing::ledger::repository::closed_through(conn, tenant_id).await?
+        && t.txn_date <= closed
+    {
+        return Err(AppError::validation(format!("The ledger is closed through {closed}; this date has already been closed")));
+    }
     let id = repo::insert_transaction(conn, tenant_id, t, by).await?;
     repo::insert_entries(conn, tenant_id, id, t.account_id, &t.entries).await?;
     Ok(id)
