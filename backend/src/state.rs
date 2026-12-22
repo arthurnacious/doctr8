@@ -17,7 +17,8 @@ use crate::{
         },
         booking::{
             appointment_types::service::AppointmentTypesService, appointments::service::AppointmentsService,
-            locations::service::LocationsService, schedules::service::SchedulesService,
+            locations::service::LocationsService, reminders::service::ReminderSettingsService,
+            schedules::service::SchedulesService, waiting_list::service::WaitingListService,
         },
         clinical::{
             allergies::service::AllergiesService, chronic_conditions::service::ChronicConditionsService,
@@ -61,6 +62,8 @@ pub struct AppState {
     pub locations: LocationsService,
     pub schedules: SchedulesService,
     pub appointments: AppointmentsService,
+    pub reminder_settings: ReminderSettingsService,
+    pub waiting_list: WaitingListService,
     pub reporting: ReportingService,
     pub encounters: EncountersService,
     pub notes: NotesService,
@@ -104,6 +107,8 @@ impl AppState {
             locations: LocationsService::new(pool.clone()),
             schedules: SchedulesService::new(pool.clone()),
             appointments: AppointmentsService::new(pool.clone(), events.clone()),
+            reminder_settings: ReminderSettingsService::new(pool.clone()),
+            waiting_list: WaitingListService::new(pool.clone()),
             reporting: ReportingService::new(pool.clone()),
             encounters: EncountersService::new(pool.clone(), events.clone()),
             notes: NotesService::new(pool.clone()),

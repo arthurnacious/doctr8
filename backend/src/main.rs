@@ -124,6 +124,15 @@ async fn main() -> anyhow::Result<()> {
     // case the last run was missed) and again after every local midnight.
     tokio::spawn(modules::reporting::service::run_nightly_rollup_loop(pool.clone()));
 
+    // Sends due appointment reminders for every tenant, checking every
+    // minute. The provider is a logging stub for now (see
+    // modules::booking::reminders::provider).
+    tokio::spawn(modules::booking::reminders::service::run_reminder_dispatch_loop(
+        pool.clone(),
+        modules::booking::reminders::provider::LoggingReminderProvider,
+        std::time::Duration::from_secs(config.reminder_dispatch_tick_secs),
+    ));
+
     let bind_addr = config.bind_addr.clone();
     // Spans record method + path only. Query strings and headers are never
     // logged: they can carry patient details or tokens.

@@ -22,6 +22,10 @@ pub struct Config {
     /// Object storage for patient documents (an S3-compatible endpoint;
     /// MinIO locally). Defaults match `docker-compose.yml`'s dev MinIO.
     pub s3: S3Config,
+    /// How often the reminder dispatch loop checks for due reminders.
+    /// Shortened in the e2e harness so a scheduled reminder doesn't need a
+    /// real minute to be sent.
+    pub reminder_dispatch_tick_secs: u64,
 }
 
 #[derive(Clone)]
@@ -74,6 +78,7 @@ impl Config {
                 force_path_style: parse(&get, "S3_FORCE_PATH_STYLE", true)?,
                 download_ttl_secs: parse(&get, "S3_DOWNLOAD_TTL_SECS", 300)?,
             },
+            reminder_dispatch_tick_secs: parse(&get, "REMINDER_DISPATCH_TICK_SECS", 60)?,
         };
         if config.access_token_ttl_secs <= 0 || config.refresh_token_ttl_secs <= 0 || config.session_ttl_secs <= 0 {
             bail!("token and session lifetimes must be positive");

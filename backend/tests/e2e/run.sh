@@ -38,6 +38,7 @@ PSQL="psql $TEST_DATABASE_URL -q -v ON_ERROR_STOP=1"
 DATABASE_URL="$TEST_DATABASE_URL" DATABASE_ROLE=doctr8_app \
 JWT_SECRET="e2e-secret-e2e-secret-e2e-secret-e2e" \
 BIND_ADDR="127.0.0.1:$API_PORT" COOKIE_SECURE=false RUST_LOG=debug \
+REMINDER_DISPATCH_TICK_SECS=2 \
   "$ROOT/target/debug/doctr8-api" >"$WORK/api.log" 2>&1 &
 SRV=$!
 
@@ -54,7 +55,7 @@ done
 
 # Personal details used by the suites must never reach the API log.
 echo "##### privacy"
-PII='Nkosi|Thandi|Dlamini|Mokoena|Khumalo|Zanele|Mthembu|Bongani|12 Long St|9002150123088|8507045000086|8001015009087|1203105000086|0825551234|thabo@example|Palesa|Mokhele|Lefifi'
+PII='Nkosi|Thandi|Dlamini|Mokoena|Khumalo|Zanele|Mthembu|Bongani|12 Long St|9002150123088|8507045000086|8001015009087|1203105000086|0825551234|thabo@example|Palesa|Mokhele|Lefifi|Oneperson'
 if grep -Eiq "$PII" "$WORK/api.log"; then
   echo "  FAIL personal details found in API log:"; grep -Eio "$PII" "$WORK/api.log" | sort | uniq -c
   status=1

@@ -21,7 +21,7 @@ use crate::{
     },
     modules::{
         billing::providers::{self, dto::ProviderKind},
-        booking::{appointment_types, locations},
+        booking::{appointment_types, locations, reminders},
     },
 };
 
@@ -250,6 +250,17 @@ impl AppointmentsService {
         overbooked: bool,
     ) -> AppResult<AppointmentResponse> {
         let response = find(tx, tenant_id, id).await?;
+
+        match action {
+            "appointment.booked" | "appointment.walk_in" | "appointment.rescheduled" => {
+                reminders::service::schedule_reminders(tx, tenant_id, id, response.starts_at).await?;
+            }
+            "appointment.status_changed" if matches!(response.status.as_str(), "cancelled" | "no_show") => {
+                reminders::service::skip_reminders(tx, tenant_id, id, &format!("appointment {}", response.status)).await?;
+            }
+            _ => {}
+        }
+
         self.bus
             .publish(tx, &Event::new(tenant_id, EventKind::AppointmentChanged, id).status(&response.status))
             .await?;

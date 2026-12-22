@@ -299,4 +299,114 @@ echo "== appointments isolation"
 req GET "/appointments?from=2026-12-01T00:00:00Z&to=2027-02-01T00:00:00Z" "$O"
 check "other practice sees no appointments" 0 "$(jq length <<<"$BODY")"
 
+echo "== reminder settings"
+req POST /reminder-settings "$V" '{"channel":"sms","lead_minutes":60}'
+check "viewer (no booking.manage_settings) can't manage reminder settings -> 403" 403 $CODE
+req POST /reminder-settings "$T" '{"channel":"sms","lead_minutes":1440}'
+check "sms setting created" 201 $CODE
+RS1=$(j .id)
+check "channel recorded" sms "$(j .channel)"
+req POST /reminder-settings "$T" '{"channel":"whatsapp","lead_minutes":1440}'
+check "whatsapp setting created" 201 $CODE
+RS2=$(j .id)
+req POST /reminder-settings "$T" '{"channel":"sms","lead_minutes":0}'
+check "lead_minutes out of range -> 422" 422 $CODE
+req POST /reminder-settings "$T" '{"channel":"sms","lead_minutes":1440}'
+check "duplicate channel+lead_minutes -> 409" 409 $CODE
+req GET /reminder-settings "$T"
+check "two settings listed" 2 "$(jq length <<<"$BODY")"
+req PUT /reminder-settings/$RS2 "$T" '{"is_active":false}'
+check "setting deactivated" false "$(j .is_active)"
+req DELETE /reminder-settings/$RS1 "$T"
+check "setting deleted" 204 $CODE
+req GET /reminder-settings "$T"
+check "one setting left" 1 "$(jq length <<<"$BODY")"
+
+echo "== reminders: scheduled, sent, skipped, suppressed for a deceased patient"
+req POST /reminder-settings "$T" '{"channel":"sms","lead_minutes":1}'
+check "a 1-minute-lead setting for the dispatch tests" 201 $CODE
+
+SOON=$(date -u -d '+5 seconds' +%Y-%m-%dT%H:%M:%SZ)
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"$SOON\"}"
+check "booked for the reminder dispatch test" 201 $CODE
+RAPT=$(j .id)
+check "one reminder scheduled, pending" 1 "$($PSQL -tAc "SELECT count(*) FROM appointment_reminders WHERE appointment_id='$RAPT' AND status='pending'")"
+sleep 10
+check "the dispatch loop sent it" 1 "$($PSQL -tAc "SELECT count(*) FROM appointment_reminders WHERE appointment_id='$RAPT' AND status='sent'")"
+
+SOON2=$(date -u -d '+40 minutes' +%Y-%m-%dT%H:%M:%SZ)
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"$SOON2\"}"
+check "booked for the cancel-suppresses-reminder test" 201 $CODE
+CAPT=$(j .id)
+req PUT /appointments/$CAPT/status "$T" '{"status":"cancelled","reason":"No longer needed"}'
+check "cancelled" cancelled "$(j .status)"
+check "its reminder is skipped, not pending" 1 "$($PSQL -tAc "SELECT count(*) FROM appointment_reminders WHERE appointment_id='$CAPT' AND status='skipped'")"
+sleep 4
+check "a cancelled appointment's reminder is never sent" 0 "$($PSQL -tAc "SELECT count(*) FROM appointment_reminders WHERE appointment_id='$CAPT' AND status='sent'")"
+
+req POST /patient-files "$T" '{"patients":[{"person":{"new":{"first_name":"Late","last_name":"Oneperson"}}}],"guarantor":{"patient":0}}'
+DPAT=$(j '.patients[0].patient_id')
+SOON3=$(date -u -d '+5 seconds' +%Y-%m-%dT%H:%M:%SZ)
+req POST /appointments "$T" "{\"patient_id\":\"$DPAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"$SOON3\"}"
+check "booked for the deceased-patient suppression test" 201 $CODE
+DAPT=$(j .id)
+$PSQL -q -c "UPDATE patients SET status = 'inactive', inactive_reason = 'deceased', inactive_at = now() WHERE id = '$DPAT'"
+sleep 10
+check "a deceased patient's reminder is suppressed at send time, never sent" 0 "$($PSQL -tAc "SELECT count(*) FROM appointment_reminders WHERE appointment_id='$DAPT' AND status='sent'")"
+check "it was scheduled before the patient was recorded deceased, so it's still pending" 1 "$($PSQL -tAc "SELECT count(*) FROM appointment_reminders WHERE appointment_id='$DAPT' AND status='pending'")"
+
+LATER=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"$LATER\"}"
+check "booked for the reschedule test" 201 $CODE
+RSAPT=$(j .id)
+check "reminder scheduled for the original time" 1 "$($PSQL -tAc "SELECT count(*) FROM appointment_reminders WHERE appointment_id='$RSAPT'")"
+LATER2=$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)
+LATER2END=$(date -u -d '+3 hours 30 minutes' +%Y-%m-%dT%H:%M:%SZ)
+req PUT /appointments/$RSAPT "$T" "{\"starts_at\":\"$LATER2\",\"ends_at\":\"$LATER2END\"}"
+check "rescheduled" 200 $CODE
+check "still exactly one pending reminder (old one replaced, not duplicated)" 1 "$($PSQL -tAc "SELECT count(*) FROM appointment_reminders WHERE appointment_id='$RSAPT' AND status='pending'")"
+
+check "reminder setting creation audited" 1 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='reminder_setting.created' AND entity_id='$RS1'")"
+check "reminder setting deletion audited" 1 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='reminder_setting.deleted' AND entity_id='$RS1'")"
+
+echo "== waiting list"
+req POST /waiting-list "$V" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\"}"
+check "viewer (no appointments.book) can't add to the waiting list -> 403" 403 $CODE
+req POST /waiting-list "$BK" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"appointment_type_id\":\"$AT2\",\"notes\":\"Prefers mornings\"}"
+check "waiting list entry created" 201 $CODE
+WL1=$(j .id)
+check "patient name shown" "Lefifi" "$(j .patient_last_name)"
+req POST /waiting-list "$BK" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\"}"
+check "a second entry, for any appointment type" 201 $CODE
+req POST /waiting-list "$BK" "{\"patient_id\":\"$($PSQL -tAc 'SELECT gen_random_uuid()')\",\"practitioner_id\":\"$DOC\"}"
+check "unknown patient -> 404" 404 $CODE
+
+req GET /waiting-list "$T"
+check "waiting list has two entries" 2 "$(jq length <<<"$BODY")"
+
+req GET "/waiting-list/matches?practitioner_id=$DOC&appointment_type_id=$AT2" "$T"
+check "both entries match this practitioner and type (one exact, one any-type)" 2 "$(jq length <<<"$BODY")"
+req GET "/waiting-list/matches?practitioner_id=$DOC&appointment_type_id=$AT" "$T"
+check "the type-specific entry doesn't match a different type" 1 "$(jq length <<<"$BODY")"
+req GET "/waiting-list/matches?practitioner_id=$DOC2" "$T"
+check "no matches for a different practitioner" 0 "$(jq length <<<"$BODY")"
+
+req DELETE /waiting-list/$WL1 "$V"
+check "viewer can't remove a waiting list entry -> 403" 403 $CODE
+req DELETE /waiting-list/$WL1 "$BK"
+check "removed" 204 $CODE
+req GET /waiting-list "$T"
+check "one entry left" 1 "$(jq length <<<"$BODY")"
+
+check "waiting list addition audited" 1 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='waiting_list.added' AND entity_id='$WL1'")"
+check "waiting list removal audited" 1 "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action='waiting_list.removed' AND entity_id='$WL1'")"
+check "waiting list audit carries no patient name" 0 \
+  "$($PSQL -tAc "SELECT count(*) FROM audit_log WHERE action LIKE 'waiting_list.%' AND details::text ~* 'Lefifi'")"
+
+echo "== reminders/waiting-list isolation"
+req GET /reminder-settings "$O"
+check "other practice sees no reminder settings" 0 "$(jq length <<<"$BODY")"
+req GET /waiting-list "$O"
+check "other practice sees no waiting list entries" 0 "$(jq length <<<"$BODY")"
+
 summary

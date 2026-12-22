@@ -78,7 +78,7 @@ define_permissions! {
     AppointmentsBook       => "appointments.book"       : "Book appointments",
     AppointmentsManage     => "appointments.manage"     : "Move or cancel any appointment, not just the ones you booked",
     AppointmentsOverbook   => "appointments.overbook"   : "Book an appointment over an already-booked slot",
-    BookingManageSettings  => "booking.manage_settings" : "Manage appointment types, locations, rooms and working hours",
+    BookingManageSettings  => "booking.manage_settings" : "Manage appointment types, locations, rooms, working hours and reminder settings",
     ReportsView     => "reports.view"      : "View practice reports and dashboards",
     ReportsFinancial => "reports.financial" : "View revenue broken down by practitioner",
     EncountersManage => "encounters.manage" : "Start, complete or cancel a patient consultation",

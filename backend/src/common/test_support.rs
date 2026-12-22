@@ -39,6 +39,7 @@ pub fn config() -> Config {
             force_path_style: true,
             download_ttl_secs: 300,
         },
+        reminder_dispatch_tick_secs: 60,
     }
 }
 
