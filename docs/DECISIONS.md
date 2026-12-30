@@ -1195,3 +1195,45 @@ separate pipeline step) keeps "migrate" and "serve" as distinct,
 independently-retriable operations, which also matches how ECS task
 definitions commonly separate a run-once migration task from the
 long-running service.
+
+## 2026-12-31 — Deployment, Stage 2: configuration and secrets
+
+**Decision:** no AWS SDK code was added to read Secrets Manager
+directly. Every secret-bearing environment variable (`JWT_SECRET`,
+`JWT_SECRET_PREVIOUS`, `DATABASE_URL`'s password, `S3_ACCESS_KEY`/
+`S3_SECRET_KEY` where used) is still read the same way as every other
+setting — `Config::from_env` / `std::env::var` — and Stage 3's ECS task
+definition is what resolves them from Secrets Manager into real
+container environment variables before the process starts (via each
+container definition's `secrets` block, not its `environment` block).
+The application never calls the Secrets Manager API itself.
+
+**Why:** the backend already validates configuration exactly once, at
+startup, with one clear error naming the missing variable
+(`Config::from_env`, unchanged by this stage) — that's the whole
+"environment variables, validated at startup" requirement already
+satisfied by the existing design from before this deployment work
+started. Adding a second, parallel path (an `aws-sdk-secretsmanager`
+call inside the app) would mean two ways to get the same values in
+production, and would make local/compose/CI runs behave differently
+from a real deployment unless that path were conditionally skipped —
+more moving parts for no behavioural gain, since ECS's own
+Secrets-Manager-to-env-var resolution already keeps the actual secret
+value out of the task definition, the Terraform state, and any log.
+
+**JWT rotation, concretely:** `JWT_SECRET`/`JWT_SECRET_PREVIOUS` are
+two separate Secrets Manager values (`doctr8/<env>/jwt-secret`,
+`doctr8/<env>/jwt-secret-previous` — created by Stage 3 but normally
+empty/unset in steady state). To rotate: write a new value to
+`jwt-secret`, copy the *old* value into `jwt-secret-previous`, deploy
+(no code change needed), wait `ACCESS_TOKEN_TTL_SECS` (10 minutes by
+default) for every token signed under the old key to expire, then
+clear `jwt-secret-previous` and deploy again. See `backend/src/common/
+jwt.rs` (`JwtKeys::with_previous`) and `docs/CONFIG.md`.
+
+**Alternative considered:** an actual key-rotation endpoint or
+scheduled Lambda that writes Secrets Manager directly. Out of scope —
+the task asked for rotation to be *possible without logging everyone
+out*, which the two-variable design already gives you with a plain
+manual (or later, scripted) secret update; a self-service endpoint is
+a product decision, not a deployment-infrastructure one.

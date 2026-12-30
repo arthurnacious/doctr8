@@ -44,6 +44,14 @@ pub struct JwtKeys {
 struct Inner {
     encoding: EncodingKey,
     decoding: DecodingKey,
+    /// Accepted for verification only, never used to sign. Lets a secret
+    /// rotation roll out without invalidating every token issued under the
+    /// previous one: set JWT_SECRET to the new value and JWT_SECRET_PREVIOUS
+    /// to the old one, deploy, then drop JWT_SECRET_PREVIOUS once the old
+    /// access tokens have all expired (ACCESS_TOKEN_TTL_SECS after the
+    /// rotation; refresh tokens are looked up by id, not verified against
+    /// this key, so they're unaffected either way — see auth::service).
+    previous_decoding: Option<DecodingKey>,
     validation: Validation,
     issuer: String,
     ttl_secs: i64,
@@ -51,6 +59,15 @@ struct Inner {
 
 impl JwtKeys {
     pub fn new(secret: &[u8], issuer: &str, ttl_secs: i64) -> Self {
+        Self::with_previous(secret, None, issuer, ttl_secs)
+    }
+
+    pub fn with_previous(
+        secret: &[u8],
+        previous_secret: Option<&[u8]>,
+        issuer: &str,
+        ttl_secs: i64,
+    ) -> Self {
         let mut validation = Validation::new(Algorithm::HS256);
         validation.set_issuer(&[issuer]);
         validation.set_audience(&[AUDIENCE]);
@@ -61,6 +78,7 @@ impl JwtKeys {
             inner: Arc::new(Inner {
                 encoding: EncodingKey::from_secret(secret),
                 decoding: DecodingKey::from_secret(secret),
+                previous_decoding: previous_secret.map(DecodingKey::from_secret),
                 validation,
                 issuer: issuer.to_owned(),
                 ttl_secs,
@@ -99,9 +117,15 @@ impl JwtKeys {
     }
 
     pub fn verify(&self, token: &str) -> AppResult<Claims> {
-        decode::<Claims>(token, &self.inner.decoding, &self.inner.validation)
-            .map(|data| data.claims)
-            .map_err(|_| AppError::Unauthorized)
+        if let Ok(data) = decode::<Claims>(token, &self.inner.decoding, &self.inner.validation) {
+            return Ok(data.claims);
+        }
+        if let Some(previous) = &self.inner.previous_decoding
+            && let Ok(data) = decode::<Claims>(token, previous, &self.inner.validation)
+        {
+            return Ok(data.claims);
+        }
+        Err(AppError::Unauthorized)
     }
 }
 
@@ -209,6 +233,41 @@ mod tests {
         let payload = token.split('.').nth(1).unwrap();
         let header = engine.encode(r#"{"alg":"none","typ":"JWT"}"#);
         assert!(keys().verify(&format!("{header}.{payload}.")).is_err());
+    }
+
+    #[test]
+    fn previous_secret_still_verifies_after_rotation() {
+        let old_secret = b"old-secret-old-secret-old-secret-00";
+        let new_secret = b"new-secret-new-secret-new-secret-00";
+        let before_rotation = JwtKeys::new(old_secret, ISSUER, 600);
+        let token = before_rotation
+            .issue(USER, SESSION, None, &[])
+            .unwrap()
+            .token;
+
+        // Rotated: new tokens sign with the new secret, but the token issued
+        // a moment ago (signed with the old one) must still verify.
+        let after_rotation = JwtKeys::with_previous(new_secret, Some(old_secret), ISSUER, 600);
+        assert_eq!(after_rotation.verify(&token).unwrap().sub, USER);
+
+        let fresh = after_rotation
+            .issue(USER, SESSION, None, &[])
+            .unwrap()
+            .token;
+        assert_eq!(after_rotation.verify(&fresh).unwrap().sub, USER);
+    }
+
+    #[test]
+    fn previous_secret_is_never_used_to_sign() {
+        let old_secret = b"old-secret-old-secret-old-secret-00";
+        let new_secret = b"new-secret-new-secret-new-secret-00";
+        let rotated = JwtKeys::with_previous(new_secret, Some(old_secret), ISSUER, 600);
+        let token = rotated.issue(USER, SESSION, None, &[]).unwrap().token;
+
+        // A verifier that only knows the old secret must reject it: proves
+        // `issue` signs with the current key, not the previous one.
+        let old_only = JwtKeys::new(old_secret, ISSUER, 600);
+        assert!(old_only.verify(&token).is_err());
     }
 
     #[test]

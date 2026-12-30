@@ -12,6 +12,11 @@ pub struct Config {
     pub database_role: Option<String>,
     pub db_max_connections: u32,
     pub jwt_secret: String,
+    /// Set only while rotating JWT_SECRET: the key it's replacing. Tokens
+    /// signed with it still verify until they expire, so a rotation never
+    /// signs everyone out. Drop it once ACCESS_TOKEN_TTL_SECS has passed
+    /// since the rotation deployed.
+    pub jwt_secret_previous: Option<String>,
     pub jwt_issuer: String,
     pub access_token_ttl_secs: i64,
     pub refresh_token_ttl_secs: i64,
@@ -57,6 +62,12 @@ impl Config {
         if jwt_secret.len() < 32 {
             bail!("JWT_SECRET must be at least 32 bytes");
         }
+        let jwt_secret_previous = get("JWT_SECRET_PREVIOUS").filter(|s| !s.trim().is_empty());
+        if let Some(previous) = &jwt_secret_previous
+            && previous.len() < 32
+        {
+            bail!("JWT_SECRET_PREVIOUS must be at least 32 bytes");
+        }
 
         let config = Self {
             bind_addr: optional("BIND_ADDR", "0.0.0.0:3000"),
@@ -64,6 +75,7 @@ impl Config {
             database_role: get("DATABASE_ROLE").filter(|r| !r.trim().is_empty()),
             db_max_connections: parse(&get, "DB_MAX_CONNECTIONS", 10)?,
             jwt_secret,
+            jwt_secret_previous,
             jwt_issuer: optional("JWT_ISSUER", "doctr8"),
             access_token_ttl_secs: parse(&get, "ACCESS_TOKEN_TTL_SECS", 600)?,
             refresh_token_ttl_secs: parse(&get, "REFRESH_TOKEN_TTL_SECS", 14 * 24 * 3600)?,
@@ -208,6 +220,27 @@ mod tests {
             .err()
             .unwrap();
         assert!(err.to_string().contains("32 bytes"));
+    }
+
+    #[test]
+    fn jwt_secret_previous_is_optional_but_validated_when_present() {
+        assert_eq!(with(&[]).unwrap().jwt_secret_previous, None);
+        assert_eq!(
+            with(&[("JWT_SECRET_PREVIOUS", "  ")])
+                .unwrap()
+                .jwt_secret_previous,
+            None,
+            "blank means unset"
+        );
+        assert_eq!(
+            with(&[("JWT_SECRET_PREVIOUS", "0123456789abcdef0123456789abcdef")])
+                .unwrap()
+                .jwt_secret_previous
+                .as_deref(),
+            Some("0123456789abcdef0123456789abcdef")
+        );
+        let err = with(&[("JWT_SECRET_PREVIOUS", "short")]).err().unwrap();
+        assert!(err.to_string().contains("JWT_SECRET_PREVIOUS"));
     }
 
     #[test]
