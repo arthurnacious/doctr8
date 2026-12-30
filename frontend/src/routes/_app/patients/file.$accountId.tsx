@@ -215,12 +215,9 @@ function PatientFilePage() {
             dependantCode={selected.dependant_code}
           />
           <section
-            aria-labelledby="patient-heading"
+            aria-label="Patient actions"
             className="rounded-2xl border border-border bg-panel p-5"
           >
-            <h2 id="patient-heading" className="sr-only">
-              {fullName(selected)}
-            </h2>
             <div className="flex flex-wrap items-start justify-end gap-3">
               <div className="flex flex-col items-end gap-2">
                 <div className="flex gap-2">

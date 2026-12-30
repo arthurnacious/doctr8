@@ -17,7 +17,7 @@ test.describe('booking settings', () => {
     await page.getByLabel('Name').fill('Consult')
     await page.getByLabel('Duration (minutes)').fill('30')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
-    await expect(page.getByText('Consult')).toBeVisible()
+    await expect(page.getByRole('main').getByText('Consult')).toBeVisible()
     await expect(page.getByText('30 minutes')).toBeVisible()
 
     // Locations & rooms

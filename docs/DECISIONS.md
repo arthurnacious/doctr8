@@ -1000,3 +1000,62 @@ bare `--surface` variable, so there's no way to keep them as two
 different values once both read the literal name. On navy, a "raised"
 element now reads as a plain light-filled badge rather than a faint
 translucent tint. Not worth a new token just for this.
+
+## 2026-12-30 — Stage 7: axe caught two pre-existing bugs, both predating
+this rebrand
+
+**Found while adding the `dark-mode.spec.ts` axe check:** running the
+full e2e suite end-to-end (not just spot-checked screenshots) for the
+first time this engagement surfaced three accessibility violations
+across the dashboard, patients and patient-file screens, in both
+themes:
+
+1. **Logo wordmark had no legible colour.** The `<span>doctr8</span>`
+   next to the mark had no explicit `color` class, so inside `.on-navy`
+   (the sidebar) it inherited the *already-resolved* global light-mode
+   `--text` value from `<body>` (`#1b2b45`) instead of re-evaluating
+   `var(--text)` at its own position, where `.on-navy` overrides it to
+   white. CSS inheritance passes down a computed value, not a fresh
+   variable lookup — a distinct trap from the `@theme inline` bug above,
+   though both hid in `.on-navy`. axe reported 1.2:1 contrast against
+   the required 4.5:1. Fixed by giving the span an explicit `text-text`
+   class, which makes it declare (not just inherit) `color`, so it
+   picks up `.on-navy`'s locally-overridden value correctly.
+2. **The logo link had no accessible name at all.** The same span was
+   unconditionally `aria-hidden="true"`, and the adjacent SVG is also
+   `aria-hidden` whenever a wordmark is shown — so the sidebar's home
+   link (`<Link to="/"><Logo /></Link>`) had zero accessible text.
+   Removing `aria-hidden` from the span (needed anyway for the colour
+   fix) fixed both issues in one change.
+3. **`--text-subtle` narrowly failed WCAG AA in light mode.** `#6b7c92`
+   on white is 4.26:1, just under the 4.5:1 text threshold — it had
+   never been measured, only eyeballed, when it was introduced earlier
+   in this rebrand. Darkened to `#62748a` (≈4.79:1), fixing every
+   flagged use (TopBar's "Ctrl K" hint, patient-file section labels,
+   the "Main member" chip) at the one token definition.
+
+Also found, not an axe finding but caught by the suite's own strict-
+mode locators once actually run: the top bar's "Hello, Name!" greeting
+was itself an `<h1>`, and every `/_app/*` route *also* renders its own
+page-title `<h1>` — so every app page had two `<h1>` elements at once.
+Changed the greeting to a `<p>` (TopBar is chrome, not the page's own
+heading). Separately, the patient-file page had a visually-hidden
+`<h2 id="patient-heading">` duplicating the patient's name, which
+`PatientBanner` already renders as a real, visible `<h2>` — removed
+the redundant duplicate.
+
+**Why these are worth a line:** none of them were introduced by Stage
+7's own work — the Logo and TopBar bugs date to Stage 3, and
+`--text-subtle` to the Stage 1/6 token work. They were only ever caught
+because this stage ran axe and the full e2e suite end-to-end for the
+first time, rather than relying on manual screenshot spot-checks as
+earlier stages did. Recorded here as a reminder that spot-checking
+screenshots is not a substitute for actually running an automated
+accessibility pass.
+
+**Self-inflicted regression, also fixed:** giving the sidebar's Claims
+link an `aria-label` (to fix a separate "Claims1" text-concatenation
+test failure from its count badge) created a new substring collision —
+`getByLabel('Claim')` without `{ exact: true }` in `invoices.spec.ts`
+then matched both the sidebar link and an unrelated `<select>` on the
+page. Fixed by adding `{ exact: true }` to that test's two locators.

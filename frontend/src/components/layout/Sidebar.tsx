@@ -90,12 +90,20 @@ export function Sidebar({
                 to={to}
                 onClick={onNavigate}
                 activeOptions={{ exact: to === '/' }}
+                aria-label={
+                  to === '/claims' && rejectedClaims.data
+                    ? `${label}, ${rejectedClaims.data} rejected`
+                    : undefined
+                }
                 className="flex min-h-11 items-center gap-3 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-card hover:text-text data-[status=active]:glow-active data-[status=active]:bg-[#f1f4f6] data-[status=active]:text-[#243858]"
               >
                 <Icon className="size-5 shrink-0" aria-hidden="true" />
                 <span className="flex-1">{label}</span>
                 {to === '/claims' && Boolean(rejectedClaims.data) && (
-                  <span className="rounded-full bg-warn px-2 py-0.5 text-xs font-semibold text-on-warn">
+                  <span
+                    aria-hidden="true"
+                    className="rounded-full bg-warn px-2 py-0.5 text-xs font-semibold text-on-warn"
+                  >
                     {rejectedClaims.data && rejectedClaims.data > 99
                       ? '99+'
                       : rejectedClaims.data}

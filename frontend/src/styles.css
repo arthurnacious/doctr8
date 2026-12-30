@@ -115,7 +115,7 @@
   --card-edge: #e3e9ec;
   --text: #1b2b45;
   --text-muted: #4b5b70;
-  --text-subtle: #6b7c92;
+  --text-subtle: #62748a; /* darkened from #6b7c92: 4.26:1 on white failed WCAG AA (4.5:1) */
 
   --navy: #243858;
   --navy-text: #243858;

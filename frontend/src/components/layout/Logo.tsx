@@ -58,8 +58,7 @@ export function Logo({
       </svg>
       {withWordmark && (
         <span
-          aria-hidden="true"
-          className="text-lg"
+          className="text-lg text-text"
           style={{ fontWeight: 600, letterSpacing: '-0.02em' }}
         >
           doctr8

@@ -36,10 +36,10 @@ export function TopBar({
       </IconButton>
 
       {firstName && (
-        <h1 className="hidden text-2xl font-light tracking-tight text-text lg:block">
+        <p className="hidden text-2xl font-light tracking-tight text-text lg:block">
           Hello,{' '}
           <strong className="font-semibold text-navy-text">{firstName}!</strong>
-        </h1>
+        </p>
       )}
 
       <div className="ml-auto flex items-center gap-2">

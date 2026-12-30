@@ -69,11 +69,11 @@ test.describe('invoices', () => {
     await expect(page).toHaveURL(/status=settled/)
 
     await page.getByLabel('Status').selectOption('')
-    await page.getByLabel('Claim').selectOption('draft')
+    await page.getByLabel('Claim', { exact: true }).selectOption('draft')
     await expect(invoices(page)).toHaveCount(3)
     await expect(invoices(page).filter({ hasText: 'Dube' })).toHaveCount(2)
 
-    await page.getByLabel('Claim').selectOption('')
+    await page.getByLabel('Claim', { exact: true }).selectOption('')
     await page.getByLabel('Patient').fill('Ayanda')
     await page.getByRole('button', { name: /Dube, Ayanda/ }).click()
     await expect(invoices(page)).toHaveCount(1)

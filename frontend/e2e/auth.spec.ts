@@ -87,7 +87,7 @@ test('owner: two-step, choose practice, land where they were going, switch, relo
     'Diary',
     'Patients',
     'Billing',
-    'Claims',
+    /^Claims\d*$/, // a rejected-claims count badge may follow, e.g. "Claims1"
     'Finance',
     'Settings',
   ])
@@ -198,12 +198,20 @@ test('small screens: the sidebar becomes a menu', async ({ page }) => {
   await expect(dialog).toBeHidden()
 })
 
-test('theme: dark by default, light remembered', async ({ page }) => {
+test('theme: follows the OS by default, an explicit choice is remembered', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/sign-in')
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light')
-  await page.getByRole('button', { name: 'Switch to light mode' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+
+  await page.getByRole('radio', { name: 'Light' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+
+  // The OS changing its mind doesn't move an explicit choice back to "system".
+  await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
 
