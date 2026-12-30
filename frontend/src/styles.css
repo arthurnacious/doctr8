@@ -386,6 +386,164 @@
 }
 
 /*
+ * Glow and motion. Glows are box-shadow only, never a gradient, and mean
+ * one thing: this is active, focused, selected, or live right now.
+ *
+ * - glow-active: the active nav item, a focused input, the selected row
+ *   or card.
+ * - glow-tile: navy stat tiles (a static, non-animated glow).
+ * - glow-live: a slow breathing glow — ONLY for what's live right now
+ *   (the patient in consultation, the main CTA). Never decorative.
+ * - lift: hover lift on cards (translateY + a teal edge; dark mode swaps
+ *   the navy drop-shadow for a soft teal outer glow, since shadows don't
+ *   read on a dark surface).
+ *
+ * Motion: a page's cards rise and fade in once, on first load
+ * (`rise`, staggered with `--rise-delay`); stat numbers count up
+ * (`useCountUp`); progress rings and bars draw in (`ring`); "now"
+ * markers pulse (`blink`); a live WS update briefly glows its card
+ * (`flash`). Everything here collapses to no animation under
+ * prefers-reduced-motion — values just appear.
+ */
+.glow-active {
+  box-shadow:
+    0 0 0 1px rgba(124, 196, 196, 0.8),
+    0 8px 22px -8px rgba(79, 163, 165, 0.8);
+}
+:root[data-theme='dark'] .glow-active {
+  box-shadow:
+    0 0 0 1px rgba(124, 196, 196, 0.9),
+    0 0 24px -4px rgba(95, 179, 181, 0.55);
+}
+
+.glow-tile {
+  box-shadow:
+    0 0 0 1px rgba(124, 196, 196, 0.55),
+    0 18px 40px -16px rgba(36, 56, 88, 0.7);
+}
+:root[data-theme='dark'] .glow-tile {
+  box-shadow:
+    0 0 0 1px rgba(124, 196, 196, 0.6),
+    0 0 32px -8px rgba(95, 179, 181, 0.45);
+}
+
+.glow-live {
+  animation: glow-pulse 2.8s ease-in-out infinite;
+}
+@keyframes glow-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(79, 163, 165, 0.55),
+      0 10px 28px -10px rgba(79, 163, 165, 0.55);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(124, 196, 196, 0.95),
+      0 16px 42px -8px rgba(79, 163, 165, 0.85);
+  }
+}
+:root[data-theme='dark'] .glow-live {
+  animation-name: glow-pulse-dark;
+}
+@keyframes glow-pulse-dark {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(79, 163, 165, 0.45),
+      0 0 16px -4px rgba(95, 179, 181, 0.35);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(124, 196, 196, 0.7),
+      0 0 26px -4px rgba(95, 179, 181, 0.55);
+  }
+}
+
+.lift {
+  transition:
+    transform 250ms ease,
+    box-shadow 250ms ease;
+}
+.lift:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 0 0 1px rgba(79, 163, 165, 0.5),
+    0 14px 30px -12px rgba(36, 56, 88, 0.35);
+}
+:root[data-theme='dark'] .lift:hover {
+  box-shadow:
+    0 0 0 1px rgba(95, 179, 181, 0.6),
+    0 0 20px -4px rgba(95, 179, 181, 0.35);
+}
+
+/* A short teal glow on a card whose value just changed (a WS event). */
+.flash {
+  animation: flash-glow 1s ease-out;
+}
+@keyframes flash-glow {
+  0% {
+    box-shadow:
+      0 0 0 1px rgba(124, 196, 196, 0.95),
+      0 0 24px -2px rgba(79, 163, 165, 0.8);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(79, 163, 165, 0);
+  }
+}
+
+/* Page entrance: cards rise and fade in once, staggered with --rise-delay
+   (set inline per card, e.g. style={{ '--rise-delay': '120ms' }}). */
+.rise {
+  animation: rise-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Progress rings and bars draw in. Apply to the animated stroke/bar,
+   with its own stroke-dasharray/width already set inline. */
+.ring {
+  animation: ring-draw 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) 300ms both;
+}
+@keyframes ring-draw {
+  from {
+    stroke-dashoffset: var(--ring-from, 0);
+  }
+}
+
+/* "Now" markers (the diary's current-time line, a live dot) pulse slowly. */
+.blink {
+  animation: now-blink 1.6s ease-in-out infinite;
+}
+@keyframes now-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow-live,
+  .rise,
+  .ring,
+  .blink,
+  .flash {
+    animation: none;
+  }
+  .lift {
+    transition: none;
+  }
+}
+
+/*
  * Mobile-only page transitions: navigating feels like pushing/popping a
  * screen onto a stack, as in a native app. Desktop keeps the plain instant
  * swap. router.tsx sets data-nav-direction on <html> just before starting

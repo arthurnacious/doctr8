@@ -38,7 +38,7 @@ export function ThemeToggle() {
             onClick={() => setTheme(value)}
             className={`inline-flex size-8 items-center justify-center rounded-full transition-colors ${
               active
-                ? 'bg-surface text-navy-text'
+                ? 'glow-active bg-surface text-navy-text'
                 : 'text-muted hover:text-text'
             }`}
           >
