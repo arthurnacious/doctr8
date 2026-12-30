@@ -1116,3 +1116,413 @@ test failure from its count badge) created a new substring collision —
 `getByLabel('Claim')` without `{ exact: true }` in `invoices.spec.ts`
 then matched both the sidebar link and an unrelated `<select>` on the
 page. Fixed by adding `{ exact: true }` to that test's two locators.
+
+## 2026-12-31 — Deployment, Stage 1: containers
+
+**Decision:** production Dockerfiles for both apps
+(`backend/Dockerfile`, `frontend/Dockerfile`), a second, separate
+compose file for a production-like local stack
+(`docker-compose.prod.yml`, built images + Postgres 16 + MinIO — the
+existing root `docker-compose.yml` stays as-is, a MinIO-only
+convenience for `cargo run`/`vite dev` local development), and
+`/health`/`/ready` endpoints (`backend/src/common/health.rs`).
+`/health` is a bare liveness check (no dependency checks, so a slow
+database never gets a healthy process killed); `/ready` checks the
+database is reachable and that every embedded migration has actually
+been applied, by comparing `sqlx::migrate!`'s own compiled-in migration
+count against `_sqlx_migrations`.
+
+**Why `pool: PgPool` was added to `AppState`:** every other service
+already holds its own `PgPool` clone privately; `/ready` needed one
+too, and adding a field is far less churn than threading a new
+narrowly-scoped service through the router for two queries.
+
+**Found by actually running the built images, not by inspection** (both
+would have shipped broken otherwise):
+
+1. `/ready`'s query against `_sqlx_migrations` failed with "permission
+   denied for table _sqlx_migrations" under `doctr8_app`. sqlx creates
+   that table itself, outside of any migration file, so it was never
+   covered by migration 0001's per-table grants. Fixed with a new
+   migration (`0029_grant_migrations_table_select.sql`,
+   `GRANT SELECT ... TO doctr8_app`) rather than editing migration
+   0001, since migrations already applied to any existing database
+   (including this repo's own dev/test databases) must stay
+   append-only.
+2. The frontend image failed at startup with `Could not resolve entry
+   for router entry: router in /app/src` when the runtime stage copied
+   only `dist/`, `vite.config.ts`, `tsconfig.json` and `package.json`.
+   The TanStack Start Vite plugin resolves its route entry from the
+   source tree at config-load time, even under `vite preview` — so the
+   runtime image copies the whole build directory (`COPY --from=builder
+   --chown=doctr8:doctr8 /app ./`), not just the built output. This
+   also means the frontend's runtime image is large (~520MB: full
+   `node_modules`, including dev dependencies, since `vite preview`
+   itself needs `vite` and its plugins at runtime) — a real tradeoff
+   against the backend's ~126MB image, not pursued further here since
+   trimming it would mean either reclassifying `vite`/its plugins as
+   production `dependencies` (confusing) or moving off `vite preview`
+   to a dedicated Node SSR adapter output, which is a bigger change
+   than this stage calls for.
+3. The frontend's non-root user needed **write**, not just read,
+   access under `node_modules/.vite-temp/`: `vite preview` bundles
+   `vite.config.ts` into a temp file there on every start. Fixed with
+   `COPY --chown=doctr8:doctr8` rather than a later `chown -R` layer
+   (which would double the layer's size).
+
+**Verified locally, end to end:** built both images, brought up
+Postgres + the one-shot `migrate` service + `backend` + `frontend`
+with `docker-compose.prod.yml` (via rootless Podman, since this
+sandbox has no usable Docker daemon — `docker compose` itself is
+unaffected, it's Dockerfile-portable), confirmed `/health` and `/ready`
+both pass, and — through the frontend's own proxy, exactly as a real
+browser would — registered a user and logged in against the real
+database and got back a real access token. **Not verified: MinIO.**
+`quay.io` pulls are blocked from this sandbox (`unauthorized`, for
+every tag tried, including `:latest` — a sandbox network-policy limit,
+not an image problem: this is the same image the existing root
+`docker-compose.yml` already depends on). Document upload/download
+code wasn't exercised as a result; the bucket is created lazily on
+first use (`backend/src/common/storage.rs`), so the backend still
+starts and serves everything else normally without MinIO reachable.
+Confirm the MinIO path once this runs somewhere with normal internet
+access (plain CI, or your own machine).
+
+**Alternative considered for the migrate step:** an `ENTRYPOINT` script
+on the backend image that runs migrations before serving. Rejected: a
+separate one-shot `migrate` compose service (and, in Stage 4, a
+separate pipeline step) keeps "migrate" and "serve" as distinct,
+independently-retriable operations, which also matches how ECS task
+definitions commonly separate a run-once migration task from the
+long-running service.
+
+## 2026-12-31 — Deployment, Stage 2: configuration and secrets
+
+**Decision:** no AWS SDK code was added to read Secrets Manager
+directly. Every secret-bearing environment variable (`JWT_SECRET`,
+`JWT_SECRET_PREVIOUS`, `DATABASE_URL`'s password, `S3_ACCESS_KEY`/
+`S3_SECRET_KEY` where used) is still read the same way as every other
+setting — `Config::from_env` / `std::env::var` — and Stage 3's ECS task
+definition is what resolves them from Secrets Manager into real
+container environment variables before the process starts (via each
+container definition's `secrets` block, not its `environment` block).
+The application never calls the Secrets Manager API itself.
+
+**Why:** the backend already validates configuration exactly once, at
+startup, with one clear error naming the missing variable
+(`Config::from_env`, unchanged by this stage) — that's the whole
+"environment variables, validated at startup" requirement already
+satisfied by the existing design from before this deployment work
+started. Adding a second, parallel path (an `aws-sdk-secretsmanager`
+call inside the app) would mean two ways to get the same values in
+production, and would make local/compose/CI runs behave differently
+from a real deployment unless that path were conditionally skipped —
+more moving parts for no behavioural gain, since ECS's own
+Secrets-Manager-to-env-var resolution already keeps the actual secret
+value out of the task definition, the Terraform state, and any log.
+
+**JWT rotation, concretely:** `JWT_SECRET`/`JWT_SECRET_PREVIOUS` are
+two separate Secrets Manager values (`doctr8/<env>/jwt-secret`,
+`doctr8/<env>/jwt-secret-previous` — created by Stage 3 but normally
+empty/unset in steady state). To rotate: write a new value to
+`jwt-secret`, copy the *old* value into `jwt-secret-previous`, deploy
+(no code change needed), wait `ACCESS_TOKEN_TTL_SECS` (10 minutes by
+default) for every token signed under the old key to expire, then
+clear `jwt-secret-previous` and deploy again. See `backend/src/common/
+jwt.rs` (`JwtKeys::with_previous`) and `docs/CONFIG.md`.
+
+**Alternative considered:** an actual key-rotation endpoint or
+scheduled Lambda that writes Secrets Manager directly. Out of scope —
+the task asked for rotation to be *possible without logging everyone
+out*, which the two-variable design already gives you with a plain
+manual (or later, scripted) secret update; a self-service endpoint is
+a product decision, not a deployment-infrastructure one.
+
+## 2026-12-31 — Deployment, Stage 3: infrastructure as code
+
+**Decision:** Terraform/OpenTofu under `infra/`, five reusable modules
+(`network`, `database`, `storage`, `secrets`, `platform`) instantiated
+twice, once per environment root (`infra/environments/staging`,
+`infra/environments/production`), region `af-south-1` throughout.
+Shared `alb`/`ecs_tasks` security groups live in the `network` module
+rather than `platform`, specifically to avoid a circular dependency:
+`database` needs the ECS tasks' security-group id for its ingress
+rule, but `platform`'s ECS services need the database's
+endpoint/port — so `platform` can't be created before `database`, and
+the security groups the database rule needs can't live inside
+`platform`. RDS uses `manage_master_user_password = true` so no
+plaintext database password is ever generated or stored in Terraform
+state, a plan diff, or a CI log; ECS containers assemble their real
+`DATABASE_URL` at container start from plain env vars plus that one
+Secrets-Manager-sourced password, via a small `sh -c` entrypoint
+wrapper, because ECS's `secrets` block can only inject a whole env
+var's value from one secret JSON key — it cannot interpolate a secret
+into a larger connection string directly in the task definition.
+
+Validated locally with a portable OpenTofu v1.13.14 binary (no root/
+package-manager access in this sandbox to install one normally):
+`tofu fmt -check` and `tofu init -backend=false` + `tofu validate`
+both pass clean for every module and both environment roots. One real
+issue was caught this way and fixed: the S3 lifecycle rule needed an
+explicit (even if empty) `filter {}` block, or the provider emits a
+deprecation warning that "will be an error in a future version."
+`tofu plan` was attempted once, deliberately, against the staging
+environment's example tfvars, purely to confirm it fails for the
+right reason — no AWS credentials exist in this sandbox, so `plan`
+correctly stops at "No valid credential sources found" rather than
+reaching out to a real account. No `apply`/`plan` was run with real
+credentials, and none will be run from this environment at all.
+
+**Why:** per-environment isolation (two root modules, not one root
+with a `count`/workspace split) keeps a staging-only mistake from ever
+touching production state, and keeps the size/HA differences between
+them as plain, readable variable values rather than conditionals
+sprinkled through shared code.
+
+**Alternative considered:** a single Terraform workspace pattern
+(`terraform workspace select staging|production` against one root
+module). Rejected — workspaces share one state-file *schema* by
+design, which makes it easy to accidentally apply a production-only
+change (like `multi_az`) against staging by forgetting to switch
+workspace first; two separate root modules make the environment
+explicit in the directory you `cd` into and the state key you
+configure, at the cost of a little repetition in the two `main.tf`
+files.
+
+### Estimated monthly cost (af-south-1, on-demand pricing, excl. tax)
+
+These are rough planning estimates from public AWS af-south-1 pricing
+as of this fork's work, not a quote — af-south-1 list prices run
+roughly 15–25% above `us-east-1` for the same resources, and actual
+cost also depends on real traffic/data-transfer/log volume. Re-check
+with the AWS Pricing Calculator before committing to a budget.
+
+**Staging** (single NAT gateway, 1 task per service, `db.t4g.micro`
+single-AZ, 20GB storage):
+
+| Item | Estimate |
+|---|---|
+| NAT Gateway (1, hourly + data processing) | ~$45 |
+| RDS `db.t4g.micro`, single-AZ, 20GB gp3 + 35-day backups | ~$30 |
+| Fargate: backend (0.25 vCPU/0.5GB ×1) + frontend (0.25 vCPU/0.5GB ×1) | ~$22 |
+| Application Load Balancer (base + light LCU usage) | ~$20 |
+| S3 (documents, low volume) | ~$5 |
+| Secrets Manager (3 secrets: app, RDS-managed, previous-key slot) | ~$1 |
+| CloudWatch Logs (30-day retention) | ~$5 |
+| Data transfer (modest) | ~$5 |
+| **Total** | **~$130/month** |
+
+**Production** (one NAT gateway per AZ, 2 tasks per service,
+`db.t4g.small` Multi-AZ, 50GB storage):
+
+| Item | Estimate |
+|---|---|
+| NAT Gateways (2, hourly + data processing) | ~$90 |
+| RDS `db.t4g.small`, Multi-AZ, 50GB gp3 + 35-day backups | ~$85 |
+| Fargate: backend (0.5 vCPU/1GB ×2) + frontend (0.25 vCPU/0.5GB ×2) | ~$66 |
+| Application Load Balancer (base + moderate LCU usage) | ~$25 |
+| S3 (documents, moderate volume) | ~$10 |
+| Secrets Manager (3 secrets) | ~$1 |
+| CloudWatch Logs (30-day retention) | ~$10 |
+| Data transfer (moderate) | ~$15 |
+| **Total** | **~$300/month** |
+
+Not included in either total: Route 53 hosted zone (~$0.50/month plus
+query volume, only if DNS is delegated to AWS rather than kept
+elsewhere), ACM certificates (free when attached to an ALB), ECR image
+storage (a few cents/GB/month), and anything from Stage 5 (Sentry,
+uptime-check services) — those are typically billed outside AWS and
+are covered separately in `docs/DEPLOY.md`.
+
+## 2026-12-31 — Deployment, Stage 4: CI/CD
+
+**Decision:** `deploy-staging.yml` triggers on `workflow_run` of the
+existing `CI` workflow completing successfully for `main` — it does
+not re-run backend/frontend tests itself, it only runs once they've
+already passed. It builds both images once (tagged with the commit
+SHA, immutable), runs the `migrate` ECS task against the new image
+*before* touching the `backend`/`frontend` services (see
+`docs/MIGRATIONS.md` for why that order matters and what it requires
+of every migration), updates both services, then runs
+`scripts/smoke-test.sh` against the live staging URL. Four small
+shell scripts (`scripts/ecs-deploy-service.sh`,
+`ecs-run-migration.sh`, `ecs-rollback-service.sh`, `smoke-test.sh`)
+hold the actual AWS CLI/curl logic, callable identically from CI or by
+hand — tested directly: `smoke-test.sh` was run for real against the
+Stage 1 local compose stack (register → sign in → authenticated
+`/users/me` → load `/sign-in` and `/`, all through the frontend's own
+`/api/*` proxy, exactly mirroring how the real ALB splits traffic);
+the three `ecs-*.sh` scripts' `jq` task-definition-rewriting logic was
+dry-run against a hand-built sample `describe-task-definition`
+response (no real AWS account exists in this sandbox to run them
+against for real — see the standing note on not creating real cloud
+resources).
+
+**Production deploys promote, they never rebuild:** `deploy-
+production.yml` triggers on a published GitHub Release and resolves
+the release tag to its exact commit SHA, then deploys the image
+already tagged with that SHA — the same bytes staging already built
+and smoke tested, never a fresh `docker build`. A `verify-image` job
+confirms that SHA-tagged image actually exists in ECR before doing
+anything else, so tagging a commit that skipped the normal staging
+pipeline fails loudly instead of silently deploying nothing (or
+deploying a different build than what passed CI). Manual approval
+before production is implemented entirely via the `environment:
+production` gate: that GitHub Environment must have a required-
+reviewers protection rule added in repository settings — this cannot
+be expressed in workflow YAML or Terraform, and is listed as a manual
+setup step in `docs/DEPLOY.md`.
+
+**ECR repositories and the GitHub Actions OIDC deploy role live in a
+new `infra/environments/ci` root, not in `staging`/`production`:**
+both are account-wide, not per-environment — an AWS account can only
+register one GitHub OIDC identity provider, and the same ECR image is
+deployed to both environments (promoted, not rebuilt), so a second,
+environment-scoped copy of either resource would either conflict
+(the OIDC provider) or break the promotion model (a separate ECR repo
+per environment would mean "the staging image" and "the production
+image" are never actually the same object). The deploy role's
+`iam:PassRole` is scoped to `doctr8-*-execution`/`doctr8-*-task` only
+(this project's own ECS roles, by naming convention), not every role
+in the account.
+
+**Rollback is one workflow, `rollback.yml`** (`workflow_dispatch`,
+pick environment + service, optionally a specific revision) calling
+`scripts/ecs-rollback-service.sh`, which points the ECS service back
+at an earlier *task definition revision* — no rebuild, no re-running
+migrations. This only works safely because every migration is
+required to be backwards compatible (`docs/MIGRATIONS.md`): rolling
+the application back can never require rolling the schema back too.
+Rolling back production still goes through the same `environment:
+production` manual-approval gate as a forward deploy, since it's
+still a production change.
+
+**Alternative considered:** reusing `ci.yml`'s own `push: [main]`
+trigger directly, adding deploy jobs with `needs: [backend, frontend,
+audit, secrets]` in the same file. Rejected in favor of a separate
+`workflow_run`-triggered file — it keeps "test" and "deploy" as
+clearly separate concerns/files, and avoids re-running `e2e`'s
+Playwright suite's `needs` graph implications (that job is
+intentionally PR-only, not part of the push-to-main test set) just to
+gate a deploy job on it.
+
+## 2026-12-31 — Deployment, Stage 5: observability and backups
+
+**Structured JSON logs:** `tracing_subscriber::fmt().json()`, with a
+`request_id` (a fresh UUID per request) and an initially-empty
+`tenant_id` field on every HTTP span; `common::auth::AuthUser` fills
+in `tenant_id` the moment a request authenticates (one line,
+`tracing::Span::current().record(...)`), so `TenantUser` (which
+delegates to `AuthUser`) gets it too, without the trace layer needing
+to know anything about auth. Verified for real: ran
+`backend/tests/e2e/run.sh` against a live built server and read the
+actual captured JSON log lines — every line carries `request_id`,
+authenticated ones carry `tenant_id`, and nothing resembling a
+patient's name, ID number or email appears anywhere in ~9,300 lines of
+debug-level output (see the strengthened "privacy" check below).
+
+**Privacy check strengthened, not replaced:** `tests/e2e/run.sh`
+already grepped the captured API log for the *specific* names/ID
+numbers/emails the test fixtures use. Kept that (defense in depth),
+and added two more checks that aren't tied to specific fixture values:
+any 13-digit (SA-ID-number-shaped) run, and any email-shaped string.
+This catches a leak of *any* patient-like value, including ones no
+fixture uses yet — closer to what "add a test that checks log output
+for ID numbers, names and emails" actually asks for. The same two
+regexes are duplicated in the frontend's `src/lib/monitoring/
+sentry.ts` (kept in sync deliberately, noted in both places) since
+there's no shared place for a regex between a Rust test script and a
+TypeScript module in this repo.
+
+**A one-off test-suite anomaly was investigated and ruled out as
+unrelated:** running the full e2e suite twice back-to-back in this
+sandbox once produced a large cascade of unrelated-looking 401s and a
+missing suite header in the captured output — looked alarming enough
+to investigate properly rather than wave off. Isolated the cause by
+`git stash`-ing every Stage 5 change and re-running once, cleanly: the
+baseline run showed the *same* small set of pre-existing failures
+(a timing-sensitive reminder-dispatch assertion that depends on wall-
+clock timing against the dispatch loop's tick interval, one flaky
+`reporting` assertion, five flaky `clinical` assertions — none related
+to logging or auth) plus the already-known, already-documented MinIO/
+`quay.io` sandbox limitation on the `documents` suite. Re-applying the
+Stage 5 changes and running once more, cleanly, reproduced exactly
+that same baseline — confirming the earlier cascade was this sandbox's
+own resource contention from stacking two full suite runs back-to-back
+(heavy CPU/IO load from several concurrent Podman containers plus two
+overlapping `cargo test`/server processes), not a regression. Recorded
+here rather than silently discarded because "ran it twice, got
+different results, moved on" is exactly the kind of thing that should
+be written down.
+
+**Error tracking:** `sentry` crate (backend) and `@sentry/react`
+(frontend), both optional — a no-op wherever `SENTRY_DSN`/
+`VITE_SENTRY_DSN` aren't set, which is every local/CI run. Backend
+only ever reports `AppError::Internal` (the one variant that's
+already an *unexpected* failure — a parse error, an I/O failure, a
+database error — never a value a user typed, which becomes
+`Validation`/`Conflict`/`NotFound` instead and is never logged or
+reported at all), and only the same scrubbed fields `common::error::
+log_internal` already logs (SQLSTATE/constraint/table for a database
+error, never its raw message/DETAIL, which Postgres can echo row
+values into). Frontend's `beforeSend` strips request cookies/headers
+entirely and runs every message/exception value/breadcrumb through the
+same ID-number/email scrub described above, before anything leaves the
+browser. Chose `sentry`'s `rustls` transport feature over its default
+`native-tls`, to avoid adding OpenSSL to the backend's otherwise-
+OpenSSL-free runtime image (it already uses `aws-sdk-s3` with
+`rustls`). Verified: backend compiles, `cargo clippy -D warnings`
+clean, all 382 unit tests pass, and both the backend and frontend
+production Docker images were rebuilt and smoke-tested end to end
+again (`scripts/smoke-test.sh` against the rebuilt containers) with
+the new dependencies in place — confirming `SENTRY_DSN` unset still
+means fully normal operation, not a startup failure.
+
+**Not done, deliberately:** SSR-side (server-rendered) frontend error
+capture. TanStack Start's server entry point is generated by its own
+Vite plugin, not a file this codebase owns directly, so wiring
+`@sentry/node` into it would mean hooking into generated/internal
+build output rather than application code — judged not worth it for
+this stage. Browser-side capture (`Sentry.ErrorBoundary` plus
+`Sentry.init`'s own global `window.onerror`/unhandled-rejection
+hooks) covers the far more common case of a real user hitting a
+broken page.
+
+**Uptime checks and alerts:** CloudWatch alarms (ALB target-group
+`UnHealthyHostCount` for both the backend and frontend services; RDS
+`CPUUtilization`, `FreeStorageSpace`, `DatabaseConnections`; an
+`aws_db_event_subscription` for RDS failure/failover/recovery), all
+publishing to one SNS topic per environment (`alert_email` optional —
+Terraform can create the topic but can't auto-confirm an email
+subscription for you). One alarm genuinely covers both "the API" and
+"the WebSocket endpoint": both are served by the same backend ECS
+service behind the same ALB target group (the `/api/ws` upgrade goes
+through the same listener rule as every other `/api/*` request), so if
+that target group's health check (`/ready`) fails, neither can be
+working either.
+
+**What this does *not* cover, and why:** a true outside-in probe —
+confirming the API is reachable from the public internet at all, or
+that a WebSocket *handshake* specifically succeeds, not just that ECS
+considers the containers healthy — would need either a Route 53
+health check or a CloudWatch Synthetics canary. Both of those publish
+their CloudWatch metrics to `us-east-1` regardless of which region the
+rest of the stack runs in (a long-standing AWS quirk for these two
+services specifically), which means a second provider alias and a
+second region's worth of resources just for this. Judged out of scope
+against "keep staging small and cheap" for this stage; noted as a
+reasonable follow-up in `docs/DEPLOY.md`.
+
+**Backup and restore:** `scripts/backup.sh` (`pg_dump`, custom format)
+and `scripts/restore-backup.sh` (restores into a **fresh** database
+whose name must end in `_restore_test` — same safety pattern as
+`tests/e2e/run.sh`'s `_test` suffix check — then verifies migrations
+applied cleanly and that `tenants`/`users`/`persons`/`patients` exist
+with rows). Run for real against this repo's own local dev database:
+backed up and restored 10 tenants, 380 users, 2,327 persons and 2,327
+patients, all checks passed. `docs/RUNBOOK.md` documents this local
+drill plus the real staging/production procedure (RDS point-in-time
+restore or snapshot restore to a **new**, disposable instance, checked
+the same way, then deleted) — there's no `pg_dump` file to restore
+against RDS, since RDS's own automated backups are what's actually
+relied on there.

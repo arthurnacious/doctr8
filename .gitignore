@@ -1,0 +1,2 @@
+# Root-level only; backend/ and frontend/ have their own.
+.env.prod

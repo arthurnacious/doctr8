@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
+import * as Sentry from '@sentry/react'
 
 import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
 
@@ -40,8 +41,17 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         href: appCss,
       },
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
-      { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32.png' },
-      { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
+      {
+        rel: 'icon',
+        type: 'image/png',
+        sizes: '32x32',
+        href: '/favicon-32.png',
+      },
+      {
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: '/apple-touch-icon.png',
+      },
     ],
     // Apply a saved light theme before first paint (dark is the default).
     scripts: [{ children: themeBootScript }],
@@ -56,7 +66,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
+        <Sentry.ErrorBoundary fallback={<ErrorFallback />}>
+          {children}
+        </Sentry.ErrorBoundary>
         {SHOW_DEVTOOLS && (
           <TanStackDevtools
             config={{
@@ -74,5 +86,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <Scripts />
       </body>
     </html>
+  )
+}
+
+function ErrorFallback() {
+  return (
+    <div role="alert" style={{ padding: '2rem', textAlign: 'center' }}>
+      <p>Something went wrong. Please reload the page.</p>
+    </div>
   )
 }

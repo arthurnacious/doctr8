@@ -1,0 +1,117 @@
+name: Deploy to production
+
+# Production only deploys from a published GitHub Release (a tagged
+# commit), and only the exact image that staging already built and smoke
+# tested for that commit — never a rebuild. See docs/DECISIONS.md and
+# docs/DEPLOY.md for why ("promote, don't rebuild": the artifact that was
+# tested is the artifact that ships).
+on:
+  release:
+    types: [published]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  resolve-image:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+
+      - id: resolve
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  verify-image:
+    needs: resolve-image
+    runs-on: ubuntu-latest
+    environment: staging # read-only ECR lookup; no production credentials needed yet
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Confirm the release commit was actually built and pushed by CI
+        run: |
+          sha="${{ needs.resolve-image.outputs.sha }}"
+          for repo in doctr8-backend doctr8-frontend; do
+            aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$sha" \
+              || { echo "No $repo image tagged $sha — this commit was never built by deploy-staging.yml. Refusing to deploy." >&2; exit 1; }
+          done
+
+  # This job's `environment: production` is what gates the release behind a
+  # manual approval, once the user configures that GitHub Environment's
+  # required-reviewers protection rule (docs/DEPLOY.md — Terraform/YAML
+  # cannot set that rule; it's a repository setting).
+  migrate:
+    needs: [resolve-image, verify-image]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve-image.outputs.sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Run migrations
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          IMAGE_URI: ${{ vars.ECR_REGISTRY }}/doctr8-backend:${{ needs.resolve-image.outputs.sha }}
+          PRIVATE_SUBNET_IDS: ${{ vars.PRIVATE_SUBNET_IDS }}
+          ECS_TASKS_SECURITY_GROUP_ID: ${{ vars.ECS_TASKS_SECURITY_GROUP_ID }}
+        run: ./scripts/ecs-run-migration.sh
+
+  deploy:
+    needs: [resolve-image, migrate]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve-image.outputs.sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy backend
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          IMAGE_URI: ${{ vars.ECR_REGISTRY }}/doctr8-backend:${{ needs.resolve-image.outputs.sha }}
+        run: ./scripts/ecs-deploy-service.sh backend
+
+      - name: Deploy frontend
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          IMAGE_URI: ${{ vars.ECR_REGISTRY }}/doctr8-frontend:${{ needs.resolve-image.outputs.sha }}
+        run: ./scripts/ecs-deploy-service.sh frontend
+
+  smoke-test:
+    needs: [resolve-image, deploy]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve-image.outputs.sha }}
+
+      - name: Smoke test (sign in, open the dashboard)
+        env:
+          BASE_URL: ${{ vars.PRODUCTION_BASE_URL }}
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
+        run: ./scripts/smoke-test.sh

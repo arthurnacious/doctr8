@@ -25,6 +25,7 @@ pub fn config() -> Config {
         database_role: None,
         db_max_connections: 1,
         jwt_secret: SECRET.into(),
+        jwt_secret_previous: None,
         jwt_issuer: ISSUER.into(),
         access_token_ttl_secs: 600,
         refresh_token_ttl_secs: 3600,
@@ -40,6 +41,7 @@ pub fn config() -> Config {
             download_ttl_secs: 300,
         },
         reminder_dispatch_tick_secs: 60,
+        sentry_dsn: None,
     }
 }
 

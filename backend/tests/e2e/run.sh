@@ -53,14 +53,36 @@ for suite in access people billing documents consent booking reporting clinical 
   grep -q 'RESULT: .* 0 failed' "$WORK/$suite.result" || status=1
 done
 
-# Personal details used by the suites must never reach the API log.
+# Personal details used by the suites must never reach the API log. Two
+# checks: the specific names/numbers the fixtures actually use (exact, but
+# only catches what we already know about), and the *shape* of an ID number
+# or email address (catches anything that looks like one, even values no
+# fixture here uses yet).
 echo "##### privacy"
 PII='Nkosi|Thandi|Dlamini|Mokoena|Khumalo|Zanele|Mthembu|Bongani|12 Long St|9002150123088|8507045000086|8001015009087|1203105000086|0825551234|thabo@example|Palesa|Mokhele|Lefifi|Oneperson'
+ID_NUMBER_RE='\b[0-9]{13}\b'
+EMAIL_RE='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+
+privacy_failed=0
 if grep -Eiq "$PII" "$WORK/api.log"; then
-  echo "  FAIL personal details found in API log:"; grep -Eio "$PII" "$WORK/api.log" | sort | uniq -c
-  status=1
+  echo "  FAIL known test patients' personal details found in API log:"
+  grep -Eio "$PII" "$WORK/api.log" | sort | uniq -c
+  privacy_failed=1
+fi
+if grep -Eq "$ID_NUMBER_RE" "$WORK/api.log"; then
+  echo "  FAIL a 13-digit, ID-number-shaped value was found in API log:"
+  grep -Eo "$ID_NUMBER_RE" "$WORK/api.log" | sort -u
+  privacy_failed=1
+fi
+if grep -Eq "$EMAIL_RE" "$WORK/api.log"; then
+  echo "  FAIL an email address was found in API log:"
+  grep -Eo "$EMAIL_RE" "$WORK/api.log" | sort -u
+  privacy_failed=1
+fi
+if [[ $privacy_failed -eq 0 ]]; then
+  echo "  PASS no personal details, ID numbers or emails in $(wc -l < "$WORK/api.log") lines of debug log"
 else
-  echo "  PASS no personal details in $(wc -l < "$WORK/api.log") lines of debug log"
+  status=1
 fi
 
 [[ $status -ne 0 ]] && { echo "--- api log (tail):"; tail -50 "$WORK/api.log"; }

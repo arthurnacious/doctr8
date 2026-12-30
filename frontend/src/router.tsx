@@ -6,8 +6,10 @@ import { PageLoader } from './components/layout/PageLoader'
 import { getContext } from './integrations/tanstack-query/root-provider'
 import { initTabSync } from './lib/auth/lifecycle'
 import { getSession, subscribe } from './lib/auth/session'
+import { initSentry } from './lib/monitoring/sentry'
 
 export function getRouter() {
+  initSentry()
   const context = getContext()
 
   const router = createTanStackRouter({
@@ -31,14 +33,18 @@ export function getRouter() {
 
   if (typeof window !== 'undefined') {
     initTabSync()
-    router.subscribe('onBeforeNavigate', ({ fromLocation, toLocation, pathChanged }) => {
-      if (!pathChanged) return
-      const direction =
-        fromLocation && pathDepth(toLocation.pathname) < pathDepth(fromLocation.pathname)
-          ? 'pop'
-          : 'push'
-      document.documentElement.dataset.navDirection = direction
-    })
+    router.subscribe(
+      'onBeforeNavigate',
+      ({ fromLocation, toLocation, pathChanged }) => {
+        if (!pathChanged) return
+        const direction =
+          fromLocation &&
+          pathDepth(toLocation.pathname) < pathDepth(fromLocation.pathname)
+            ? 'pop'
+            : 'push'
+        document.documentElement.dataset.navDirection = direction
+      },
+    )
     // Data belongs to one user in one practice. When either changes (sign
     // out, switching practice, another tab), drop every cached query and
     // re-run route guards so permissions apply immediately.

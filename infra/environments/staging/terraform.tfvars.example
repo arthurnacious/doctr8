@@ -1,0 +1,13 @@
+# cp terraform.tfvars.example terraform.tfvars, then fill in your own values.
+# terraform.tfvars is gitignored — it isn't secret, but it's account-specific.
+
+aws_account_id = "123456789012"
+domain_name    = "staging.doctr8.example"
+# route53_zone_id = "Z0123456789ABCDEFGHIJ"   # omit to validate DNS and point it yourself
+
+# CI (Stage 4) overrides these on every deploy; the defaults are placeholders
+# so a first `terraform apply` doesn't fail on an unresolvable image.
+# backend_image  = "123456789012.dkr.ecr.af-south-1.amazonaws.com/doctr8-backend:latest"
+# frontend_image = "123456789012.dkr.ecr.af-south-1.amazonaws.com/doctr8-frontend:latest"
+
+# alert_email = "oncall@example.com"   # omit to create the alerts topic with no subscriber yet

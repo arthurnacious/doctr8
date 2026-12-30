@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@fontsource-variable/outfit": "^6.0.1",
+    "@sentry/react": "^11.30.0",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.14",
     "@tanstack/react-form": "^1.33.5",
