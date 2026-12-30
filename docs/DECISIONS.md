@@ -1333,3 +1333,75 @@ elsewhere), ACM certificates (free when attached to an ALB), ECR image
 storage (a few cents/GB/month), and anything from Stage 5 (Sentry,
 uptime-check services) — those are typically billed outside AWS and
 are covered separately in `docs/DEPLOY.md`.
+
+## 2026-12-31 — Deployment, Stage 4: CI/CD
+
+**Decision:** `deploy-staging.yml` triggers on `workflow_run` of the
+existing `CI` workflow completing successfully for `main` — it does
+not re-run backend/frontend tests itself, it only runs once they've
+already passed. It builds both images once (tagged with the commit
+SHA, immutable), runs the `migrate` ECS task against the new image
+*before* touching the `backend`/`frontend` services (see
+`docs/MIGRATIONS.md` for why that order matters and what it requires
+of every migration), updates both services, then runs
+`scripts/smoke-test.sh` against the live staging URL. Four small
+shell scripts (`scripts/ecs-deploy-service.sh`,
+`ecs-run-migration.sh`, `ecs-rollback-service.sh`, `smoke-test.sh`)
+hold the actual AWS CLI/curl logic, callable identically from CI or by
+hand — tested directly: `smoke-test.sh` was run for real against the
+Stage 1 local compose stack (register → sign in → authenticated
+`/users/me` → load `/sign-in` and `/`, all through the frontend's own
+`/api/*` proxy, exactly mirroring how the real ALB splits traffic);
+the three `ecs-*.sh` scripts' `jq` task-definition-rewriting logic was
+dry-run against a hand-built sample `describe-task-definition`
+response (no real AWS account exists in this sandbox to run them
+against for real — see the standing note on not creating real cloud
+resources).
+
+**Production deploys promote, they never rebuild:** `deploy-
+production.yml` triggers on a published GitHub Release and resolves
+the release tag to its exact commit SHA, then deploys the image
+already tagged with that SHA — the same bytes staging already built
+and smoke tested, never a fresh `docker build`. A `verify-image` job
+confirms that SHA-tagged image actually exists in ECR before doing
+anything else, so tagging a commit that skipped the normal staging
+pipeline fails loudly instead of silently deploying nothing (or
+deploying a different build than what passed CI). Manual approval
+before production is implemented entirely via the `environment:
+production` gate: that GitHub Environment must have a required-
+reviewers protection rule added in repository settings — this cannot
+be expressed in workflow YAML or Terraform, and is listed as a manual
+setup step in `docs/DEPLOY.md`.
+
+**ECR repositories and the GitHub Actions OIDC deploy role live in a
+new `infra/environments/ci` root, not in `staging`/`production`:**
+both are account-wide, not per-environment — an AWS account can only
+register one GitHub OIDC identity provider, and the same ECR image is
+deployed to both environments (promoted, not rebuilt), so a second,
+environment-scoped copy of either resource would either conflict
+(the OIDC provider) or break the promotion model (a separate ECR repo
+per environment would mean "the staging image" and "the production
+image" are never actually the same object). The deploy role's
+`iam:PassRole` is scoped to `doctr8-*-execution`/`doctr8-*-task` only
+(this project's own ECS roles, by naming convention), not every role
+in the account.
+
+**Rollback is one workflow, `rollback.yml`** (`workflow_dispatch`,
+pick environment + service, optionally a specific revision) calling
+`scripts/ecs-rollback-service.sh`, which points the ECS service back
+at an earlier *task definition revision* — no rebuild, no re-running
+migrations. This only works safely because every migration is
+required to be backwards compatible (`docs/MIGRATIONS.md`): rolling
+the application back can never require rolling the schema back too.
+Rolling back production still goes through the same `environment:
+production` manual-approval gate as a forward deploy, since it's
+still a production change.
+
+**Alternative considered:** reusing `ci.yml`'s own `push: [main]`
+trigger directly, adding deploy jobs with `needs: [backend, frontend,
+audit, secrets]` in the same file. Rejected in favor of a separate
+`workflow_run`-triggered file — it keeps "test" and "deploy" as
+clearly separate concerns/files, and avoids re-running `e2e`'s
+Playwright suite's `needs` graph implications (that job is
+intentionally PR-only, not part of the push-to-main test set) just to
+gate a deploy job on it.

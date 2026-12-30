@@ -1,0 +1,120 @@
+name: Deploy to staging
+
+# Runs once the CI workflow (build, all tests, lint, audit, secret scan — see
+# ci.yml) has finished successfully for a push to main. This is "all tests
+# pass before anything is deployed," without re-running those tests here.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  id-token: write # for AWS OIDC
+  contents: read
+
+jobs:
+  build-and-push:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    environment: staging
+    outputs:
+      backend_image: ${{ steps.images.outputs.backend_image }}
+      frontend_image: ${{ steps.images.outputs.frontend_image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: Build and push backend
+        working-directory: backend
+        run: |
+          image="${{ steps.ecr.outputs.registry }}/doctr8-backend:${{ github.event.workflow_run.head_sha }}"
+          docker build -t "$image" .
+          docker push "$image"
+
+      - name: Build and push frontend
+        working-directory: frontend
+        run: |
+          image="${{ steps.ecr.outputs.registry }}/doctr8-frontend:${{ github.event.workflow_run.head_sha }}"
+          docker build -t "$image" .
+          docker push "$image"
+
+      - id: images
+        run: |
+          echo "backend_image=${{ steps.ecr.outputs.registry }}/doctr8-backend:${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+          echo "frontend_image=${{ steps.ecr.outputs.registry }}/doctr8-frontend:${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+
+  migrate:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Run migrations
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          IMAGE_URI: ${{ needs.build-and-push.outputs.backend_image }}
+          PRIVATE_SUBNET_IDS: ${{ vars.PRIVATE_SUBNET_IDS }}
+          ECS_TASKS_SECURITY_GROUP_ID: ${{ vars.ECS_TASKS_SECURITY_GROUP_ID }}
+        run: ./scripts/ecs-run-migration.sh
+
+  deploy:
+    needs: [build-and-push, migrate]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy backend
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          IMAGE_URI: ${{ needs.build-and-push.outputs.backend_image }}
+        run: ./scripts/ecs-deploy-service.sh backend
+
+      - name: Deploy frontend
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          IMAGE_URI: ${{ needs.build-and-push.outputs.frontend_image }}
+        run: ./scripts/ecs-deploy-service.sh frontend
+
+  smoke-test:
+    needs: deploy
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Smoke test (sign in, open the dashboard)
+        env:
+          BASE_URL: ${{ vars.STAGING_BASE_URL }}
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
+        run: ./scripts/smoke-test.sh
