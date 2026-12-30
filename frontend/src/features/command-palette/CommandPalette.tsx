@@ -28,8 +28,6 @@ import { SECTION_LABELS, SECTION_ORDER } from './types'
 import type { PaletteItem, PaletteSection } from './types'
 import type { PatientListItem } from '#/features/patients/types'
 
-const EASE = '[transition-timing-function:cubic-bezier(0.16,1,0.3,1)]'
-
 function patientLabel(row: PatientListItem): string {
   return `${row.last_name}, ${row.first_name}`
 }
@@ -209,13 +207,13 @@ export function CommandPalette() {
         aria-label="Close command palette"
         tabIndex={-1}
         onClick={close}
-        className="absolute inset-0 bg-page/80"
+        className="dialog-backdrop absolute inset-0"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className={`relative flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border-strong bg-panel ${EASE}`}
+        className="dialog-panel relative flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border-strong bg-panel"
       >
         <div className="flex items-center gap-3 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />

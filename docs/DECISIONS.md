@@ -4,6 +4,33 @@ Running log of judgment calls made while working unattended, newest first.
 Each entry: date, what was decided, why, and the alternative that was passed
 over.
 
+## 2026-12-30 — Stage 6: no toast system exists to restyle
+
+**Decision:** the brief asks for "Toasts: navy in light mode, --surface
+with a teal edge in dark mode" as part of applying Clinical D8 across
+the app. A search of the whole frontend turns up no toast/snackbar
+component anywhere — every async action that needs to tell the user
+something uses an inline `<Alert>` or a `role="status"` message next
+to the control that triggered it, never a transient corner popup.
+Building a toast system from scratch isn't a restyle and is out of
+scope here; flagging it instead of silently skipping the bullet.
+
+## 2026-12-30 — CashupTab had two teal CTAs on one screen
+
+**Found while auditing "one teal CTA per screen" for Stage 6:**
+`CashupTab` renders "Daily cash-up" and "Bank reconciliation" as two
+always-visible sections, each with its own unguarded `<Button>`
+("Close cash-up", "Import bank statement") — both teal by default,
+both on screen together whenever a cash-up is still open. Changed
+"Import bank statement" to `variant="navy"`, since closing the day's
+cash-up is the one thing you're meant to do on this screen; importing
+the bank statement is an auxiliary, occasional action. Also unified
+every roving-row table's focus style (previously a one-off inset
+`box-shadow` arbitrary value repeated in ten files) onto the shared
+`.focus-glow` utility, extended to fire on `:focus-visible` as well as
+`:focus-within`, so selecting a row with the keyboard gets the same
+glow as a focused input.
+
 ## 2026-12-22 — Scope for the claims/finance/CI task
 
 **Decision:** This task (claims lifecycle, finance — remittances, payments,

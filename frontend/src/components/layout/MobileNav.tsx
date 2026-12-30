@@ -79,7 +79,7 @@ export function MobileNav({
         aria-label="Close menu"
         tabIndex={-1}
         onClick={onClose}
-        className={`absolute inset-0 bg-page/80 transition-opacity duration-300 ${entered ? 'opacity-100' : 'opacity-0'}`}
+        className={`dialog-backdrop absolute inset-0 transition-opacity duration-300 ${entered ? 'opacity-100' : 'opacity-0'}`}
       />
       <div
         id="mobile-nav"

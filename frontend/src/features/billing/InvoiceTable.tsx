@@ -76,7 +76,7 @@ export function InvoiceTable({
               onFocus={() => setActive(index)}
               onClick={() => onOpen(i)}
               aria-label={`Open invoice ${i.invoice_no}`}
-              className="cursor-pointer border-b border-border last:border-0 hover:bg-raised focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+              className="cursor-pointer border-b border-border last:border-0 hover:bg-raised focus-glow focus-visible:outline-none"
             >
               <td className={`${td} py-3 font-semibold tabular-nums text-text`}>
                 {i.invoice_no}

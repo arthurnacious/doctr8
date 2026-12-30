@@ -31,7 +31,7 @@ export function RefundsTab() {
           No accounts carry unallocated credit right now.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+        <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
           <table className="w-full min-w-[34rem] text-sm">
             <caption className="sr-only">Accounts with credit</caption>
             <thead className="border-b border-border">
@@ -61,7 +61,7 @@ export function RefundsTab() {
                         ? `Refund ${b.guarantor_name}`
                         : `Credit for ${b.guarantor_name}`
                     }
-                    className={`border-b border-border last:border-0 focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none ${canManage ? 'cursor-pointer hover:bg-raised' : ''}`}
+                    className={`border-b border-border last:border-0 focus-glow focus-visible:outline-none ${canManage ? 'cursor-pointer hover:bg-raised' : ''}`}
                   >
                     <td className={`${td} py-3 text-text`}>
                       {b.guarantor_name}{' '}

@@ -106,7 +106,7 @@ export function RemittancesTab() {
             Nothing waiting on a match.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+          <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
             <table className="w-full min-w-[46rem] text-sm">
               <caption className="sr-only">Unmatched remittance lines</caption>
               <thead className="border-b border-border">
@@ -148,7 +148,7 @@ export function RemittancesTab() {
                           ? `Match the line for ${l.member_number ?? 'an unknown member'}`
                           : `Line for ${l.member_number ?? 'an unknown member'}`
                       }
-                      className={`border-b border-border last:border-0 focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none ${canManage ? 'cursor-pointer hover:bg-raised' : ''}`}
+                      className={`border-b border-border last:border-0 focus-glow focus-visible:outline-none ${canManage ? 'cursor-pointer hover:bg-raised' : ''}`}
                     >
                       <td className={`${td} py-3 text-text`}>
                         {l.scheme_name}
@@ -221,7 +221,7 @@ export function RemittancesTab() {
             No remittances captured yet.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+          <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
             <table className="w-full min-w-[42rem] text-sm">
               <caption className="sr-only">Remittances</caption>
               <thead className="border-b border-border">
@@ -261,7 +261,7 @@ export function RemittancesTab() {
                       }
                       aria-expanded={expanded.has(r.id)}
                       aria-label={`Remittance ${r.reference}`}
-                      className="cursor-pointer border-b border-border last:border-0 hover:bg-raised focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+                      className="cursor-pointer border-b border-border last:border-0 hover:bg-raised focus-glow focus-visible:outline-none"
                     >
                       <td className={`${td} py-3 text-text`}>
                         {r.scheme_name}

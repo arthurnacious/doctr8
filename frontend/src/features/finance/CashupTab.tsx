@@ -254,7 +254,11 @@ function BankReconciliation({ canManage }: { canManage: boolean }) {
           aria-label="Import a bank statement"
           className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-panel p-4"
         >
-          <Button busy={doImport.isPending} onClick={() => doImport.mutate()}>
+          <Button
+            variant="navy"
+            busy={doImport.isPending}
+            onClick={() => doImport.mutate()}
+          >
             Import bank statement
           </Button>
           {doImport.isSuccess && (
@@ -278,7 +282,7 @@ function BankReconciliation({ canManage }: { canManage: boolean }) {
           Nothing waiting on a match.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+        <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
           <table className="w-full min-w-[42rem] text-sm">
             <caption className="sr-only">Unmatched bank statement lines</caption>
             <thead className="border-b border-border">
@@ -310,7 +314,7 @@ function BankReconciliation({ canManage }: { canManage: boolean }) {
                     onFocus={() => rows.setActive(index)}
                     onClick={() => canManage && setMatching(l.id)}
                     aria-label={`Bank line: ${l.description}`}
-                    className={`border-b border-border last:border-0 focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none ${canManage ? 'cursor-pointer hover:bg-raised' : ''}`}
+                    className={`border-b border-border last:border-0 focus-glow focus-visible:outline-none ${canManage ? 'cursor-pointer hover:bg-raised' : ''}`}
                   >
                     <td className={`${td} py-3 text-muted`}>
                       {formatDate(l.txn_date)}

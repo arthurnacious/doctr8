@@ -80,7 +80,7 @@ export function PaymentsTab() {
           No payments match this view.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+        <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
           <table className="w-full min-w-[50rem] text-sm">
             <caption className="sr-only">Payments</caption>
             <thead className="border-b border-border">
@@ -120,7 +120,7 @@ export function PaymentsTab() {
                   onKeyDown={(e) => onKeyDown(e, index)}
                   onFocus={() => setActive(index)}
                   aria-label={`Payment on account ${p.account_no}`}
-                  className="border-b border-border last:border-0 focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+                  className="border-b border-border last:border-0 focus-glow focus-visible:outline-none"
                 >
                   <td
                     className={`${td} whitespace-nowrap py-3 tabular-nums text-muted`}
