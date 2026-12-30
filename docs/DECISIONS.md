@@ -691,3 +691,60 @@ the exact same shape on both sides. Missing this distinction on the first
 pass produced a report that silently ignored every write-off with no
 `invoice_id` — caught by the suite's own fixture (an invoice, paid in
 part, with the remainder written off) before this was committed.
+
+## 2026-12-30 — `booking.sh`'s hardcoded dates made relative
+
+**Decision:** `backend/tests/e2e/booking.sh` hardcoded absolute calendar
+dates (`2026-12-28`, `2027-01-04`, `2027-01-05`, etc.) for the free-slots
+and booking sections. Real time passed `2026-12-28`, so the free-slots
+assertions ("eight half-hour slots in the 13:00-17:00 SAST shift") started
+failing deterministically, not flakily. Replaced every literal date with
+variables anchored to `MON=$(date -u -d 'next monday' +%F)` plus
+consistent offsets (`TUE`, `WK2MON`, `WK2TUE`, and three `D_*` exception
+dates before `MON`), mirroring the `sa_date()` helper already used in
+`billing.sh`.
+
+**Why:** this is the same category of bug `billing.sh` already avoided by
+computing its own dates relative to "today" — `booking.sh` was the one
+suite that hadn't been written that way yet. The alternative (freezing
+time in the test harness, e.g. with a fake clock) would be a much larger
+change to the booking/reminders code for a test-only problem; relative
+dates fix it at the root with no production code change.
+
+## 2026-12-30 — CI: backend job runs the full bash e2e suite too, not just `cargo test`
+
+**Decision:** the backend GitHub Actions job runs `cargo test` (unit
+tests) and *also* `tests/e2e/run.sh` (all ten bash e2e suites, including
+`documents` and `clinical`, which need MinIO — started as a plain
+`docker run` service step since GitHub Actions' `services:` block can't
+override a container's command, and MinIO needs
+`server /data --console-address ":9001"`). The task description only
+listed "migrations, seed, fmt, clippy, tests, SQLx offline" for this job;
+"Playwright e2e on PRs" was named separately and clearly refers to the
+*frontend* browser suite (`frontend/e2e`, its own `e2e` job here).
+
+**Why:** the bash e2e suites are this backend's main integration coverage
+(permissions, audit log, isolation, money-math invariants) — the
+hardcoded-date bug above would never have surfaced without them, and
+they'd never run in CI otherwise. They're deterministic and fast enough
+(well under the Playwright job's own budget) to run on every push, not
+just PRs, so they're in the `backend` job rather than gated like `e2e`.
+
+## 2026-12-30 — Secrets scanning via `gitleaks/gitleaks-action@v2`, unverified by a live run
+
+**Decision:** used the official `gitleaks/gitleaks-action@v2` for the
+secrets-check job, and `rustsec/audit-check@v2` / `npm audit
+--audit-level=high` for the audit job, rather than hand-rolling a CLI
+install step for either. These are standard, widely-used actions; I
+can't trigger an actual GitHub Actions run from this environment to
+confirm they execute cleanly end-to-end (runner-specific licensing or
+version quirks sometimes surface only on first real run).
+
+**Why:** hand-pinning a specific `gitleaks`/`cargo-audit` release
+tarball URL without being able to verify the exact current asset naming
+risked a worse failure mode (a 404 on first CI run) than using the
+maintained actions, which handle their own installation. Flagging this
+explicitly rather than claiming it's proven: **review this the first
+time CI actually runs** — if `gitleaks-action` turns out to need a paid
+license for this repo's visibility, swap it for a direct `gitleaks
+detect` CLI step (same idea, no action wrapper).

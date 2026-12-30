@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT ar.id, ar.appointment_id, ar.channel\n          FROM appointment_reminders ar\n          JOIN appointments a ON a.tenant_id = ar.tenant_id AND a.id = ar.appointment_id\n          JOIN patients p ON p.tenant_id = ar.tenant_id AND p.id = a.patient_id\n         WHERE ar.tenant_id = $1\n           AND ar.status = 'pending'\n           AND ar.send_at <= $2\n           AND a.status NOT IN ('cancelled', 'no_show')\n           AND p.inactive_reason IS DISTINCT FROM 'deceased'\n         ORDER BY ar.send_at\n         LIMIT $3\n           FOR UPDATE OF ar SKIP LOCKED\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "appointment_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "channel",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "61eb9a4a2fffb6b958f393f4699087010044a2ff1bd2a64e55381624f90c5816"
+}
