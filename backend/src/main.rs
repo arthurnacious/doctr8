@@ -65,7 +65,17 @@ async fn main() -> anyhow::Result<()> {
         let _ = dotenvy::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/.env"));
     }
 
+    // JSON so every deployed environment's logs are machine-parseable
+    // (CloudWatch Logs Insights, etc.) without a separate log shipper
+    // reformatting them. `request_id`/`tenant_id` come from the HTTP span
+    // below and from common::auth::AuthUser; nothing here (or there) ever
+    // logs a patient's name, ID number or email — see
+    // tests/e2e/run.sh's "privacy" check and backend/src/common/jwt.rs's
+    // Claims, which carry no patient data at all.
     tracing_subscriber::fmt()
+        .json()
+        .with_current_span(true)
+        .with_span_list(false)
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,doctr8_api=debug".into()),
         )
@@ -86,6 +96,21 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let config = Config::from_env()?;
+
+    // Kept alive for the rest of main(): dropping it flushes any
+    // not-yet-sent events. No-op (None) when SENTRY_DSN isn't set, which is
+    // the normal case locally and in CI. See common::error::log_internal for
+    // what's actually ever sent to it.
+    let _sentry_guard = config.sentry_dsn.as_deref().map(|dsn| {
+        let mut options = sentry::ClientOptions::default();
+        options.release = sentry::release_name!();
+        options.environment = Some(
+            std::env::var("APP_ENV")
+                .unwrap_or_else(|_| "production".into())
+                .into(),
+        );
+        sentry::init((dsn, options))
+    });
 
     let role = config.database_role.clone();
     let pool = PgPoolOptions::new()
@@ -147,10 +172,20 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let bind_addr = config.bind_addr.clone();
-    // Spans record method + path only. Query strings and headers are never
-    // logged: they can carry patient details or tokens.
+    // Spans record method, path and a fresh request id only. Query strings
+    // and headers are never logged: they can carry patient details or
+    // tokens. `tenant_id` starts empty and is filled in by
+    // common::auth::AuthUser once a request authenticates, so every log
+    // line for an authenticated request carries it without this layer
+    // needing to know anything about auth.
     let trace = TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
-        tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
+        tracing::info_span!(
+            "http",
+            method = %req.method(),
+            path = %req.uri().path(),
+            request_id = %Uuid::new_v4(),
+            tenant_id = tracing::field::Empty,
+        )
     });
     let app = modules::router()
         .with_state(AppState::with_events(pool, config, events))

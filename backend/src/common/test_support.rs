@@ -41,6 +41,7 @@ pub fn config() -> Config {
             download_ttl_secs: 300,
         },
         reminder_dispatch_tick_secs: 60,
+        sentry_dsn: None,
     }
 }
 

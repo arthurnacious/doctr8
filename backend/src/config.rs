@@ -31,6 +31,12 @@ pub struct Config {
     /// Shortened in the e2e harness so a scheduled reminder doesn't need a
     /// real minute to be sent.
     pub reminder_dispatch_tick_secs: u64,
+    /// Sentry project DSN. Unset locally and in CI (no error tracking);
+    /// set in staging/production via Secrets Manager. See
+    /// common::error::log_internal for what is (and isn't) ever sent —
+    /// the same scrubbed fields that already go to the structured logs,
+    /// never a raw patient-bearing error message.
+    pub sentry_dsn: Option<String>,
 }
 
 #[derive(Clone)]
@@ -91,6 +97,7 @@ impl Config {
                 download_ttl_secs: parse(&get, "S3_DOWNLOAD_TTL_SECS", 300)?,
             },
             reminder_dispatch_tick_secs: parse(&get, "REMINDER_DISPATCH_TICK_SECS", 60)?,
+            sentry_dsn: get("SENTRY_DSN").filter(|s| !s.trim().is_empty()),
         };
         if config.access_token_ttl_secs <= 0
             || config.refresh_token_ttl_secs <= 0
@@ -241,6 +248,23 @@ mod tests {
         );
         let err = with(&[("JWT_SECRET_PREVIOUS", "short")]).err().unwrap();
         assert!(err.to_string().contains("JWT_SECRET_PREVIOUS"));
+    }
+
+    #[test]
+    fn sentry_dsn_is_optional() {
+        assert_eq!(with(&[]).unwrap().sentry_dsn, None);
+        assert_eq!(
+            with(&[("SENTRY_DSN", "  ")]).unwrap().sentry_dsn,
+            None,
+            "blank means unset"
+        );
+        assert_eq!(
+            with(&[("SENTRY_DSN", "https://key@sentry.example/1")])
+                .unwrap()
+                .sentry_dsn
+                .as_deref(),
+            Some("https://key@sentry.example/1")
+        );
     }
 
     #[test]

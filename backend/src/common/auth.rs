@@ -62,6 +62,12 @@ where
                 .collect(),
         };
         parts.extensions.insert(user.clone());
+        // Fills in the `tenant_id` field the request's tracing span was
+        // created with (see main.rs) so every log line for this request
+        // carries it, without logging anything about the user themselves.
+        if let Some(tenant_id) = user.tenant_id {
+            tracing::Span::current().record("tenant_id", tracing::field::display(tenant_id));
+        }
         Ok(user)
     }
 }

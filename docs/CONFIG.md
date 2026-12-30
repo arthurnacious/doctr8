@@ -40,7 +40,7 @@ later with a confusing error once a request arrives.
 | `S3_DOWNLOAD_TTL_SECS` | no | `300` | How long a generated document download link stays valid. |
 | `APP_ENV` | only for `doctr8-api seed` | — | Must be exactly `development`; the seed command refuses to run otherwise so it can never touch a real deployment. |
 | `TEST_DATABASE_URL` | only for e2e tests | — | Used by `backend/tests/e2e/*.sh`; dropped and recreated on every run, so its name must end in `_test`. |
-| `SENTRY_DSN` | no | unset | Backend error tracking (Stage 5). No errors are reported if unset — fine for local dev. |
+| `SENTRY_DSN` | no | unset | Error tracking. No errors are reported if unset — fine for local dev and CI. Only `AppError::Internal` (unexpected 5xx) errors are ever reported, and only the same scrubbed fields already written to the structured logs (SQLSTATE/constraint/table for database errors; never a raw patient-bearing message) — see `backend/src/common/error.rs`. |
 
 ## Frontend
 
@@ -50,7 +50,7 @@ later with a confusing error once a request arrives.
 | `PORT` | no | `4173` | Port the production container's `vite preview` listens on (`frontend/Dockerfile`). |
 | `VITE_TWO_STEP_STUB` | no | unset (false) | Dev/test only: simulates two-step verification client-side until the API supports it for real. Committed in `.env.development`; never set this in staging or production. |
 | `VITE_DEVTOOLS` | no | unset (shown) | Set to `false` to hide the TanStack devtools overlay; already `false` in the e2e harness. |
-| `VITE_SENTRY_DSN` | no | unset | Frontend error tracking (Stage 5). |
+| `VITE_SENTRY_DSN` | no | unset | Error tracking, client-side only (not during server-side rendering). Patient-ID-shaped and email-shaped strings are stripped from every event before it's sent — see `src/lib/monitoring/sentry.ts`. |
 
 ## Staging and production
 

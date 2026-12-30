@@ -454,3 +454,138 @@ resource "aws_ecs_service" "frontend" {
 
   depends_on = [aws_lb_listener.https]
 }
+
+# --- Uptime checks and alerts -------------------------------------------
+#
+# "The API" and "the WebSocket endpoint" are both served by the backend
+# ECS service behind the same ALB target group (the WebSocket upgrade for
+# /api/ws goes through the same listener rule as every other /api/*
+# request — see the ALB routing comment at the top of this file), so one
+# target-group health alarm genuinely covers both: if the backend's `/ready`
+# health check starts failing, neither plain HTTP nor the WebSocket upgrade
+# can succeed either, since both are handled by the same process.
+#
+# What this does NOT cover: whether the API is reachable from the public
+# internet (DNS, the ALB itself, a networking outage between here and the
+# user) — only whether ECS considers the backend tasks healthy. A real
+# outside-in check (Route 53 health checks, or a CloudWatch Synthetics
+# canary that opens a real WebSocket connection) would need resources in
+# us-east-1 regardless of this stack's own region (a CloudWatch/Route 53
+# quirk) and was judged out of scope for "keep staging small and cheap" —
+# see docs/DECISIONS.md and the follow-up note in docs/DEPLOY.md.
+
+resource "aws_sns_topic" "alerts" {
+  name = "doctr8-${var.environment}-alerts"
+  tags = var.tags
+}
+
+resource "aws_sns_topic_subscription" "alerts_email" {
+  count     = var.alert_email == null ? 0 : 1
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
+
+resource "aws_cloudwatch_metric_alarm" "backend_unhealthy" {
+  alarm_name        = "doctr8-${var.environment}-backend-unhealthy"
+  alarm_description = "Backend (API + WebSocket) has an unhealthy target behind the ALB."
+  namespace         = "AWS/ApplicationELB"
+  metric_name       = "UnHealthyHostCount"
+  dimensions = {
+    TargetGroup  = aws_lb_target_group.backend.arn_suffix
+    LoadBalancer = aws_lb.this.arn_suffix
+  }
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 3
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "breaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+  tags                = var.tags
+}
+
+resource "aws_cloudwatch_metric_alarm" "frontend_unhealthy" {
+  alarm_name        = "doctr8-${var.environment}-frontend-unhealthy"
+  alarm_description = "Frontend has an unhealthy target behind the ALB."
+  namespace         = "AWS/ApplicationELB"
+  metric_name       = "UnHealthyHostCount"
+  dimensions = {
+    TargetGroup  = aws_lb_target_group.frontend.arn_suffix
+    LoadBalancer = aws_lb.this.arn_suffix
+  }
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 3
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "breaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+  tags                = var.tags
+}
+
+resource "aws_cloudwatch_metric_alarm" "database_cpu_high" {
+  alarm_name          = "doctr8-${var.environment}-database-cpu-high"
+  namespace           = "AWS/RDS"
+  metric_name         = "CPUUtilization"
+  dimensions          = { DBInstanceIdentifier = var.database_identifier }
+  statistic           = "Average"
+  period              = 300
+  evaluation_periods  = 3
+  threshold           = 85
+  comparison_operator = "GreaterThanThreshold"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+  tags                = var.tags
+}
+
+resource "aws_cloudwatch_metric_alarm" "database_storage_low" {
+  alarm_name          = "doctr8-${var.environment}-database-storage-low"
+  namespace           = "AWS/RDS"
+  metric_name         = "FreeStorageSpace"
+  dimensions          = { DBInstanceIdentifier = var.database_identifier }
+  statistic           = "Minimum"
+  period              = 300
+  evaluation_periods  = 2
+  threshold           = 2 * 1024 * 1024 * 1024 # 2 GiB free
+  comparison_operator = "LessThanThreshold"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+  tags                = var.tags
+}
+
+resource "aws_cloudwatch_metric_alarm" "database_connections_high" {
+  alarm_name         = "doctr8-${var.environment}-database-connections-high"
+  namespace          = "AWS/RDS"
+  metric_name        = "DatabaseConnections"
+  dimensions         = { DBInstanceIdentifier = var.database_identifier }
+  statistic          = "Average"
+  period             = 300
+  evaluation_periods = 3
+  # Fargate tasks cap at db_max_connections each (DB_MAX_CONNECTIONS, default
+  # 10); this is a generous ceiling meant to catch a real leak, not normal load.
+  threshold           = 80
+  comparison_operator = "GreaterThanThreshold"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+  tags                = var.tags
+}
+
+# Native RDS notifications: failover (Multi-AZ), failure, and recovery —
+# catches problems the metric alarms above wouldn't (e.g. a failover that
+# completes within a polling period but still briefly interrupted writes).
+resource "aws_db_event_subscription" "database" {
+  name        = "doctr8-${var.environment}-database-events"
+  sns_topic   = aws_sns_topic.alerts.arn
+  source_type = "db-instance"
+  source_ids  = [var.database_identifier]
+  event_categories = [
+    "failure",
+    "failover",
+    "recovery",
+    "availability",
+  ]
+  tags = var.tags
+}

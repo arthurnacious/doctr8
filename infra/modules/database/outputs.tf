@@ -26,3 +26,8 @@ output "master_user_secret_arn" {
 output "security_group_id" {
   value = aws_security_group.db.id
 }
+
+output "identifier" {
+  description = "RDS instance identifier, for CloudWatch alarm dimensions and the event subscription (see the platform module)."
+  value       = aws_db_instance.this.identifier
+}

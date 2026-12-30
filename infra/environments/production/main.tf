@@ -93,9 +93,12 @@ module "platform" {
   database_name                   = module.database.db_name
   database_master_username        = module.database.master_username
   database_master_user_secret_arn = module.database.master_user_secret_arn
+  database_identifier             = module.database.identifier
 
   app_secret_arn = module.secrets.app_secret_arn
 
   documents_bucket_name = module.storage.bucket_name
   documents_bucket_arn  = module.storage.bucket_arn
+
+  alert_email = var.alert_email
 }

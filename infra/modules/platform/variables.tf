@@ -116,6 +116,17 @@ variable "log_retention_days" {
   default = 30
 }
 
+variable "database_identifier" {
+  description = "RDS instance identifier (database module's `identifier` output), for alarm dimensions and the event subscription."
+  type        = string
+}
+
+variable "alert_email" {
+  description = "Where uptime/health alarms are sent. Leave null to create the SNS topic without a subscriber (add one later in the console, or pass this and re-apply) — Terraform can't auto-confirm an email subscription for you."
+  type        = string
+  default     = null
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

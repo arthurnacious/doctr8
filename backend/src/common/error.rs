@@ -73,15 +73,58 @@ impl From<anyhow::Error> for AppError {
 /// database errors we only log the SQLSTATE, constraint and table.
 fn log_internal(err: &anyhow::Error) {
     match err.downcast_ref::<sqlx::Error>() {
-        Some(sqlx::Error::Database(db)) => tracing::error!(
-            sqlstate = db.code().as_deref().unwrap_or("?"),
-            constraint = db.constraint().unwrap_or("-"),
-            table = db.table().unwrap_or("-"),
-            "database error"
-        ),
-        Some(other) => tracing::error!(kind = sqlx_error_kind(other), "database error"),
-        None => tracing::error!(error = %err, "internal error"),
+        Some(sqlx::Error::Database(db)) => {
+            let sqlstate = db.code().as_deref().unwrap_or("?").to_string();
+            let constraint = db.constraint().unwrap_or("-").to_string();
+            let table = db.table().unwrap_or("-").to_string();
+            tracing::error!(
+                sqlstate = %sqlstate,
+                constraint = %constraint,
+                table = %table,
+                "database error"
+            );
+            report_to_sentry(
+                "database error",
+                &[
+                    ("sqlstate", &sqlstate),
+                    ("constraint", &constraint),
+                    ("table", &table),
+                ],
+            );
+        }
+        Some(other) => {
+            let kind = sqlx_error_kind(other);
+            tracing::error!(kind = kind, "database error");
+            report_to_sentry("database error", &[("kind", kind)]);
+        }
+        None => {
+            tracing::error!(error = %err, "internal error");
+            // Mirrors the log line above exactly: this is already the norm
+            // elsewhere in this codebase (errors converted to AppError::
+            // Internal are implementation failures — a parse error, an I/O
+            // failure, a `.context(...)` chain — never a value a user typed,
+            // which instead becomes Validation/Conflict/NotFound and is
+            // never logged or reported at all.
+            report_to_sentry(&err.to_string(), &[]);
+        }
     }
+}
+
+/// Send a scrubbed, Sentry-only description of an internal error — never
+/// the raw error passed to `log_internal`. A no-op when SENTRY_DSN isn't
+/// configured (`sentry::init` was never called, so the global hub has no
+/// client and capture calls are free, synchronous no-ops).
+fn report_to_sentry(message: &str, extra: &[(&str, &str)]) {
+    sentry::with_scope(
+        |scope| {
+            for (key, value) in extra {
+                scope.set_extra(key, (*value).into());
+            }
+        },
+        || {
+            sentry::capture_message(message, sentry::Level::Error);
+        },
+    );
 }
 
 fn sqlx_error_kind(err: &sqlx::Error) -> &'static str {

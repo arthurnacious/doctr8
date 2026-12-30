@@ -21,3 +21,7 @@ output "migrate_task_definition_arn" {
 output "acm_domain_validation_options" {
   value = module.platform.acm_domain_validation_options
 }
+
+output "alerts_topic_arn" {
+  value = module.platform.alerts_topic_arn
+}

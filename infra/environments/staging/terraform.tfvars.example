@@ -9,3 +9,5 @@ domain_name    = "staging.doctr8.example"
 # so a first `terraform apply` doesn't fail on an unresolvable image.
 # backend_image  = "123456789012.dkr.ecr.af-south-1.amazonaws.com/doctr8-backend:latest"
 # frontend_image = "123456789012.dkr.ecr.af-south-1.amazonaws.com/doctr8-frontend:latest"
+
+# alert_email = "oncall@example.com"   # omit to create the alerts topic with no subscriber yet
