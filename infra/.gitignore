@@ -1,0 +1,14 @@
+# Local provider plugin cache and any local state; real state lives in the
+# S3 backend once the user configures it (see backend.tf in each environment).
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+
+# Real variable files contain account ids/domains; only the .example is committed.
+*.tfvars
+!*.tfvars.example
+
+# .terraform.lock.hcl is deliberately NOT ignored: it is committed so OpenTofu
+# picks the same provider version every time.

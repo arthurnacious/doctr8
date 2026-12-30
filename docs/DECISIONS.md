@@ -1237,3 +1237,99 @@ the task asked for rotation to be *possible without logging everyone
 out*, which the two-variable design already gives you with a plain
 manual (or later, scripted) secret update; a self-service endpoint is
 a product decision, not a deployment-infrastructure one.
+
+## 2026-12-31 — Deployment, Stage 3: infrastructure as code
+
+**Decision:** Terraform/OpenTofu under `infra/`, five reusable modules
+(`network`, `database`, `storage`, `secrets`, `platform`) instantiated
+twice, once per environment root (`infra/environments/staging`,
+`infra/environments/production`), region `af-south-1` throughout.
+Shared `alb`/`ecs_tasks` security groups live in the `network` module
+rather than `platform`, specifically to avoid a circular dependency:
+`database` needs the ECS tasks' security-group id for its ingress
+rule, but `platform`'s ECS services need the database's
+endpoint/port — so `platform` can't be created before `database`, and
+the security groups the database rule needs can't live inside
+`platform`. RDS uses `manage_master_user_password = true` so no
+plaintext database password is ever generated or stored in Terraform
+state, a plan diff, or a CI log; ECS containers assemble their real
+`DATABASE_URL` at container start from plain env vars plus that one
+Secrets-Manager-sourced password, via a small `sh -c` entrypoint
+wrapper, because ECS's `secrets` block can only inject a whole env
+var's value from one secret JSON key — it cannot interpolate a secret
+into a larger connection string directly in the task definition.
+
+Validated locally with a portable OpenTofu v1.13.14 binary (no root/
+package-manager access in this sandbox to install one normally):
+`tofu fmt -check` and `tofu init -backend=false` + `tofu validate`
+both pass clean for every module and both environment roots. One real
+issue was caught this way and fixed: the S3 lifecycle rule needed an
+explicit (even if empty) `filter {}` block, or the provider emits a
+deprecation warning that "will be an error in a future version."
+`tofu plan` was attempted once, deliberately, against the staging
+environment's example tfvars, purely to confirm it fails for the
+right reason — no AWS credentials exist in this sandbox, so `plan`
+correctly stops at "No valid credential sources found" rather than
+reaching out to a real account. No `apply`/`plan` was run with real
+credentials, and none will be run from this environment at all.
+
+**Why:** per-environment isolation (two root modules, not one root
+with a `count`/workspace split) keeps a staging-only mistake from ever
+touching production state, and keeps the size/HA differences between
+them as plain, readable variable values rather than conditionals
+sprinkled through shared code.
+
+**Alternative considered:** a single Terraform workspace pattern
+(`terraform workspace select staging|production` against one root
+module). Rejected — workspaces share one state-file *schema* by
+design, which makes it easy to accidentally apply a production-only
+change (like `multi_az`) against staging by forgetting to switch
+workspace first; two separate root modules make the environment
+explicit in the directory you `cd` into and the state key you
+configure, at the cost of a little repetition in the two `main.tf`
+files.
+
+### Estimated monthly cost (af-south-1, on-demand pricing, excl. tax)
+
+These are rough planning estimates from public AWS af-south-1 pricing
+as of this fork's work, not a quote — af-south-1 list prices run
+roughly 15–25% above `us-east-1` for the same resources, and actual
+cost also depends on real traffic/data-transfer/log volume. Re-check
+with the AWS Pricing Calculator before committing to a budget.
+
+**Staging** (single NAT gateway, 1 task per service, `db.t4g.micro`
+single-AZ, 20GB storage):
+
+| Item | Estimate |
+|---|---|
+| NAT Gateway (1, hourly + data processing) | ~$45 |
+| RDS `db.t4g.micro`, single-AZ, 20GB gp3 + 35-day backups | ~$30 |
+| Fargate: backend (0.25 vCPU/0.5GB ×1) + frontend (0.25 vCPU/0.5GB ×1) | ~$22 |
+| Application Load Balancer (base + light LCU usage) | ~$20 |
+| S3 (documents, low volume) | ~$5 |
+| Secrets Manager (3 secrets: app, RDS-managed, previous-key slot) | ~$1 |
+| CloudWatch Logs (30-day retention) | ~$5 |
+| Data transfer (modest) | ~$5 |
+| **Total** | **~$130/month** |
+
+**Production** (one NAT gateway per AZ, 2 tasks per service,
+`db.t4g.small` Multi-AZ, 50GB storage):
+
+| Item | Estimate |
+|---|---|
+| NAT Gateways (2, hourly + data processing) | ~$90 |
+| RDS `db.t4g.small`, Multi-AZ, 50GB gp3 + 35-day backups | ~$85 |
+| Fargate: backend (0.5 vCPU/1GB ×2) + frontend (0.25 vCPU/0.5GB ×2) | ~$66 |
+| Application Load Balancer (base + moderate LCU usage) | ~$25 |
+| S3 (documents, moderate volume) | ~$10 |
+| Secrets Manager (3 secrets) | ~$1 |
+| CloudWatch Logs (30-day retention) | ~$10 |
+| Data transfer (moderate) | ~$15 |
+| **Total** | **~$300/month** |
+
+Not included in either total: Route 53 hosted zone (~$0.50/month plus
+query volume, only if DNS is delegated to AWS rather than kept
+elsewhere), ACM certificates (free when attached to an ALB), ECR image
+storage (a few cents/GB/month), and anything from Stage 5 (Sentry,
+uptime-check services) — those are typically billed outside AWS and
+are covered separately in `docs/DEPLOY.md`.
