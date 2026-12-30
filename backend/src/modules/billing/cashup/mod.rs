@@ -28,8 +28,17 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/cashup", get(handler::summary))
         .route("/cashup/close", post(handler::close))
-        .route("/bank-statements/import", post(handler::import_bank_statement))
+        .route(
+            "/bank-statements/import",
+            post(handler::import_bank_statement),
+        )
         .route("/bank-statement-lines", get(handler::list_bank_lines))
-        .route("/bank-statement-lines/{id}/match", post(handler::manual_match))
-        .route("/bank-statement-lines/{id}/ignore", post(handler::ignore_bank_line))
+        .route(
+            "/bank-statement-lines/{id}/match",
+            post(handler::manual_match),
+        )
+        .route(
+            "/bank-statement-lines/{id}/ignore",
+            post(handler::ignore_bank_line),
+        )
 }

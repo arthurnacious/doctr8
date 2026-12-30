@@ -17,21 +17,33 @@ pub struct Scope {
 
 impl Scope {
     /// No identity: tenant-scoped tables return nothing.
-    pub const NONE: Scope = Scope { user_id: None, tenant_id: None };
+    pub const NONE: Scope = Scope {
+        user_id: None,
+        tenant_id: None,
+    };
 
     /// Signed-in user, no practice selected. Can read own memberships only.
     pub fn user(user_id: Uuid) -> Self {
-        Self { user_id: Some(user_id), tenant_id: None }
+        Self {
+            user_id: Some(user_id),
+            tenant_id: None,
+        }
     }
 
     /// Signed-in user acting inside a practice.
     pub fn tenant(user_id: Uuid, tenant_id: Uuid) -> Self {
-        Self { user_id: Some(user_id), tenant_id: Some(tenant_id) }
+        Self {
+            user_id: Some(user_id),
+            tenant_id: Some(tenant_id),
+        }
     }
 }
 
 /// Begin a transaction with RLS context applied.
-pub async fn begin(pool: &PgPool, scope: Scope) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
+pub async fn begin(
+    pool: &PgPool,
+    scope: Scope,
+) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     set_scope(&mut tx, scope).await?;
     Ok(tx)
@@ -42,11 +54,13 @@ pub async fn begin(pool: &PgPool, scope: Scope) -> Result<Transaction<'static, P
 pub async fn set_scope(conn: &mut PgConnection, scope: Scope) -> Result<(), sqlx::Error> {
     // Empty string = unset; app.current_*_id() turn '' into NULL.
     let as_setting = |id: Option<Uuid>| id.map(|v| v.to_string()).unwrap_or_default();
-    sqlx::query("SELECT set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true)")
-        .bind(as_setting(scope.user_id))
-        .bind(as_setting(scope.tenant_id))
-        .execute(conn)
-        .await?;
+    sqlx::query(
+        "SELECT set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true)",
+    )
+    .bind(as_setting(scope.user_id))
+    .bind(as_setting(scope.tenant_id))
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -75,6 +89,9 @@ mod tests {
         let tenant = Scope::tenant(u, t);
         assert_eq!((tenant.user_id, tenant.tenant_id), (Some(u), Some(t)));
         let default = Scope::default();
-        assert!(default.user_id.is_none() && default.tenant_id.is_none(), "default must fail closed");
+        assert!(
+            default.user_id.is_none() && default.tenant_id.is_none(),
+            "default must fail closed"
+        );
     }
 }

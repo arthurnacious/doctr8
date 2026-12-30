@@ -26,7 +26,10 @@ pub async fn insert_user(
     .await
 }
 
-pub async fn find_by_id(conn: &mut PgConnection, id: Uuid) -> Result<Option<UserResponse>, sqlx::Error> {
+pub async fn find_by_id(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<Option<UserResponse>, sqlx::Error> {
     sqlx::query_as(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = $1"))
         .bind(id)
         .fetch_optional(conn)
@@ -88,7 +91,10 @@ pub struct MemberRow {
     pub joined_at: Option<DateTime<Utc>>,
 }
 
-pub async fn list_members(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<MemberRow>, sqlx::Error> {
+pub async fn list_members(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<MemberRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT m.user_id, u.email::text AS email, u.full_name, m.status, m.joined_at
            FROM memberships m
@@ -156,12 +162,14 @@ pub async fn remove_member_roles(
     user_id: Uuid,
     role_ids: &[Uuid],
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM membership_roles WHERE tenant_id = $1 AND user_id = $2 AND role_id = ANY($3)")
-        .bind(tenant_id)
-        .bind(user_id)
-        .bind(role_ids)
-        .execute(conn)
-        .await?;
+    sqlx::query(
+        "DELETE FROM membership_roles WHERE tenant_id = $1 AND user_id = $2 AND role_id = ANY($3)",
+    )
+    .bind(tenant_id)
+    .bind(user_id)
+    .bind(role_ids)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 

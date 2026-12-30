@@ -37,7 +37,10 @@ impl UsersService {
         let mut tx = db::begin(&self.pool, Scope::NONE).await?;
         let user = repo::insert_user(&mut tx, &new, &hash)
             .await
-            .map_err(on_unique(&[("users_email_key", "An account with this email already exists")]))?;
+            .map_err(on_unique(&[(
+                "users_email_key",
+                "An account with this email already exists",
+            )]))?;
         tx.commit().await?;
         Ok(user)
     }
@@ -70,10 +73,10 @@ impl UsersService {
 
         let mut roles_by_user: HashMap<Uuid, Vec<RoleRef>> = HashMap::new();
         for a in assignments {
-            roles_by_user
-                .entry(a.user_id)
-                .or_default()
-                .push(RoleRef { id: a.id, name: a.name });
+            roles_by_user.entry(a.user_id).or_default().push(RoleRef {
+                id: a.id,
+                name: a.name,
+            });
         }
 
         Ok(members
@@ -103,7 +106,10 @@ impl UsersService {
         let tenant_id = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
 
-        match repo::membership_status(&mut tx, tenant_id, user_id).await?.as_deref() {
+        match repo::membership_status(&mut tx, tenant_id, user_id)
+            .await?
+            .as_deref()
+        {
             None | Some("removed") => return Err(AppError::NotFound("member")),
             Some(_) => {}
         }
@@ -127,7 +133,8 @@ impl UsersService {
 
         if !added.is_empty() || !removed.is_empty() {
             let changed: Vec<Uuid> = added.iter().chain(&removed).copied().collect();
-            let grants = roles::repository::permissions_for_roles(&mut tx, tenant_id, &changed).await?;
+            let grants =
+                roles::repository::permissions_for_roles(&mut tx, tenant_id, &changed).await?;
             if grants_exceed(actor, grants.iter().map(|g| g.permission_key.as_str())) {
                 return Err(AppError::Forbidden(
                     "You can only assign or remove roles whose permissions you hold yourself",
@@ -136,7 +143,9 @@ impl UsersService {
 
             for role_id in &removed {
                 if by_id[role_id].is_system
-                    && repo::count_active_holders_excluding(&mut tx, tenant_id, *role_id, user_id).await? == 0
+                    && repo::count_active_holders_excluding(&mut tx, tenant_id, *role_id, user_id)
+                        .await?
+                        == 0
                 {
                     return Err(AppError::Conflict(
                         "The practice must keep at least one active Owner".into(),
@@ -153,7 +162,10 @@ impl UsersService {
         let roles = repo::list_member_roles(&mut tx, tenant_id, Some(user_id))
             .await?
             .into_iter()
-            .map(|r| RoleRef { id: r.id, name: r.name })
+            .map(|r| RoleRef {
+                id: r.id,
+                name: r.name,
+            })
             .collect();
         tx.commit().await?;
         Ok(roles)

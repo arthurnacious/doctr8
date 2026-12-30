@@ -2,10 +2,14 @@ use chrono::NaiveDate;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{NewWorkingHour, NewWorkingHourException, WorkingHourExceptionResponse, WorkingHourResponse};
+use super::dto::{
+    NewWorkingHour, NewWorkingHourException, WorkingHourExceptionResponse, WorkingHourResponse,
+};
 
-const HOUR_COLUMNS: &str = "id, provider_id, location_id, weekday, starts_at, ends_at, created_at, updated_at";
-const EXCEPTION_COLUMNS: &str = "id, provider_id, location_id, date, kind, starts_at, ends_at, note, created_at";
+const HOUR_COLUMNS: &str =
+    "id, provider_id, location_id, weekday, starts_at, ends_at, created_at, updated_at";
+const EXCEPTION_COLUMNS: &str =
+    "id, provider_id, location_id, date, kind, starts_at, ends_at, note, created_at";
 
 pub async fn list(
     conn: &mut PgConnection,
@@ -47,12 +51,18 @@ pub async fn insert(
     .await
 }
 
-pub async fn delete(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<WorkingHourResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("DELETE FROM working_hours WHERE tenant_id = $1 AND id = $2 RETURNING {HOUR_COLUMNS}"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn delete(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<WorkingHourResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "DELETE FROM working_hours WHERE tenant_id = $1 AND id = $2 RETURNING {HOUR_COLUMNS}"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn list_exceptions(
@@ -100,7 +110,11 @@ pub async fn insert_exception(
     .await
 }
 
-pub async fn delete_exception(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<WorkingHourExceptionResponse>, sqlx::Error> {
+pub async fn delete_exception(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<WorkingHourExceptionResponse>, sqlx::Error> {
     sqlx::query_as(&format!("DELETE FROM working_hour_exceptions WHERE tenant_id = $1 AND id = $2 RETURNING {EXCEPTION_COLUMNS}"))
         .bind(tenant_id)
         .bind(id)

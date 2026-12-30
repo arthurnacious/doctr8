@@ -11,7 +11,10 @@ use super::{
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
 
-pub async fn list(State(svc): State<WaitingListService>, auth: Require<perm::DiaryView>) -> AppResult<Json<Vec<WaitingListEntryResponse>>> {
+pub async fn list(
+    State(svc): State<WaitingListService>,
+    auth: Require<perm::DiaryView>,
+) -> AppResult<Json<Vec<WaitingListEntryResponse>>> {
     Ok(Json(svc.list(&auth).await?))
 }
 
@@ -31,7 +34,11 @@ pub async fn add(
     Ok((StatusCode::CREATED, Json(svc.add(&auth, input).await?)))
 }
 
-pub async fn remove(State(svc): State<WaitingListService>, auth: Require<perm::AppointmentsBook>, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+pub async fn remove(
+    State(svc): State<WaitingListService>,
+    auth: Require<perm::AppointmentsBook>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
     svc.remove(&auth, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

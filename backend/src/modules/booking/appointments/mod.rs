@@ -16,8 +16,17 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/appointments", get(handler::list).post(handler::book))
-        .route("/appointments/walk-in", axum::routing::post(handler::walk_in))
+        .route(
+            "/appointments/walk-in",
+            axum::routing::post(handler::walk_in),
+        )
         .route("/appointments/free-slots", get(handler::free_slots))
-        .route("/appointments/{id}", get(handler::get).put(handler::reschedule))
-        .route("/appointments/{id}/status", axum::routing::put(handler::set_status))
+        .route(
+            "/appointments/{id}",
+            get(handler::get).put(handler::reschedule),
+        )
+        .route(
+            "/appointments/{id}/status",
+            axum::routing::put(handler::set_status),
+        )
 }

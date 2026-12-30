@@ -111,6 +111,14 @@ impl sqlx::error::DatabaseError for FakeDbError {
     }
 }
 
-pub fn db_error(code: &'static str, constraint: Option<&'static str>, message: &'static str) -> sqlx::Error {
-    sqlx::Error::Database(Box::new(FakeDbError { code, constraint, message }))
+pub fn db_error(
+    code: &'static str,
+    constraint: Option<&'static str>,
+    message: &'static str,
+) -> sqlx::Error {
+    sqlx::Error::Database(Box::new(FakeDbError {
+        code,
+        constraint,
+        message,
+    }))
 }

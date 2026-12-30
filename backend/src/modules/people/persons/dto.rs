@@ -116,13 +116,19 @@ impl PersonInput {
         if let Some(dob) = date_of_birth
             && dob > today
         {
-            return Err(AppError::validation("date_of_birth cannot be in the future"));
+            return Err(AppError::validation(
+                "date_of_birth cannot be in the future",
+            ));
         }
 
         let id_number = opt("id_number", &self.id_number, 30)?;
         let id_type = match (self.id_type, &id_number) {
             (None, None) => None,
-            (Some(_), None) => return Err(AppError::validation("id_number is required when id_type is set")),
+            (Some(_), None) => {
+                return Err(AppError::validation(
+                    "id_number is required when id_type is set",
+                ));
+            }
             (None, Some(_)) => Some(IdType::SaId),
             (Some(t), Some(_)) => Some(t),
         };
@@ -147,9 +153,15 @@ impl PersonInput {
                 Some(n)
             }
             (Some(IdType::Passport), Some(n)) => {
-                let n: String = n.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_uppercase();
+                let n: String = n
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect::<String>()
+                    .to_uppercase();
                 if !(5..=20).contains(&n.len()) || !n.chars().all(|c| c.is_ascii_alphanumeric()) {
-                    return Err(AppError::validation("passport number must be 5-20 letters or digits"));
+                    return Err(AppError::validation(
+                        "passport number must be 5-20 letters or digits",
+                    ));
                 }
                 if id_country.is_none() {
                     return Err(AppError::validation("id_country is required for passports"));
@@ -161,7 +173,9 @@ impl PersonInput {
         if let Some(c) = &id_country
             && (c.len() != 2 || !c.chars().all(|ch| ch.is_ascii_uppercase()))
         {
-            return Err(AppError::validation("id_country must be a 2-letter country code"));
+            return Err(AppError::validation(
+                "id_country must be a 2-letter country code",
+            ));
         }
 
         Ok(NewPerson {
@@ -174,8 +188,12 @@ impl PersonInput {
             id_type: id_type.map(IdType::as_str),
             id_number,
             id_country,
-            email: opt("email", &self.email, 254)?.map(|e| validation::email(&e)).transpose()?,
-            mobile: opt("mobile", &self.mobile, 30)?.map(|p| validation::phone("mobile", &p)).transpose()?,
+            email: opt("email", &self.email, 254)?
+                .map(|e| validation::email(&e))
+                .transpose()?,
+            mobile: opt("mobile", &self.mobile, 30)?
+                .map(|p| validation::phone("mobile", &p))
+                .transpose()?,
             home_phone: opt("home_phone", &self.home_phone, 30)?
                 .map(|p| validation::phone("home_phone", &p))
                 .transpose()?,
@@ -264,7 +282,9 @@ pub fn parse_query(q: &str, limit: i64) -> SearchTerms {
     let all_digits = !compact.is_empty() && compact.chars().all(|c| c.is_ascii_digit());
     let has_letters = q.chars().any(char::is_alphabetic);
 
-    let mut words = q.split_whitespace().filter(|w| w.chars().any(char::is_alphabetic));
+    let mut words = q
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphabetic));
     let (name_a, name_b) = if has_letters {
         (words.next().map(like_prefix), words.next().map(like_prefix))
     } else {
@@ -272,11 +292,18 @@ pub fn parse_query(q: &str, limit: i64) -> SearchTerms {
     };
 
     SearchTerms {
-        id_number: (!upper.is_empty() && upper.chars().all(|c| c.is_ascii_alphanumeric())).then(|| upper.clone()),
-        account_no: if all_digits { compact.parse().ok() } else { None },
+        id_number: (!upper.is_empty() && upper.chars().all(|c| c.is_ascii_alphanumeric()))
+            .then(|| upper.clone()),
+        account_no: if all_digits {
+            compact.parse().ok()
+        } else {
+            None
+        },
         // Membership numbers always contain a digit; that keeps plain names out.
         membership_number: (upper.chars().any(|c| c.is_ascii_digit())
-            && upper.chars().all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '-'))
+            && upper
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '-'))
         .then_some(upper),
         name_a,
         name_b,
@@ -367,20 +394,28 @@ pub struct MergePeople {
 impl MergePeopleRequest {
     pub fn validate(self, today: NaiveDate) -> AppResult<MergePeople> {
         if self.merge_person_ids.is_empty() {
-            return Err(AppError::validation("Choose at least one duplicate to merge"));
+            return Err(AppError::validation(
+                "Choose at least one duplicate to merge",
+            ));
         }
         if self.merge_person_ids.len() > 10 {
             return Err(AppError::validation("Merge at most 10 duplicates at once"));
         }
         if self.merge_person_ids.contains(&self.keep_person_id) {
-            return Err(AppError::validation("The record being kept can't also be listed as a duplicate"));
+            return Err(AppError::validation(
+                "The record being kept can't also be listed as a duplicate",
+            ));
         }
         let mut seen = std::collections::HashSet::new();
         if !self.merge_person_ids.iter().all(|id| seen.insert(*id)) {
             return Err(AppError::validation("The same duplicate was listed twice"));
         }
         let fields = self.fields.validate(today)?;
-        Ok(MergePeople { keep_person_id: self.keep_person_id, merge_person_ids: self.merge_person_ids, fields })
+        Ok(MergePeople {
+            keep_person_id: self.keep_person_id,
+            merge_person_ids: self.merge_person_ids,
+            fields,
+        })
     }
 }
 
@@ -418,26 +453,50 @@ mod tests {
     fn dob_can_correct_the_century_of_an_sa_id() {
         // 2501015800082: the ID alone reads as 2025-01-01.
         let id = {
-            let mut digits: Vec<u32> = "250101580008".chars().map(|c| c.to_digit(10).unwrap()).collect();
+            let mut digits: Vec<u32> = "250101580008"
+                .chars()
+                .map(|c| c.to_digit(10).unwrap())
+                .collect();
             let check = (0..10)
                 .find(|c| {
                     let mut d = digits.clone();
                     d.push(*c);
-                    let sum: u32 = d.iter().rev().enumerate().map(|(i, &x)| if i % 2 == 1 { let y = x * 2; if y > 9 { y - 9 } else { y } } else { x }).sum();
+                    let sum: u32 = d
+                        .iter()
+                        .rev()
+                        .enumerate()
+                        .map(|(i, &x)| {
+                            if i % 2 == 1 {
+                                let y = x * 2;
+                                if y > 9 { y - 9 } else { y }
+                            } else {
+                                x
+                            }
+                        })
+                        .sum();
                     sum.is_multiple_of(10)
                 })
                 .unwrap();
             digits.push(check);
-            digits.iter().map(|d| char::from_digit(*d, 10).unwrap()).collect::<String>()
+            digits
+                .iter()
+                .map(|d| char::from_digit(*d, 10).unwrap())
+                .collect::<String>()
         };
         let mut guessed = input();
         guessed.id_number = Some(id.clone());
-        assert_eq!(guessed.validate(today()).unwrap().date_of_birth, NaiveDate::from_ymd_opt(2025, 1, 1));
+        assert_eq!(
+            guessed.validate(today()).unwrap().date_of_birth,
+            NaiveDate::from_ymd_opt(2025, 1, 1)
+        );
 
         let mut corrected = input();
         corrected.id_number = Some(id.clone());
         corrected.date_of_birth = NaiveDate::from_ymd_opt(1925, 1, 1);
-        assert_eq!(corrected.validate(today()).unwrap().date_of_birth, NaiveDate::from_ymd_opt(1925, 1, 1));
+        assert_eq!(
+            corrected.validate(today()).unwrap().date_of_birth,
+            NaiveDate::from_ymd_opt(1925, 1, 1)
+        );
 
         let mut wrong_day = input();
         wrong_day.id_number = Some(id);
@@ -455,14 +514,23 @@ mod tests {
 
     fn person(v: serde_json::Value) -> AppResult<NewPerson> {
         let mut base = serde_json::json!({"first_name": "A", "last_name": "B"});
-        base.as_object_mut().unwrap().extend(v.as_object().unwrap().clone());
-        serde_json::from_value::<PersonInput>(base).unwrap().validate(today())
+        base.as_object_mut()
+            .unwrap()
+            .extend(v.as_object().unwrap().clone());
+        serde_json::from_value::<PersonInput>(base)
+            .unwrap()
+            .validate(today())
     }
 
     #[test]
     fn minimal_person_has_no_optional_fields() {
         let p = person(serde_json::json!({})).unwrap();
-        assert!(p.title.is_none() && p.date_of_birth.is_none() && p.id_type.is_none() && p.email.is_none());
+        assert!(
+            p.title.is_none()
+                && p.date_of_birth.is_none()
+                && p.id_type.is_none()
+                && p.email.is_none()
+        );
         assert!(p.id_country.is_none(), "no ID, no country");
     }
 
@@ -470,7 +538,12 @@ mod tests {
     fn names_required_and_trimmed() {
         assert!(person(serde_json::json!({"first_name": " "})).is_err());
         assert!(person(serde_json::json!({"last_name": ""})).is_err());
-        assert_eq!(person(serde_json::json!({"first_name": "  Thandi "})).unwrap().first_name, "Thandi");
+        assert_eq!(
+            person(serde_json::json!({"first_name": "  Thandi "}))
+                .unwrap()
+                .first_name,
+            "Thandi"
+        );
         assert!(person(serde_json::json!({"first_name": "x".repeat(101)})).is_err());
         assert!(person(serde_json::json!({"title": "x".repeat(21)})).is_err());
     }
@@ -490,7 +563,8 @@ mod tests {
     #[test]
     fn sa_id_keeps_explicit_country() {
         // Unusual, but we don't overwrite what the user said.
-        let p = person(serde_json::json!({"id_number": "8001015009087", "id_country": "za"})).unwrap();
+        let p =
+            person(serde_json::json!({"id_number": "8001015009087", "id_country": "za"})).unwrap();
         assert_eq!(p.id_country.as_deref(), Some("ZA"));
     }
 
@@ -500,7 +574,13 @@ mod tests {
         assert_eq!(p.id_type, Some("passport"));
         assert_eq!(p.id_number.as_deref(), Some("AB12345"));
         assert_eq!(p.id_country.as_deref(), Some("ZW"));
-        assert!(person(serde_json::json!({"id_type": "passport", "id_number": "ab1", "id_country": "ZW"})).is_err(), "too short");
+        assert!(
+            person(
+                serde_json::json!({"id_type": "passport", "id_number": "ab1", "id_country": "ZW"})
+            )
+            .is_err(),
+            "too short"
+        );
         assert!(person(serde_json::json!({"id_type": "passport", "id_number": "ab-12345", "id_country": "ZW"})).is_err());
     }
 
@@ -513,13 +593,19 @@ mod tests {
     #[test]
     fn other_id_types_are_kept_as_entered() {
         let p = person(serde_json::json!({"id_type": "other", "id_number": "asylum-77"})).unwrap();
-        assert_eq!((p.id_type, p.id_number.as_deref()), (Some("other"), Some("asylum-77")));
+        assert_eq!(
+            (p.id_type, p.id_number.as_deref()),
+            (Some("other"), Some("asylum-77"))
+        );
     }
 
     #[test]
     fn dob_cannot_be_in_the_future() {
         assert!(person(serde_json::json!({"date_of_birth": "2026-11-08"})).is_err());
-        assert!(person(serde_json::json!({"date_of_birth": "2026-11-07"})).is_ok(), "born today");
+        assert!(
+            person(serde_json::json!({"date_of_birth": "2026-11-07"})).is_ok(),
+            "born today"
+        );
     }
 
     #[test]
@@ -538,24 +624,49 @@ mod tests {
         assert!(person(serde_json::json!({"email": "nope"})).is_err());
         assert!(person(serde_json::json!({"mobile": "12"})).is_err());
         assert!(person(serde_json::json!({"postal_code": "12345"})).is_err());
-        assert!(serde_json::from_value::<PersonInput>(serde_json::json!({"first_name": "A", "last_name": "B", "sex": "x"})).is_err());
+        assert!(
+            serde_json::from_value::<PersonInput>(
+                serde_json::json!({"first_name": "A", "last_name": "B", "sex": "x"})
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn validation_errors_never_echo_values() {
-        for (field, value) in [("email", "thandi.secret@"), ("mobile", "082-SECRET"), ("postal_code", "SECRET")] {
-            let msg = person(serde_json::json!({ field: value })).err().unwrap().to_string();
+        for (field, value) in [
+            ("email", "thandi.secret@"),
+            ("mobile", "082-SECRET"),
+            ("postal_code", "SECRET"),
+        ] {
+            let msg = person(serde_json::json!({ field: value }))
+                .err()
+                .unwrap()
+                .to_string();
             assert!(!msg.contains("secret") && !msg.contains("SECRET"), "{msg}");
         }
     }
 
     #[test]
     fn search_single_word_and_mixed() {
-        let t = SearchPersonsRequest { query: "  Nkosi ".into(), limit: None }.validate().unwrap();
-        assert_eq!((t.name_a.as_deref(), t.name_b.as_deref()), (Some("nkosi"), None));
+        let t = SearchPersonsRequest {
+            query: "  Nkosi ".into(),
+            limit: None,
+        }
+        .validate()
+        .unwrap();
+        assert_eq!(
+            (t.name_a.as_deref(), t.name_b.as_deref()),
+            (Some("nkosi"), None)
+        );
         assert_eq!(t.limit, 20);
         // Passport-looking input searches both as ID and as a name.
-        let t = SearchPersonsRequest { query: "ab12345".into(), limit: None }.validate().unwrap();
+        let t = SearchPersonsRequest {
+            query: "ab12345".into(),
+            limit: None,
+        }
+        .validate()
+        .unwrap();
         assert_eq!(t.id_number.as_deref(), Some("AB12345"));
         assert_eq!(t.name_a.as_deref(), Some("ab12345"));
         assert_eq!(t.account_no, None);
@@ -563,25 +674,75 @@ mod tests {
 
     #[test]
     fn search_account_numbers() {
-        let t = SearchPersonsRequest { query: "0042".into(), limit: None }.validate().unwrap();
+        let t = SearchPersonsRequest {
+            query: "0042".into(),
+            limit: None,
+        }
+        .validate()
+        .unwrap();
         assert_eq!(t.account_no, Some(42));
         assert!(t.name_a.is_none());
-        let t = SearchPersonsRequest { query: "99999999999999999999999".into(), limit: None }.validate().unwrap();
+        let t = SearchPersonsRequest {
+            query: "99999999999999999999999".into(),
+            limit: None,
+        }
+        .validate()
+        .unwrap();
         assert_eq!(t.account_no, None, "overflow is not an account number");
     }
 
     #[test]
     fn search_bounds() {
-        assert!(SearchPersonsRequest { query: "a".into(), limit: None }.validate().is_err());
-        assert!(SearchPersonsRequest { query: "a".repeat(101), limit: None }.validate().is_err());
-        assert_eq!(SearchPersonsRequest { query: "ab".into(), limit: Some(0) }.validate().unwrap().limit, 1);
-        assert_eq!(SearchPersonsRequest { query: "ab".into(), limit: Some(-5) }.validate().unwrap().limit, 1);
+        assert!(
+            SearchPersonsRequest {
+                query: "a".into(),
+                limit: None
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            SearchPersonsRequest {
+                query: "a".repeat(101),
+                limit: None
+            }
+            .validate()
+            .is_err()
+        );
+        assert_eq!(
+            SearchPersonsRequest {
+                query: "ab".into(),
+                limit: Some(0)
+            }
+            .validate()
+            .unwrap()
+            .limit,
+            1
+        );
+        assert_eq!(
+            SearchPersonsRequest {
+                query: "ab".into(),
+                limit: Some(-5)
+            }
+            .validate()
+            .unwrap()
+            .limit,
+            1
+        );
     }
 
     #[test]
     fn search_ignores_punctuation_only_words_and_extra_words() {
-        let t = SearchPersonsRequest { query: "smith - jo extra".into(), limit: None }.validate().unwrap();
-        assert_eq!((t.name_a.as_deref(), t.name_b.as_deref()), (Some("smith"), Some("jo")));
+        let t = SearchPersonsRequest {
+            query: "smith - jo extra".into(),
+            limit: None,
+        }
+        .validate()
+        .unwrap();
+        assert_eq!(
+            (t.name_a.as_deref(), t.name_b.as_deref()),
+            (Some("smith"), Some("jo"))
+        );
         assert_eq!(t.id_number, None, "contains spaces and punctuation");
     }
 
@@ -596,17 +757,30 @@ mod tests {
         assert_eq!(t.membership_number.as_deref(), Some("BH-100"));
         assert_eq!(t.id_number, None, "hyphen: not an ID number");
         let t = parse_query("smith jo", 10);
-        assert_eq!(t.membership_number, None, "no digit: a name, not a membership number");
+        assert_eq!(
+            t.membership_number, None,
+            "no digit: a name, not a membership number"
+        );
     }
 
     #[test]
     fn search_parsing() {
-        let t = SearchPersonsRequest { query: "Smith jo_".into(), limit: None }.validate().unwrap();
+        let t = SearchPersonsRequest {
+            query: "Smith jo_".into(),
+            limit: None,
+        }
+        .validate()
+        .unwrap();
         assert_eq!(t.name_a.as_deref(), Some("smith"));
         assert_eq!(t.name_b.as_deref(), Some("jo\\_"));
         assert_eq!(t.account_no, None);
 
-        let t = SearchPersonsRequest { query: "800101 5009 087".into(), limit: Some(500) }.validate().unwrap();
+        let t = SearchPersonsRequest {
+            query: "800101 5009 087".into(),
+            limit: Some(500),
+        }
+        .validate()
+        .unwrap();
         assert_eq!(t.id_number.as_deref(), Some("8001015009087"));
         assert!(t.name_a.is_none());
         assert_eq!(t.limit, 50);
@@ -622,14 +796,21 @@ mod tests {
 
     #[test]
     fn merge_needs_at_least_one_duplicate() {
-        let err = merge_req(Uuid::from_u128(1), vec![]).validate(today()).err().unwrap();
+        let err = merge_req(Uuid::from_u128(1), vec![])
+            .validate(today())
+            .err()
+            .unwrap();
         assert!(err.to_string().contains("at least one"));
     }
 
     #[test]
     fn merge_rejects_too_many_at_once() {
         let ids: Vec<Uuid> = (0..11).map(Uuid::from_u128).collect();
-        assert!(merge_req(Uuid::from_u128(999), ids).validate(today()).is_err());
+        assert!(
+            merge_req(Uuid::from_u128(999), ids)
+                .validate(today())
+                .is_err()
+        );
     }
 
     #[test]
@@ -642,7 +823,10 @@ mod tests {
     #[test]
     fn merge_rejects_the_same_duplicate_twice() {
         let a = Uuid::from_u128(1);
-        let err = merge_req(Uuid::from_u128(9), vec![a, a]).validate(today()).err().unwrap();
+        let err = merge_req(Uuid::from_u128(9), vec![a, a])
+            .validate(today())
+            .err()
+            .unwrap();
         assert!(err.to_string().contains("listed twice"));
     }
 
@@ -655,9 +839,12 @@ mod tests {
 
     #[test]
     fn merge_accepts_a_well_formed_request() {
-        let merged = merge_req(Uuid::from_u128(9), vec![Uuid::from_u128(1), Uuid::from_u128(2)])
-            .validate(today())
-            .unwrap();
+        let merged = merge_req(
+            Uuid::from_u128(9),
+            vec![Uuid::from_u128(1), Uuid::from_u128(2)],
+        )
+        .validate(today())
+        .unwrap();
         assert_eq!(merged.merge_person_ids.len(), 2);
     }
 }

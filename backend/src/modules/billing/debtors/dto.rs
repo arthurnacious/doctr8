@@ -142,12 +142,20 @@ impl FollowUpRequest {
     pub fn validate(self, today: NaiveDate) -> AppResult<ValidFollowUp> {
         let note = self.note.trim();
         if note.is_empty() || note.chars().count() > 2000 {
-            return Err(AppError::validation("A follow-up note is required (up to 2000 characters)"));
+            return Err(AppError::validation(
+                "A follow-up note is required (up to 2000 characters)",
+            ));
         }
         if self.next_action_date < today {
-            return Err(AppError::validation("next_action_date can't be in the past"));
+            return Err(AppError::validation(
+                "next_action_date can't be in the past",
+            ));
         }
-        Ok(ValidFollowUp { note: note.to_string(), next_action_date: self.next_action_date, assigned_to: self.assigned_to })
+        Ok(ValidFollowUp {
+            note: note.to_string(),
+            next_action_date: self.next_action_date,
+            assigned_to: self.assigned_to,
+        })
     }
 }
 
@@ -165,7 +173,11 @@ impl BulkFollowUpRequest {
         if self.account_ids.is_empty() || self.account_ids.len() > 200 {
             return Err(AppError::validation("Choose 1-200 accounts"));
         }
-        let one = FollowUpRequest { note: self.note, next_action_date: self.next_action_date, assigned_to: self.assigned_to };
+        let one = FollowUpRequest {
+            note: self.note,
+            next_action_date: self.next_action_date,
+            assigned_to: self.assigned_to,
+        };
         Ok((self.account_ids, one.validate(today)?))
     }
 }
@@ -199,7 +211,15 @@ mod tests {
 
     #[test]
     fn ageing_bucket_accepts_zero_through_six_and_no_other() {
-        let f = |b: i64| DebtorsFilter { as_of: None, ageing_bucket: Some(b as usize), scheme_id: None, min_balance_cents: None, practitioner_id: None, patient_portion_only: false, page: None };
+        let f = |b: i64| DebtorsFilter {
+            as_of: None,
+            ageing_bucket: Some(b as usize),
+            scheme_id: None,
+            min_balance_cents: None,
+            practitioner_id: None,
+            patient_portion_only: false,
+            page: None,
+        };
         assert_eq!(f(0).ageing_bucket().unwrap(), Some(0));
         assert_eq!(f(6).ageing_bucket().unwrap(), Some(6));
         assert!(f(7).ageing_bucket().is_err());
@@ -207,24 +227,59 @@ mod tests {
 
     #[test]
     fn page_defaults_to_one_and_never_below_it() {
-        let f = DebtorsFilter { as_of: None, ageing_bucket: None, scheme_id: None, min_balance_cents: None, practitioner_id: None, patient_portion_only: false, page: Some(-3) };
+        let f = DebtorsFilter {
+            as_of: None,
+            ageing_bucket: None,
+            scheme_id: None,
+            min_balance_cents: None,
+            practitioner_id: None,
+            patient_portion_only: false,
+            page: Some(-3),
+        };
         assert_eq!(f.page(), 1);
     }
 
     #[test]
     fn follow_up_rejects_a_blank_note_or_a_past_date() {
-        let req: FollowUpRequest = serde_json::from_value(json!({"note": "  ", "next_action_date": "2026-02-01"})).unwrap();
+        let req: FollowUpRequest =
+            serde_json::from_value(json!({"note": "  ", "next_action_date": "2026-02-01"}))
+                .unwrap();
         assert!(req.validate(today()).is_err());
-        let req: FollowUpRequest = serde_json::from_value(json!({"note": "call them", "next_action_date": "2026-01-01"})).unwrap();
+        let req: FollowUpRequest =
+            serde_json::from_value(json!({"note": "call them", "next_action_date": "2026-01-01"}))
+                .unwrap();
         assert!(req.validate(today()).is_err());
-        let req: FollowUpRequest = serde_json::from_value(json!({"note": "call them", "next_action_date": "2026-01-15"})).unwrap();
+        let req: FollowUpRequest =
+            serde_json::from_value(json!({"note": "call them", "next_action_date": "2026-01-15"}))
+                .unwrap();
         assert!(req.validate(today()).is_ok());
     }
 
     #[test]
     fn bulk_write_off_needs_accounts_and_a_reason() {
-        assert!(BulkWriteOffRequest { account_ids: vec![], notes: "x".into() }.validate().is_err());
-        assert!(BulkWriteOffRequest { account_ids: vec![Uuid::nil()], notes: "  ".into() }.validate().is_err());
-        assert!(BulkWriteOffRequest { account_ids: vec![Uuid::nil()], notes: "small balance".into() }.validate().is_ok());
+        assert!(
+            BulkWriteOffRequest {
+                account_ids: vec![],
+                notes: "x".into()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            BulkWriteOffRequest {
+                account_ids: vec![Uuid::nil()],
+                notes: "  ".into()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            BulkWriteOffRequest {
+                account_ids: vec![Uuid::nil()],
+                notes: "small balance".into()
+            }
+            .validate()
+            .is_ok()
+        );
     }
 }

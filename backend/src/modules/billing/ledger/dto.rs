@@ -24,9 +24,14 @@ impl RangeQuery {
             return Err(AppError::validation("from must be on or before to"));
         }
         if (self.to - self.from).num_days() > MAX_RANGE_DAYS {
-            return Err(AppError::validation(format!("Date ranges are limited to {MAX_RANGE_DAYS} days")));
+            return Err(AppError::validation(format!(
+                "Date ranges are limited to {MAX_RANGE_DAYS} days"
+            )));
         }
-        Ok(Range { from: self.from, to: self.to })
+        Ok(Range {
+            from: self.from,
+            to: self.to,
+        })
     }
 }
 
@@ -48,7 +53,11 @@ pub const JOURNAL_PAGE_SIZE: i64 = 50;
 
 impl JournalQuery {
     pub fn validate(self) -> AppResult<(Range, i64)> {
-        let range = RangeQuery { from: self.from, to: self.to }.validate()?;
+        let range = RangeQuery {
+            from: self.from,
+            to: self.to,
+        }
+        .validate()?;
         Ok((range, self.page.unwrap_or(1).max(1)))
     }
 }
@@ -161,12 +170,16 @@ impl CloseRequest {
             next_month.and_then(|n| n.pred_opt()) == Some(d)
         };
         if !last_day_of_month {
-            return Err(AppError::validation("period_end must be the last day of a month"));
+            return Err(AppError::validation(
+                "period_end must be the last day of a month",
+            ));
         }
         if self.period_end >= today {
             return Err(AppError::validation("period_end must be before today"));
         }
-        Ok(ValidClose { period_end: self.period_end })
+        Ok(ValidClose {
+            period_end: self.period_end,
+        })
     }
 }
 
@@ -198,9 +211,27 @@ mod tests {
     #[test]
     fn close_requires_last_day_of_month() {
         let today = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
-        assert!(CloseRequest { period_end: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap() }.validate(today).is_err());
-        assert!(CloseRequest { period_end: NaiveDate::from_ymd_opt(2026, 1, 31).unwrap() }.validate(today).is_ok());
-        assert!(CloseRequest { period_end: NaiveDate::from_ymd_opt(2026, 2, 28).unwrap() }.validate(today).is_ok());
+        assert!(
+            CloseRequest {
+                period_end: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap()
+            }
+            .validate(today)
+            .is_err()
+        );
+        assert!(
+            CloseRequest {
+                period_end: NaiveDate::from_ymd_opt(2026, 1, 31).unwrap()
+            }
+            .validate(today)
+            .is_ok()
+        );
+        assert!(
+            CloseRequest {
+                period_end: NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
+            }
+            .validate(today)
+            .is_ok()
+        );
     }
 
     #[test]

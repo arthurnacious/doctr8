@@ -52,7 +52,11 @@ pub struct PatientLookup {
     pub file_mode: String,
 }
 
-pub async fn patient_lookup(conn: &mut PgConnection, tenant_id: Uuid, patient_id: Uuid) -> Result<Option<PatientLookup>, sqlx::Error> {
+pub async fn patient_lookup(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    patient_id: Uuid,
+) -> Result<Option<PatientLookup>, sqlx::Error> {
     sqlx::query_as(
         "SELECT pt.person_id, a.file_mode
            FROM patients pt
@@ -69,12 +73,18 @@ pub async fn patient_lookup(conn: &mut PgConnection, tenant_id: Uuid, patient_id
 /// encounter before. A debtor-per-visit account fresh off patient-file
 /// creation hasn't, and is itself this visit's account; a returning one has,
 /// and needs a brand new account for the new visit.
-pub async fn patient_has_encounter(conn: &mut PgConnection, tenant_id: Uuid, patient_id: Uuid) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM encounters WHERE tenant_id = $1 AND patient_id = $2)")
-        .bind(tenant_id)
-        .bind(patient_id)
-        .fetch_one(conn)
-        .await
+pub async fn patient_has_encounter(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    patient_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM encounters WHERE tenant_id = $1 AND patient_id = $2)",
+    )
+    .bind(tenant_id)
+    .bind(patient_id)
+    .fetch_one(conn)
+    .await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -106,7 +116,11 @@ pub async fn insert(
 
 /// The appointment type's own default tariff codes, in order, resolved to
 /// their code and description.
-pub async fn default_tariffs(conn: &mut PgConnection, tenant_id: Uuid, appointment_type_id: Uuid) -> Result<Vec<TariffRef>, sqlx::Error> {
+pub async fn default_tariffs(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    appointment_type_id: Uuid,
+) -> Result<Vec<TariffRef>, sqlx::Error> {
     sqlx::query_as(
         "SELECT tc.code_set, tc.code, tc.description
            FROM appointment_type_tariffs att
@@ -120,17 +134,27 @@ pub async fn default_tariffs(conn: &mut PgConnection, tenant_id: Uuid, appointme
     .await
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<EncounterRow>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE e.tenant_id = $1 AND e.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<EncounterRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE e.tenant_id = $1 AND e.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
 /// Every encounter for this person, across every account they've ever been
 /// a patient on (debtor-per-visit practices open a new one each visit).
-pub async fn list_for_person(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid) -> Result<Vec<EncounterRow>, sqlx::Error> {
+pub async fn list_for_person(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+) -> Result<Vec<EncounterRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE e.tenant_id = $1 AND per.id = $2 ORDER BY e.start_time DESC"
     ))
@@ -140,7 +164,12 @@ pub async fn list_for_person(conn: &mut PgConnection, tenant_id: Uuid, person_id
     .await
 }
 
-pub async fn complete(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, end_time: DateTime<Utc>) -> Result<(), sqlx::Error> {
+pub async fn complete(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    end_time: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE encounters SET status = 'completed', end_time = $3 WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)

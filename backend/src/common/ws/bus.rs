@@ -45,7 +45,9 @@ impl EventBus {
     }
 
     fn map(&self) -> MutexGuard<'_, HashMap<Uuid, broadcast::Sender<Signal>>> {
-        self.tenants.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.tenants
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Queue `event` for delivery when the caller's transaction commits.
@@ -80,7 +82,11 @@ impl EventBus {
             .entry(tenant_id)
             .or_insert_with(|| broadcast::channel(TENANT_BUFFER).0)
             .subscribe();
-        Subscription { rx: Some(rx), tenant_id, bus: self.clone() }
+        Subscription {
+            rx: Some(rx),
+            tenant_id,
+            bus: self.clone(),
+        }
     }
 
     /// Tenants with at least one live subscription on this instance.
@@ -142,7 +148,10 @@ impl Drop for Subscription {
     fn drop(&mut self) {
         drop(self.rx.take());
         let mut map = self.bus.map();
-        if map.get(&self.tenant_id).is_some_and(|s| s.receiver_count() == 0) {
+        if map
+            .get(&self.tenant_id)
+            .is_some_and(|s| s.receiver_count() == 0)
+        {
             map.remove(&self.tenant_id);
         }
     }
@@ -156,7 +165,11 @@ mod tests {
     use crate::common::ws::event::EventKind;
 
     fn event(tenant: u128, id: u128) -> Event {
-        Event::new(Uuid::from_u128(tenant), EventKind::RemittanceReceived, Uuid::from_u128(id))
+        Event::new(
+            Uuid::from_u128(tenant),
+            EventKind::RemittanceReceived,
+            Uuid::from_u128(id),
+        )
     }
 
     fn try_recv(sub: &mut Subscription) -> Result<Signal, TryRecvError> {
@@ -187,7 +200,11 @@ mod tests {
     fn dispatch_without_subscribers_is_a_noop() {
         let bus = EventBus::new();
         bus.dispatch(event(1, 10));
-        assert_eq!(bus.active_tenants(), 0, "no channel is created just to publish");
+        assert_eq!(
+            bus.active_tenants(),
+            0,
+            "no channel is created just to publish"
+        );
     }
 
     #[test]

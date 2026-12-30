@@ -6,9 +6,9 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        BucketSize, CashflowPoint, CentsPair, ClaimsFunnel, CompareMode, DayRow, DebtorsAgeing, FunnelStage, KpiSet,
-        MetricTotals, PeriodInfo, RatePair, Range, RegistrationsPoint, RejectionReason, RevenueItem, TariffRevenueParams,
-        icd10_chapter, rate_pct,
+        BucketSize, CashflowPoint, CentsPair, ClaimsFunnel, CompareMode, DayRow, DebtorsAgeing,
+        FunnelStage, KpiSet, MetricTotals, PeriodInfo, Range, RatePair, RegistrationsPoint,
+        RejectionReason, RevenueItem, TariffRevenueParams, icd10_chapter, rate_pct,
     },
     repository as repo,
 };
@@ -35,13 +35,20 @@ impl ReportingService {
         Self { pool }
     }
 
-    pub async fn kpis(&self, actor: &TenantUser, range: Range, compare: CompareMode) -> AppResult<KpiSet> {
+    pub async fn kpis(
+        &self,
+        actor: &TenantUser,
+        range: Range,
+        compare: CompareMode,
+    ) -> AppResult<KpiSet> {
         let t = actor.tenant_id;
         let (cmp_from, cmp_to) = compare.comparison_range(range.from, range.to);
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
 
-        let current = totals_for_range(&mut tx, t, range.practitioner_id, range.from, range.to).await?;
-        let comparison = totals_for_range(&mut tx, t, range.practitioner_id, cmp_from, cmp_to).await?;
+        let current =
+            totals_for_range(&mut tx, t, range.practitioner_id, range.from, range.to).await?;
+        let comparison =
+            totals_for_range(&mut tx, t, range.practitioner_id, cmp_from, cmp_to).await?;
         let current_ageing = ageing_as_of(&mut tx, t, range.practitioner_id, range.to).await?;
         let comparison_ageing = ageing_as_of(&mut tx, t, range.practitioner_id, cmp_to).await?;
 
@@ -51,24 +58,57 @@ impl ReportingService {
         let over_90 = |a: &Ageing| a.total[3..].iter().sum::<i64>();
 
         Ok(KpiSet {
-            collected_cents: CentsPair { current: current.collected_cents(), comparison: comparison.collected_cents() },
-            billed_cents: CentsPair { current: current.billed_cents, comparison: comparison.billed_cents },
+            collected_cents: CentsPair {
+                current: current.collected_cents(),
+                comparison: comparison.collected_cents(),
+            },
+            billed_cents: CentsPair {
+                current: current.billed_cents,
+                comparison: comparison.billed_cents,
+            },
             collection_rate_pct: RatePair {
                 current: rate_pct(current.collected_cents(), current.billed_cents),
                 comparison: rate_pct(comparison.collected_cents(), comparison.billed_cents),
             },
-            debtors_over_90_cents: CentsPair { current: over_90(&current_ageing), comparison: over_90(&comparison_ageing) },
-            claim_rejection_rate_pct: RatePair {
-                current: rate_pct(current.claims_rejected, current.claims_accepted + current.claims_rejected),
-                comparison: rate_pct(comparison.claims_rejected, comparison.claims_accepted + comparison.claims_rejected),
+            debtors_over_90_cents: CentsPair {
+                current: over_90(&current_ageing),
+                comparison: over_90(&comparison_ageing),
             },
-            period: PeriodInfo { from: range.from, to: range.to, comparison_from: cmp_from, comparison_to: cmp_to },
+            claim_rejection_rate_pct: RatePair {
+                current: rate_pct(
+                    current.claims_rejected,
+                    current.claims_accepted + current.claims_rejected,
+                ),
+                comparison: rate_pct(
+                    comparison.claims_rejected,
+                    comparison.claims_accepted + comparison.claims_rejected,
+                ),
+            },
+            period: PeriodInfo {
+                from: range.from,
+                to: range.to,
+                comparison_from: cmp_from,
+                comparison_to: cmp_to,
+            },
         })
     }
 
-    pub async fn cashflow(&self, actor: &TenantUser, range: Range, bucket: BucketSize) -> AppResult<Vec<CashflowPoint>> {
+    pub async fn cashflow(
+        &self,
+        actor: &TenantUser,
+        range: Range,
+        bucket: BucketSize,
+    ) -> AppResult<Vec<CashflowPoint>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let points = series(&mut tx, actor.tenant_id, range.practitioner_id, range.from, range.to, bucket).await?;
+        let points = series(
+            &mut tx,
+            actor.tenant_id,
+            range.practitioner_id,
+            range.from,
+            range.to,
+            bucket,
+        )
+        .await?;
         tx.commit().await?;
         Ok(points
             .into_iter()
@@ -81,9 +121,16 @@ impl ReportingService {
             .collect())
     }
 
-    pub async fn registrations(&self, actor: &TenantUser, range: Range, bucket: BucketSize) -> AppResult<Vec<RegistrationsPoint>> {
+    pub async fn registrations(
+        &self,
+        actor: &TenantUser,
+        range: Range,
+        bucket: BucketSize,
+    ) -> AppResult<Vec<RegistrationsPoint>> {
         if range.practitioner_id.is_some() {
-            return Err(AppError::validation("Patient registrations aren't attributed to a practitioner"));
+            return Err(AppError::validation(
+                "Patient registrations aren't attributed to a practitioner",
+            ));
         }
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let points = series(&mut tx, actor.tenant_id, None, range.from, range.to, bucket).await?;
@@ -98,7 +145,12 @@ impl ReportingService {
             .collect())
     }
 
-    pub async fn debtors_ageing(&self, actor: &TenantUser, as_of: NaiveDate, practitioner_id: Option<Uuid>) -> AppResult<DebtorsAgeing> {
+    pub async fn debtors_ageing(
+        &self,
+        actor: &TenantUser,
+        as_of: NaiveDate,
+        practitioner_id: Option<Uuid>,
+    ) -> AppResult<DebtorsAgeing> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let ageing = ageing_as_of(&mut tx, actor.tenant_id, practitioner_id, as_of).await?;
         tx.commit().await?;
@@ -107,7 +159,14 @@ impl ReportingService {
 
     pub async fn claims_funnel(&self, actor: &TenantUser, range: Range) -> AppResult<ClaimsFunnel> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let rows = repo::claims_funnel(&mut tx, actor.tenant_id, range.practitioner_id, range.from, range.to).await?;
+        let rows = repo::claims_funnel(
+            &mut tx,
+            actor.tenant_id,
+            range.practitioner_id,
+            range.from,
+            range.to,
+        )
+        .await?;
         tx.commit().await?;
 
         let mut funnel = ClaimsFunnel::default();
@@ -128,30 +187,63 @@ impl ReportingService {
         Ok(funnel)
     }
 
-    pub async fn rejection_reasons(&self, actor: &TenantUser, range: Range, limit: i64) -> AppResult<Vec<RejectionReason>> {
+    pub async fn rejection_reasons(
+        &self,
+        actor: &TenantUser,
+        range: Range,
+        limit: i64,
+    ) -> AppResult<Vec<RejectionReason>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let rows = repo::rejection_reasons(&mut tx, actor.tenant_id, range.practitioner_id, range.from, range.to, limit.clamp(1, 50)).await?;
+        let rows = repo::rejection_reasons(
+            &mut tx,
+            actor.tenant_id,
+            range.practitioner_id,
+            range.from,
+            range.to,
+            limit.clamp(1, 50),
+        )
+        .await?;
         tx.commit().await?;
         Ok(rows)
     }
 
     /// Needs `reports.financial`, checked by the handler's extractor —
     /// unlike the other three revenue breakdowns, which only need `reports.view`.
-    pub async fn revenue_by_practitioner(&self, actor: &TenantUser, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<RevenueItem>> {
+    pub async fn revenue_by_practitioner(
+        &self,
+        actor: &TenantUser,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> AppResult<Vec<RevenueItem>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let rows = repo::revenue_by_practitioner(&mut tx, actor.tenant_id, from, to).await?;
         tx.commit().await?;
         Ok(rows)
     }
 
-    pub async fn revenue_by_medical_aid(&self, actor: &TenantUser, range: Range) -> AppResult<Vec<RevenueItem>> {
+    pub async fn revenue_by_medical_aid(
+        &self,
+        actor: &TenantUser,
+        range: Range,
+    ) -> AppResult<Vec<RevenueItem>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let rows = repo::revenue_by_medical_aid(&mut tx, actor.tenant_id, range.practitioner_id, range.from, range.to).await?;
+        let rows = repo::revenue_by_medical_aid(
+            &mut tx,
+            actor.tenant_id,
+            range.practitioner_id,
+            range.from,
+            range.to,
+        )
+        .await?;
         tx.commit().await?;
         Ok(rows)
     }
 
-    pub async fn revenue_by_tariff(&self, actor: &TenantUser, params: TariffRevenueParams) -> AppResult<Vec<RevenueItem>> {
+    pub async fn revenue_by_tariff(
+        &self,
+        actor: &TenantUser,
+        params: TariffRevenueParams,
+    ) -> AppResult<Vec<RevenueItem>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let rows = repo::revenue_by_tariff(
             &mut tx,
@@ -166,9 +258,20 @@ impl ReportingService {
         Ok(rows)
     }
 
-    pub async fn revenue_by_icd10_chapter(&self, actor: &TenantUser, range: Range) -> AppResult<Vec<RevenueItem>> {
+    pub async fn revenue_by_icd10_chapter(
+        &self,
+        actor: &TenantUser,
+        range: Range,
+    ) -> AppResult<Vec<RevenueItem>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let codes = repo::revenue_by_icd10_code(&mut tx, actor.tenant_id, range.practitioner_id, range.from, range.to).await?;
+        let codes = repo::revenue_by_icd10_code(
+            &mut tx,
+            actor.tenant_id,
+            range.practitioner_id,
+            range.from,
+            range.to,
+        )
+        .await?;
         tx.commit().await?;
 
         let mut by_chapter: BTreeMap<&'static str, (&'static str, i64)> = BTreeMap::new();
@@ -179,7 +282,12 @@ impl ReportingService {
         }
         let mut items: Vec<RevenueItem> = by_chapter
             .into_iter()
-            .map(|(number, (name, cents))| RevenueItem { id: None, code: Some(number.to_owned()), label: name.to_owned(), billed_cents: cents })
+            .map(|(number, (name, cents))| RevenueItem {
+                id: None,
+                code: Some(number.to_owned()),
+                label: name.to_owned(),
+                billed_cents: cents,
+            })
             .collect();
         items.sort_by_key(|i| std::cmp::Reverse(i.billed_cents));
         Ok(items)
@@ -212,8 +320,11 @@ async fn day_rows_for_range(
 ) -> AppResult<Vec<DayRow>> {
     let today = billing::today();
     let history_to = to.min(today - ChronoDuration::days(1));
-    let mut rows =
-        if from <= history_to { repo::history_rows(conn, tenant_id, practitioner_id, from, history_to).await? } else { Vec::new() };
+    let mut rows = if from <= history_to {
+        repo::history_rows(conn, tenant_id, practitioner_id, from, history_to).await?
+    } else {
+        Vec::new()
+    };
     if to >= today && from <= today {
         rows.push(repo::day_metrics(conn, tenant_id, practitioner_id, today).await?);
     }
@@ -231,7 +342,10 @@ async fn series(
     let rows = day_rows_for_range(conn, tenant_id, practitioner_id, from, to).await?;
     let mut buckets: BTreeMap<NaiveDate, MetricTotals> = BTreeMap::new();
     for row in rows {
-        buckets.entry(bucket_start(row.metric_date, bucket)).or_default().add_assign(&row);
+        buckets
+            .entry(bucket_start(row.metric_date, bucket))
+            .or_default()
+            .add_assign(&row);
     }
     Ok(buckets.into_iter().collect())
 }
@@ -239,12 +353,20 @@ async fn series(
 fn bucket_start(date: NaiveDate, bucket: BucketSize) -> NaiveDate {
     match bucket {
         BucketSize::Day => date,
-        BucketSize::Week => date - ChronoDuration::days(i64::from(date.weekday().num_days_from_monday())),
-        BucketSize::Month => NaiveDate::from_ymd_opt(date.year(), date.month(), 1).expect("month/year from a real date is valid"),
+        BucketSize::Week => {
+            date - ChronoDuration::days(i64::from(date.weekday().num_days_from_monday()))
+        }
+        BucketSize::Month => NaiveDate::from_ymd_opt(date.year(), date.month(), 1)
+            .expect("month/year from a real date is valid"),
     }
 }
 
-async fn ageing_as_of(conn: &mut PgConnection, tenant_id: Uuid, practitioner_id: Option<Uuid>, as_of: NaiveDate) -> AppResult<Ageing> {
+async fn ageing_as_of(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    practitioner_id: Option<Uuid>,
+    as_of: NaiveDate,
+) -> AppResult<Ageing> {
     use crate::modules::billing::statements::dto::LedgerRow;
 
     let db_rows = repo::tenant_ledger(conn, tenant_id, practitioner_id, as_of).await?;
@@ -279,7 +401,14 @@ async fn ageing_as_of(conn: &mut PgConnection, tenant_id: Uuid, practitioner_id:
 /// Computes and upserts `day`'s numbers for one tenant: one row per active
 /// practice provider, plus the practice-wide total row.
 pub async fn rollup_tenant_day(pool: &PgPool, tenant_id: Uuid, day: NaiveDate) -> AppResult<()> {
-    let mut tx = db::begin(pool, Scope { user_id: None, tenant_id: Some(tenant_id) }).await?;
+    let mut tx = db::begin(
+        pool,
+        Scope {
+            user_id: None,
+            tenant_id: Some(tenant_id),
+        },
+    )
+    .await?;
     for provider_id in repo::practice_provider_ids(&mut tx, tenant_id).await? {
         let row = repo::day_metrics(&mut tx, tenant_id, Some(provider_id), day).await?;
         repo::upsert_practitioner_metric(&mut tx, tenant_id, provider_id, &row).await?;
@@ -327,9 +456,13 @@ pub async fn run_nightly_rollup_loop(pool: PgPool) {
 
 fn duration_until_next_sa_midnight(now: DateTime<Utc>) -> std::time::Duration {
     let sa_now = now + ChronoDuration::hours(2);
-    let next_sa_midnight = (sa_now.date_naive() + ChronoDuration::days(1)).and_hms_opt(0, 0, 0).expect("midnight is valid");
+    let next_sa_midnight = (sa_now.date_naive() + ChronoDuration::days(1))
+        .and_hms_opt(0, 0, 0)
+        .expect("midnight is valid");
     let next_utc_midnight = next_sa_midnight - ChronoDuration::hours(2);
-    (next_utc_midnight - now.naive_utc()).to_std().unwrap_or(std::time::Duration::from_secs(60))
+    (next_utc_midnight - now.naive_utc())
+        .to_std()
+        .unwrap_or(std::time::Duration::from_secs(60))
 }
 
 #[cfg(test)]
@@ -347,13 +480,19 @@ mod tests {
     #[test]
     fn bucket_start_week_is_monday() {
         let wed = NaiveDate::from_ymd_opt(2026, 3, 11).unwrap(); // a Wednesday
-        assert_eq!(bucket_start(wed, BucketSize::Week), NaiveDate::from_ymd_opt(2026, 3, 9).unwrap());
+        assert_eq!(
+            bucket_start(wed, BucketSize::Week),
+            NaiveDate::from_ymd_opt(2026, 3, 9).unwrap()
+        );
     }
 
     #[test]
     fn bucket_start_month_is_the_first() {
         let d = NaiveDate::from_ymd_opt(2026, 3, 27).unwrap();
-        assert_eq!(bucket_start(d, BucketSize::Month), NaiveDate::from_ymd_opt(2026, 3, 1).unwrap());
+        assert_eq!(
+            bucket_start(d, BucketSize::Month),
+            NaiveDate::from_ymd_opt(2026, 3, 1).unwrap()
+        );
     }
 
     #[test]

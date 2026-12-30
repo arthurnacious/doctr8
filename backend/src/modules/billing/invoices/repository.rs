@@ -6,7 +6,11 @@ use uuid::Uuid;
 use super::dto::{CreditNoteLineResponse, InvoiceSearch, LineResponse, NewInvoice};
 
 /// Next per-practice document number ('invoice' | 'credit_note').
-pub async fn next_number(conn: &mut PgConnection, tenant_id: Uuid, kind: &str) -> Result<i64, sqlx::Error> {
+pub async fn next_number(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    kind: &str,
+) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO billing_counters (tenant_id, kind, last_value) VALUES ($1, $2, 1)
          ON CONFLICT (tenant_id, kind) DO UPDATE SET last_value = billing_counters.last_value + 1
@@ -18,7 +22,11 @@ pub async fn next_number(conn: &mut PgConnection, tenant_id: Uuid, kind: &str) -
     .await
 }
 
-pub async fn invoice_account(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Option<Uuid>, sqlx::Error> {
+pub async fn invoice_account(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_id: Uuid,
+) -> Result<Option<Uuid>, sqlx::Error> {
     sqlx::query_scalar("SELECT account_id FROM invoices WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(invoice_id)
@@ -75,7 +83,12 @@ pub struct ResolvedLine<'a> {
     pub modifiers: &'a [String],
 }
 
-pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid, l: &ResolvedLine<'_>) -> Result<(), sqlx::Error> {
+pub async fn insert_line(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_id: Uuid,
+    l: &ResolvedLine<'_>,
+) -> Result<(), sqlx::Error> {
     let line_id: Uuid = sqlx::query_scalar(
         "INSERT INTO invoice_lines (tenant_id, invoice_id, line_no, service_date, tariff_code_id, nappi_code, description,
                                     quantity, unit_price_cents, amount_cents, place_of_service, assistant_provider_id)
@@ -135,18 +148,30 @@ pub struct InvoiceRow {
     pub created_at: DateTime<Utc>,
 }
 
-const INVOICE_COLUMNS: &str = "id, invoice_no, account_id, patient_id, invoice_date, treating_provider_id,
+const INVOICE_COLUMNS: &str =
+    "id, invoice_no, account_id, patient_id, invoice_date, treating_provider_id,
     referring_provider_id, service_centre_id, authorisation_number, total_cents, created_at";
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<InvoiceRow>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {INVOICE_COLUMNS} FROM invoices WHERE tenant_id = $1 AND id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<InvoiceRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {INVOICE_COLUMNS} FROM invoices WHERE tenant_id = $1 AND id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
-pub async fn for_account_until(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid, until: NaiveDate) -> Result<Vec<InvoiceRow>, sqlx::Error> {
+pub async fn for_account_until(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+    until: NaiveDate,
+) -> Result<Vec<InvoiceRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {INVOICE_COLUMNS} FROM invoices
           WHERE tenant_id = $1 AND account_id = $2 AND invoice_date <= $3
@@ -159,7 +184,11 @@ pub async fn for_account_until(conn: &mut PgConnection, tenant_id: Uuid, account
     .await
 }
 
-pub async fn lines(conn: &mut PgConnection, tenant_id: Uuid, invoice_ids: &[Uuid]) -> Result<Vec<LineResponse>, sqlx::Error> {
+pub async fn lines(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_ids: &[Uuid],
+) -> Result<Vec<LineResponse>, sqlx::Error> {
     sqlx::query_as(
         "SELECT l.invoice_id, l.id, l.line_no, l.service_date, tc.code AS tariff_code, l.nappi_code, l.description,
                 l.quantity, l.unit_price_cents, l.amount_cents, l.place_of_service, l.assistant_provider_id,
@@ -191,7 +220,11 @@ pub struct CreditNoteRow {
     pub total_cents: i64,
 }
 
-pub async fn credit_notes(conn: &mut PgConnection, tenant_id: Uuid, invoice_ids: &[Uuid]) -> Result<Vec<CreditNoteRow>, sqlx::Error> {
+pub async fn credit_notes(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_ids: &[Uuid],
+) -> Result<Vec<CreditNoteRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT id, invoice_id, credit_note_no, credit_date, reason, total_cents FROM credit_notes
           WHERE tenant_id = $1 AND invoice_id = ANY($2) ORDER BY credit_note_no",
@@ -202,7 +235,11 @@ pub async fn credit_notes(conn: &mut PgConnection, tenant_id: Uuid, invoice_ids:
     .await
 }
 
-pub async fn credit_note_lines(conn: &mut PgConnection, tenant_id: Uuid, credit_note_ids: &[Uuid]) -> Result<Vec<CreditNoteLineResponse>, sqlx::Error> {
+pub async fn credit_note_lines(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    credit_note_ids: &[Uuid],
+) -> Result<Vec<CreditNoteLineResponse>, sqlx::Error> {
     sqlx::query_as(
         "SELECT credit_note_id, invoice_line_id, amount_cents FROM credit_note_lines
           WHERE tenant_id = $1 AND credit_note_id = ANY($2)",
@@ -255,7 +292,11 @@ pub async fn insert_credit_note(
 }
 
 /// Which bucket the invoice was originally charged to.
-pub async fn charged_bucket(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Option<String>, sqlx::Error> {
+pub async fn charged_bucket(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_id: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT e.bucket FROM transactions t
            JOIN transaction_entries e ON e.tenant_id = t.tenant_id AND e.transaction_id = t.id
@@ -292,7 +333,11 @@ pub struct ListRow {
 }
 
 /// Invoices matching the filters, newest first, with what's still owed.
-pub async fn search(conn: &mut PgConnection, tenant_id: Uuid, s: &InvoiceSearch) -> Result<Vec<ListRow>, sqlx::Error> {
+pub async fn search(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    s: &InvoiceSearch,
+) -> Result<Vec<ListRow>, sqlx::Error> {
     sqlx::query_as(
         "WITH found AS (
            SELECT i.id,
@@ -348,4 +393,3 @@ pub async fn search(conn: &mut PgConnection, tenant_id: Uuid, s: &InvoiceSearch)
     .fetch_all(conn)
     .await
 }
-

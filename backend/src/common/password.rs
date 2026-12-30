@@ -2,9 +2,7 @@
 
 use std::sync::OnceLock;
 
-use argon2::{
-    Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString,
-};
+use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use rand::rngs::OsRng;
 
 use crate::common::error::AppResult;
@@ -59,8 +57,16 @@ mod tests {
     async fn hash_then_verify() {
         let h = hash("correct horse battery".into()).await.unwrap();
         assert!(h.starts_with("$argon2id$"), "argon2id PHC string");
-        assert!(verify("correct horse battery".into(), Some(h.clone())).await.unwrap());
-        assert!(!verify("correct horse batterY".into(), Some(h)).await.unwrap());
+        assert!(
+            verify("correct horse battery".into(), Some(h.clone()))
+                .await
+                .unwrap()
+        );
+        assert!(
+            !verify("correct horse batterY".into(), Some(h))
+                .await
+                .unwrap()
+        );
     }
 
     #[tokio::test]
@@ -73,13 +79,21 @@ mod tests {
     #[tokio::test]
     async fn missing_hash_never_verifies() {
         // Unknown user / invite not accepted: even the dummy password fails.
-        assert!(!verify("doctr8-timing-equaliser".into(), None).await.unwrap());
+        assert!(
+            !verify("doctr8-timing-equaliser".into(), None)
+                .await
+                .unwrap()
+        );
         assert!(!verify("anything".into(), None).await.unwrap());
     }
 
     #[tokio::test]
     async fn corrupt_stored_hash_is_an_error_not_a_match() {
-        assert!(verify("x".into(), Some("not-a-phc-string".into())).await.is_err());
+        assert!(
+            verify("x".into(), Some("not-a-phc-string".into()))
+                .await
+                .is_err()
+        );
     }
 
     // Compile-time: a policy change here should be deliberate.

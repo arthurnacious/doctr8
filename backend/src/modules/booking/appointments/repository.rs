@@ -22,15 +22,25 @@ const ROW_JOINS: &str = "
     LEFT JOIN rooms         rm  ON rm.tenant_id = ap.tenant_id  AND rm.id = ap.room_id
     JOIN appointment_types  at  ON at.tenant_id = ap.tenant_id  AND at.id = ap.appointment_type_id";
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<AppointmentResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE ap.tenant_id = $1 AND ap.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<AppointmentResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE ap.tenant_id = $1 AND ap.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
-pub async fn list(conn: &mut PgConnection, tenant_id: Uuid, f: &AppointmentFilter) -> Result<Vec<AppointmentResponse>, sqlx::Error> {
+pub async fn list(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    f: &AppointmentFilter,
+) -> Result<Vec<AppointmentResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {ROW_COLUMNS} {ROW_JOINS}
           WHERE ap.tenant_id = $1 AND ap.starts_at < $3 AND ap.ends_at > $2
@@ -151,7 +161,11 @@ pub struct AppointmentCore {
     pub created_by: Option<Uuid>,
 }
 
-pub async fn find_core(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<AppointmentCore>, sqlx::Error> {
+pub async fn find_core(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<AppointmentCore>, sqlx::Error> {
     sqlx::query_as("SELECT practitioner_id, room_id, status, created_by FROM appointments WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
@@ -159,6 +173,7 @@ pub async fn find_core(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Re
         .await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn reschedule(
     conn: &mut PgConnection,
     tenant_id: Uuid,
@@ -267,8 +282,14 @@ pub async fn exceptions_for(
     .await
 }
 
-pub async fn tenant_time_zone(conn: &mut PgConnection, tenant_id: Uuid) -> Result<String, sqlx::Error> {
-    sqlx::query_scalar("SELECT time_zone FROM tenants WHERE id = $1").bind(tenant_id).fetch_one(conn).await
+pub async fn tenant_time_zone(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar("SELECT time_zone FROM tenants WHERE id = $1")
+        .bind(tenant_id)
+        .fetch_one(conn)
+        .await
 }
 
 /// Booked (held) ranges for a practitioner over a date range, for slicing

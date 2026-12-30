@@ -13,12 +13,21 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/providers/{provider_id}/working-hours", get(handler::list).post(handler::create))
-        .route("/working-hours/{id}", axum::routing::delete(handler::delete))
+        .route(
+            "/providers/{provider_id}/working-hours",
+            get(handler::list).post(handler::create),
+        )
+        .route(
+            "/working-hours/{id}",
+            axum::routing::delete(handler::delete),
+        )
         .route(
             "/locations/{location_id}/working-hour-exceptions",
             axum::routing::post(handler::create_exception),
         )
         .route("/working-hour-exceptions", get(handler::list_exceptions))
-        .route("/working-hour-exceptions/{id}", axum::routing::delete(handler::delete_exception))
+        .route(
+            "/working-hour-exceptions/{id}",
+            axum::routing::delete(handler::delete_exception),
+        )
 }

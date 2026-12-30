@@ -17,7 +17,10 @@ pub async fn record(
     Path(person_id): Path<Uuid>,
     Json(req): Json<RecordConsentRequest>,
 ) -> AppResult<(StatusCode, Json<ConsentResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.record(&auth, person_id, req).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.record(&auth, person_id, req).await?),
+    ))
 }
 
 pub async fn list(

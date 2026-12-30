@@ -67,7 +67,10 @@ impl SearchQuery {
         if q.is_some_and(|q| q.chars().count() > 100) {
             return Err(AppError::validation("q is too long"));
         }
-        let code_set = self.code_set.unwrap_or_else(|| DEFAULT_CODE_SET.into()).to_uppercase();
+        let code_set = self
+            .code_set
+            .unwrap_or_else(|| DEFAULT_CODE_SET.into())
+            .to_uppercase();
         Ok(Search {
             code_prefix: q.map(|q| validation::like_escape(&q.to_uppercase())),
             text: q.map(validation::like_escape),
@@ -103,9 +106,14 @@ impl TariffPriceQuery {
         if !(4..=6).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
             return Err(AppError::validation("code must be 4-6 letters or digits"));
         }
-        let year = i16::try_from(self.date.year()).map_err(|_| AppError::validation("date is out of range"))?;
+        let year = i16::try_from(self.date.year())
+            .map_err(|_| AppError::validation("date is out of range"))?;
         Ok(TariffPriceLookup {
-            code_set: self.code_set.unwrap_or_else(|| DEFAULT_CODE_SET.into()).trim().to_uppercase(),
+            code_set: self
+                .code_set
+                .unwrap_or_else(|| DEFAULT_CODE_SET.into())
+                .trim()
+                .to_uppercase(),
             code,
             plan_id: self.plan_id,
             year,
@@ -127,7 +135,11 @@ pub struct TariffPrice {
 /// Normalise an ICD-10 code as typed: upper case, no spaces, dot after
 /// the category ("j069" → "J06.9").
 pub fn normalise_icd10(code: &str) -> String {
-    let c: String = code.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_uppercase();
+    let c: String = code
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_uppercase();
     if c.is_ascii() && c.len() > 3 && !c.contains('.') {
         format!("{}.{}", &c[..3], &c[3..])
     } else {
@@ -141,33 +153,64 @@ mod tests {
 
     #[test]
     fn search_defaults_and_bounds() {
-        let s = SearchQuery { q: None, code_set: None, limit: None }.validate().unwrap();
+        let s = SearchQuery {
+            q: None,
+            code_set: None,
+            limit: None,
+        }
+        .validate()
+        .unwrap();
         assert!(s.code_prefix.is_none() && s.text.is_none());
         assert_eq!((s.code_set.as_str(), s.limit), ("CCSA", 25));
-        let s = SearchQuery { q: Some("  ".into()), code_set: Some("nhrpl".into()), limit: Some(1000) }.validate().unwrap();
+        let s = SearchQuery {
+            q: Some("  ".into()),
+            code_set: Some("nhrpl".into()),
+            limit: Some(1000),
+        }
+        .validate()
+        .unwrap();
         assert!(s.text.is_none());
         assert_eq!((s.code_set.as_str(), s.limit), ("NHRPL", 100));
-        assert!(SearchQuery { q: Some("x".repeat(101)), code_set: None, limit: None }.validate().is_err());
+        assert!(
+            SearchQuery {
+                q: Some("x".repeat(101)),
+                code_set: None,
+                limit: None
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]
     fn search_escapes_input() {
-        let s = SearchQuery { q: Some("j0_%".into()), code_set: None, limit: None }.validate().unwrap();
+        let s = SearchQuery {
+            q: Some("j0_%".into()),
+            code_set: None,
+            limit: None,
+        }
+        .validate()
+        .unwrap();
         assert_eq!(s.code_prefix.as_deref(), Some("J0\\_\\%"));
         assert_eq!(s.text.as_deref(), Some("j0\\_\\%"));
     }
 
     #[test]
     fn tariff_price_query() {
-        let q = |code: &str| TariffPriceQuery {
-            code: code.into(),
-            code_set: Some(" ccsa ".into()),
-            plan_id: None,
-            date: NaiveDate::from_ymd_opt(2026, 11, 7).unwrap(),
-        }
-        .validate();
+        let q = |code: &str| {
+            TariffPriceQuery {
+                code: code.into(),
+                code_set: Some(" ccsa ".into()),
+                plan_id: None,
+                date: NaiveDate::from_ymd_opt(2026, 11, 7).unwrap(),
+            }
+            .validate()
+        };
         let l = q(" 0190 ").unwrap();
-        assert_eq!((l.code.as_str(), l.code_set.as_str(), l.year), ("0190", "CCSA", 2026));
+        assert_eq!(
+            (l.code.as_str(), l.code_set.as_str(), l.year),
+            ("0190", "CCSA", 2026)
+        );
         assert!(q("01").is_err());
         assert!(q("01-90").is_err());
     }
@@ -178,6 +221,10 @@ mod tests {
         assert_eq!(normalise_icd10(" J06.9 "), "J06.9");
         assert_eq!(normalise_icd10("z00"), "Z00");
         assert_eq!(normalise_icd10("s5250"), "S52.50");
-        assert_eq!(normalise_icd10("ÉÉÉÉ"), "ÉÉÉÉ", "non-ASCII is left alone (and rejected later), never panics");
+        assert_eq!(
+            normalise_icd10("ÉÉÉÉ"),
+            "ÉÉÉÉ",
+            "non-ASCII is left alone (and rejected later), never panics"
+        );
     }
 }

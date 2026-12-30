@@ -24,7 +24,12 @@ pub struct LedgerDbRow {
 
 /// Every ledger entry on the account dated on or before `as_of`, plus
 /// claim-submitted records (which have no entries).
-pub async fn ledger(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid, as_of: NaiveDate) -> Result<Vec<LedgerDbRow>, sqlx::Error> {
+pub async fn ledger(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+    as_of: NaiveDate,
+) -> Result<Vec<LedgerDbRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT t.id AS transaction_id, t.kind, t.txn_date, t.reference, t.receipt_no, t.notes, r.name AS reason_name,
                 t.payment_method, t.reverses_transaction_id,
@@ -48,7 +53,11 @@ pub async fn ledger(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid, 
     .await
 }
 
-pub async fn patients(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> Result<Vec<StatementPatient>, sqlx::Error> {
+pub async fn patients(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<Vec<StatementPatient>, sqlx::Error> {
     sqlx::query_as(
         "SELECT pt.id AS patient_id, pt.person_id, pt.dependant_code, p.title, p.first_name, p.last_name, p.date_of_birth
            FROM patients pt

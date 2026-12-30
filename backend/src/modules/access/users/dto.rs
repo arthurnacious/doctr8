@@ -109,7 +109,10 @@ mod tests {
 
     #[test]
     fn password_is_not_trimmed() {
-        assert_eq!(register("  spaces matter  ").unwrap().password, "  spaces matter  ");
+        assert_eq!(
+            register("  spaces matter  ").unwrap().password,
+            "  spaces matter  "
+        );
     }
 
     #[test]
@@ -121,10 +124,12 @@ mod tests {
     #[test]
     fn rejects_bad_email_or_blank_name() {
         let bad = |email: &str, name: &str| {
-            serde_json::from_value::<RegisterRequest>(json!({"email": email, "full_name": name, "password": "correct horse battery"}))
-                .unwrap()
-                .validate()
-                .is_err()
+            serde_json::from_value::<RegisterRequest>(
+                json!({"email": email, "full_name": name, "password": "correct horse battery"}),
+            )
+            .unwrap()
+            .validate()
+            .is_err()
         };
         assert!(bad("nope", "A"));
         assert!(bad("a@b.co", "  "));

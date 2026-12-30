@@ -71,7 +71,11 @@ fn refresh_token(jar: &CookieJar) -> AppResult<String> {
         .ok_or(AppError::Unauthorized)
 }
 
-fn respond(jar: CookieJar, config: &Config, tokens: SessionTokens) -> (CookieJar, Json<AuthResponse>) {
+fn respond(
+    jar: CookieJar,
+    config: &Config,
+    tokens: SessionTokens,
+) -> (CookieJar, Json<AuthResponse>) {
     let cookie = refresh_cookie(config, tokens.refresh_token, tokens.refresh_max_age_secs);
     (jar.add(cookie), Json(tokens.body))
 }

@@ -17,7 +17,10 @@ use crate::{
 
 const TENANT_UNIQUES: &[(&str, &str)] = &[
     ("tenants_slug_key", "That practice address is already taken"),
-    ("tenants_pcns_number_key", "A practice with this PCNS number is already registered"),
+    (
+        "tenants_pcns_number_key",
+        "A practice with this PCNS number is already registered",
+    ),
 ];
 
 #[derive(Clone)]
@@ -35,7 +38,11 @@ impl TenantsService {
     /// We generate the tenant id up front and set it as the RLS tenant before
     /// inserting, so the `current_tenant_insert` policy is satisfied and every
     /// follow-up insert (role, membership, assignment) lands in this tenant.
-    pub async fn create(&self, actor: &AuthUser, req: CreateTenantRequest) -> AppResult<TenantResponse> {
+    pub async fn create(
+        &self,
+        actor: &AuthUser,
+        req: CreateTenantRequest,
+    ) -> AppResult<TenantResponse> {
         let new = req.validate()?;
         let tenant_id = Uuid::new_v4();
         let mut tx = db::begin(&self.pool, Scope::tenant(actor.user_id, tenant_id)).await?;
@@ -53,11 +60,18 @@ impl TenantsService {
         )
         .await?;
         let all: Vec<String> = Permission::ALL.iter().map(|p| p.key().to_owned()).collect();
-        roles::repository::add_permissions(&mut tx, tenant_id, owner_role, &all, actor.user_id).await?;
+        roles::repository::add_permissions(&mut tx, tenant_id, owner_role, &all, actor.user_id)
+            .await?;
 
         users::repository::insert_membership(&mut tx, tenant_id, actor.user_id, "active").await?;
-        users::repository::add_member_role(&mut tx, tenant_id, actor.user_id, owner_role, actor.user_id)
-            .await?;
+        users::repository::add_member_role(
+            &mut tx,
+            tenant_id,
+            actor.user_id,
+            owner_role,
+            actor.user_id,
+        )
+        .await?;
 
         tx.commit().await?;
         Ok(tenant)
@@ -79,7 +93,11 @@ impl TenantsService {
         Ok(tenant)
     }
 
-    pub async fn update_current(&self, actor: &TenantUser, req: UpdateTenantRequest) -> AppResult<TenantResponse> {
+    pub async fn update_current(
+        &self,
+        actor: &TenantUser,
+        req: UpdateTenantRequest,
+    ) -> AppResult<TenantResponse> {
         let changes = req.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let tenant = repo::update(&mut tx, actor.tenant_id, &changes)

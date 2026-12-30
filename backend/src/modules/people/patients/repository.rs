@@ -27,7 +27,11 @@ pub async fn insert(
     .await
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<PatientResponse>, sqlx::Error> {
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<PatientResponse>, sqlx::Error> {
     sqlx::query_as(
         "SELECT pt.id, pt.person_id, pt.account_id, a.account_no, pt.dependant_code, pt.status, pt.inactive_reason,
                 pt.created_at, pt.updated_at
@@ -41,7 +45,12 @@ pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<
     .await
 }
 
-pub async fn update_code(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, code: &str) -> Result<(), sqlx::Error> {
+pub async fn update_code(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    code: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE patients SET dependant_code = $3 WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
@@ -110,12 +119,22 @@ macro_rules! bind_search {
     }};
 }
 
-pub async fn search_count(conn: &mut PgConnection, tenant_id: Uuid, s: &PatientSearch) -> Result<i64, sqlx::Error> {
+pub async fn search_count(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    s: &PatientSearch,
+) -> Result<i64, sqlx::Error> {
     let sql = format!("SELECT count(*) {LIST_FROM}");
-    bind_search!(sqlx::query_scalar(&sql), tenant_id, s).fetch_one(conn).await
+    bind_search!(sqlx::query_scalar(&sql), tenant_id, s)
+        .fetch_one(conn)
+        .await
 }
 
-pub async fn search_page(conn: &mut PgConnection, tenant_id: Uuid, s: &PatientSearch) -> Result<Vec<PatientListRow>, sqlx::Error> {
+pub async fn search_page(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    s: &PatientSearch,
+) -> Result<Vec<PatientListRow>, sqlx::Error> {
     let sql = format!(
         "SELECT pt.id AS patient_id, pt.person_id, pt.account_id, a.account_no, pt.dependant_code, pt.status,
                 p.title, p.first_name, p.last_name, p.date_of_birth, p.id_type, p.id_number,

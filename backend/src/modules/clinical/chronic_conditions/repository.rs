@@ -3,9 +3,15 @@ use uuid::Uuid;
 
 use super::dto::{ConditionChanges, ConditionResponse, NewCondition};
 
-const COLUMNS: &str = "id, person_id, condition, severity, onset_date, is_active, created_at, updated_at";
+const COLUMNS: &str =
+    "id, person_id, condition, severity, onset_date, is_active, created_at, updated_at";
 
-pub async fn list_for_person(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid, include_inactive: bool) -> Result<Vec<ConditionResponse>, sqlx::Error> {
+pub async fn list_for_person(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+    include_inactive: bool,
+) -> Result<Vec<ConditionResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM patient_chronic_conditions
           WHERE tenant_id = $1 AND person_id = $2 AND ($3 OR is_active)
@@ -18,8 +24,13 @@ pub async fn list_for_person(conn: &mut PgConnection, tenant_id: Uuid, person_id
     .await
 }
 
-
-pub async fn insert(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid, n: &NewCondition, created_by: Uuid) -> Result<ConditionResponse, sqlx::Error> {
+pub async fn insert(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+    n: &NewCondition,
+    created_by: Uuid,
+) -> Result<ConditionResponse, sqlx::Error> {
     sqlx::query_as(&format!(
         "INSERT INTO patient_chronic_conditions (tenant_id, person_id, condition, severity, onset_date, created_by)
          VALUES ($1, $2, $3, $4, $5, $6)
@@ -35,7 +46,12 @@ pub async fn insert(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid, n
     .await
 }
 
-pub async fn update(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, c: &ConditionChanges) -> Result<Option<ConditionResponse>, sqlx::Error> {
+pub async fn update(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    c: &ConditionChanges,
+) -> Result<Option<ConditionResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "UPDATE patient_chronic_conditions SET
             condition = COALESCE($3, condition),

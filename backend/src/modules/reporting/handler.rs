@@ -1,7 +1,13 @@
-use axum::{Json, extract::{Query, State}};
+use axum::{
+    Json,
+    extract::{Query, State},
+};
 
 use super::{
-    dto::{AsOfQuery, DebtorsAgeing, KpiQuery, KpiSet, RangeQuery, RejectionReason, RejectionReasonsQuery, RevenueItem, SeriesQuery, TariffRevenueQuery},
+    dto::{
+        AsOfQuery, DebtorsAgeing, KpiQuery, KpiSet, RangeQuery, RejectionReason,
+        RejectionReasonsQuery, RevenueItem, SeriesQuery, TariffRevenueQuery,
+    },
     service::ReportingService,
 };
 use crate::{
@@ -9,7 +15,11 @@ use crate::{
     modules::billing,
 };
 
-pub async fn kpis(State(svc): State<ReportingService>, auth: Require<perm::ReportsView>, Query(q): Query<KpiQuery>) -> AppResult<Json<KpiSet>> {
+pub async fn kpis(
+    State(svc): State<ReportingService>,
+    auth: Require<perm::ReportsView>,
+    Query(q): Query<KpiQuery>,
+) -> AppResult<Json<KpiSet>> {
     let (range, compare) = q.validate()?;
     Ok(Json(svc.kpis(&auth, range, compare).await?))
 }
@@ -38,7 +48,9 @@ pub async fn debtors_ageing(
     Query(q): Query<AsOfQuery>,
 ) -> AppResult<Json<DebtorsAgeing>> {
     let as_of = q.as_of.unwrap_or_else(billing::today);
-    Ok(Json(svc.debtors_ageing(&auth, as_of, q.practitioner_id).await?))
+    Ok(Json(
+        svc.debtors_ageing(&auth, as_of, q.practitioner_id).await?,
+    ))
 }
 
 pub async fn claims_funnel(
@@ -56,7 +68,10 @@ pub async fn rejection_reasons(
     Query(q): Query<RejectionReasonsQuery>,
 ) -> AppResult<Json<Vec<RejectionReason>>> {
     let params = q.validate()?;
-    Ok(Json(svc.rejection_reasons(&auth, params.range, params.limit).await?))
+    Ok(Json(
+        svc.rejection_reasons(&auth, params.range, params.limit)
+            .await?,
+    ))
 }
 
 pub async fn revenue_by_practitioner(
@@ -65,7 +80,10 @@ pub async fn revenue_by_practitioner(
     Query(q): Query<RangeQuery>,
 ) -> AppResult<Json<Vec<RevenueItem>>> {
     let range = q.validate()?;
-    Ok(Json(svc.revenue_by_practitioner(&auth, range.from, range.to).await?))
+    Ok(Json(
+        svc.revenue_by_practitioner(&auth, range.from, range.to)
+            .await?,
+    ))
 }
 
 pub async fn revenue_by_medical_aid(

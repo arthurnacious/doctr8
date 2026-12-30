@@ -2,9 +2,17 @@ use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{Entry, NewTransaction, ReasonTypeResponse, RemittanceAllocation, RemittanceSummary, ValidRemittance};
+use super::dto::{
+    Entry, NewTransaction, ReasonTypeResponse, RemittanceAllocation, RemittanceSummary,
+    ValidRemittance,
+};
 
-pub async fn insert_transaction(conn: &mut PgConnection, tenant_id: Uuid, t: &NewTransaction, by: Uuid) -> Result<Uuid, sqlx::Error> {
+pub async fn insert_transaction(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    t: &NewTransaction,
+    by: Uuid,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO transactions
                 (tenant_id, account_id, kind, txn_date, amount_cents, payment_method, reference, notes,
@@ -34,7 +42,13 @@ pub async fn insert_transaction(conn: &mut PgConnection, tenant_id: Uuid, t: &Ne
     .await
 }
 
-pub async fn insert_entries(conn: &mut PgConnection, tenant_id: Uuid, txn_id: Uuid, account_id: Uuid, entries: &[Entry]) -> Result<(), sqlx::Error> {
+pub async fn insert_entries(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    txn_id: Uuid,
+    account_id: Uuid,
+    entries: &[Entry],
+) -> Result<(), sqlx::Error> {
     if entries.is_empty() {
         return Ok(());
     }
@@ -64,7 +78,11 @@ pub struct AccountBilling {
     pub scheme_id: Option<Uuid>,
 }
 
-pub async fn account_billing(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> Result<Option<AccountBilling>, sqlx::Error> {
+pub async fn account_billing(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<Option<AccountBilling>, sqlx::Error> {
     sqlx::query_as(
         "SELECT a.status, a.membership_id, m.scheme_id
            FROM accounts a
@@ -96,7 +114,11 @@ const DUE_SELECT: &str = "
       FROM invoices i
       LEFT JOIN transaction_entries e ON e.tenant_id = i.tenant_id AND e.invoice_id = i.id";
 
-pub async fn invoice_dues(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> Result<Vec<InvoiceDue>, sqlx::Error> {
+pub async fn invoice_dues(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<Vec<InvoiceDue>, sqlx::Error> {
     sqlx::query_as(&format!(
         "{DUE_SELECT} WHERE i.tenant_id = $1 AND i.account_id = $2
           GROUP BY i.id ORDER BY i.invoice_date, i.invoice_no"
@@ -107,16 +129,26 @@ pub async fn invoice_dues(conn: &mut PgConnection, tenant_id: Uuid, account_id: 
     .await
 }
 
-pub async fn invoice_due(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Option<InvoiceDue>, sqlx::Error> {
-    sqlx::query_as(&format!("{DUE_SELECT} WHERE i.tenant_id = $1 AND i.id = $2 GROUP BY i.id"))
-        .bind(tenant_id)
-        .bind(invoice_id)
-        .fetch_optional(conn)
-        .await
+pub async fn invoice_due(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_id: Uuid,
+) -> Result<Option<InvoiceDue>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{DUE_SELECT} WHERE i.tenant_id = $1 AND i.id = $2 GROUP BY i.id"
+    ))
+    .bind(tenant_id)
+    .bind(invoice_id)
+    .fetch_optional(conn)
+    .await
 }
 
 /// (medical aid, patient on invoices, unallocated patient) for the account.
-pub async fn account_totals(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> Result<(i64, i64, i64), sqlx::Error> {
+pub async fn account_totals(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<(i64, i64, i64), sqlx::Error> {
     sqlx::query_as(
         "SELECT coalesce(sum(amount_cents) FILTER (WHERE bucket = 'medical_aid'), 0)::bigint,
                 coalesce(sum(amount_cents) FILTER (WHERE bucket = 'patient' AND invoice_id IS NOT NULL), 0)::bigint,
@@ -162,15 +194,25 @@ const TXN_SELECT: &str = "
       FROM transactions t
       LEFT JOIN journal_reason_types r ON r.tenant_id = t.tenant_id AND r.id = t.reason_type_id";
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<TxnRow>, sqlx::Error> {
-    sqlx::query_as(&format!("{TXN_SELECT} WHERE t.tenant_id = $1 AND t.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<TxnRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{TXN_SELECT} WHERE t.tenant_id = $1 AND t.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
-pub async fn list_for_account(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> Result<Vec<TxnRow>, sqlx::Error> {
+pub async fn list_for_account(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<Vec<TxnRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "{TXN_SELECT} WHERE t.tenant_id = $1 AND t.account_id = $2 ORDER BY t.txn_date, t.posted_at, t.id"
     ))
@@ -188,7 +230,11 @@ pub struct EntryRow {
     pub amount_cents: i64,
 }
 
-pub async fn entries_for(conn: &mut PgConnection, tenant_id: Uuid, txn_ids: &[Uuid]) -> Result<Vec<EntryRow>, sqlx::Error> {
+pub async fn entries_for(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    txn_ids: &[Uuid],
+) -> Result<Vec<EntryRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT transaction_id, invoice_id, bucket, amount_cents FROM transaction_entries
           WHERE tenant_id = $1 AND transaction_id = ANY($2)
@@ -202,7 +248,11 @@ pub async fn entries_for(conn: &mut PgConnection, tenant_id: Uuid, txn_ids: &[Uu
 
 // --- journal reason types --------------------------------------------------------
 
-pub async fn list_reasons(conn: &mut PgConnection, tenant_id: Uuid, include_inactive: bool) -> Result<Vec<ReasonTypeResponse>, sqlx::Error> {
+pub async fn list_reasons(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    include_inactive: bool,
+) -> Result<Vec<ReasonTypeResponse>, sqlx::Error> {
     sqlx::query_as(
         "SELECT id, code, name, is_active FROM journal_reason_types
           WHERE tenant_id = $1 AND ($2 OR is_active) ORDER BY lower(name)",
@@ -213,7 +263,11 @@ pub async fn list_reasons(conn: &mut PgConnection, tenant_id: Uuid, include_inac
     .await
 }
 
-pub async fn find_reason(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<ReasonTypeResponse>, sqlx::Error> {
+pub async fn find_reason(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<ReasonTypeResponse>, sqlx::Error> {
     sqlx::query_as("SELECT id, code, name, is_active FROM journal_reason_types WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
@@ -221,7 +275,12 @@ pub async fn find_reason(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> 
         .await
 }
 
-pub async fn insert_reason(conn: &mut PgConnection, tenant_id: Uuid, code: &str, name: &str) -> Result<ReasonTypeResponse, sqlx::Error> {
+pub async fn insert_reason(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    code: &str,
+    name: &str,
+) -> Result<ReasonTypeResponse, sqlx::Error> {
     sqlx::query_as(
         "INSERT INTO journal_reason_types (tenant_id, code, name) VALUES ($1, $2, $3)
          RETURNING id, code, name, is_active",
@@ -233,7 +292,13 @@ pub async fn insert_reason(conn: &mut PgConnection, tenant_id: Uuid, code: &str,
     .await
 }
 
-pub async fn update_reason(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, name: Option<&str>, is_active: Option<bool>) -> Result<Option<ReasonTypeResponse>, sqlx::Error> {
+pub async fn update_reason(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    name: Option<&str>,
+    is_active: Option<bool>,
+) -> Result<Option<ReasonTypeResponse>, sqlx::Error> {
     sqlx::query_as(
         "UPDATE journal_reason_types SET name = COALESCE($3, name), is_active = COALESCE($4, is_active)
           WHERE tenant_id = $1 AND id = $2
@@ -261,7 +326,12 @@ const REMITTANCE_SELECT: &str = "
           JOIN transaction_entries e ON e.tenant_id = t.tenant_id AND e.transaction_id = t.id
          WHERE t.tenant_id = r.tenant_id AND t.remittance_id = r.id) a";
 
-pub async fn insert_remittance(conn: &mut PgConnection, tenant_id: Uuid, r: &ValidRemittance, by: Uuid) -> Result<Uuid, sqlx::Error> {
+pub async fn insert_remittance(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    r: &ValidRemittance,
+    by: Uuid,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO remittances (tenant_id, scheme_id, reference, received_date, total_cents, notes, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
@@ -277,15 +347,26 @@ pub async fn insert_remittance(conn: &mut PgConnection, tenant_id: Uuid, r: &Val
     .await
 }
 
-pub async fn find_remittance(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<RemittanceSummary>, sqlx::Error> {
-    sqlx::query_as(&format!("{REMITTANCE_SELECT} WHERE r.tenant_id = $1 AND r.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find_remittance(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<RemittanceSummary>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{REMITTANCE_SELECT} WHERE r.tenant_id = $1 AND r.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
-pub async fn list_remittances(conn: &mut PgConnection, tenant_id: Uuid, unallocated_only: bool, limit: i64) -> Result<Vec<RemittanceSummary>, sqlx::Error> {
+pub async fn list_remittances(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    unallocated_only: bool,
+    limit: i64,
+) -> Result<Vec<RemittanceSummary>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT * FROM ({REMITTANCE_SELECT} WHERE r.tenant_id = $1) x
           WHERE NOT $2 OR unallocated_cents > 0
@@ -298,7 +379,11 @@ pub async fn list_remittances(conn: &mut PgConnection, tenant_id: Uuid, unalloca
     .await
 }
 
-pub async fn remittance_allocations(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Vec<RemittanceAllocation>, sqlx::Error> {
+pub async fn remittance_allocations(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Vec<RemittanceAllocation>, sqlx::Error> {
     sqlx::query_as(
         "SELECT t.id AS transaction_id, t.kind, t.account_id, a.account_no, t.txn_date,
                 coalesce(-sum(e.amount_cents), 0)::bigint AS amount_cents
@@ -375,7 +460,11 @@ pub async fn list_payments(
 }
 
 /// Accounts with unallocated patient credit, biggest credit first.
-pub async fn list_credit_balances(conn: &mut PgConnection, tenant_id: Uuid, limit: i64) -> Result<Vec<super::dto::CreditBalance>, sqlx::Error> {
+pub async fn list_credit_balances(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    limit: i64,
+) -> Result<Vec<super::dto::CreditBalance>, sqlx::Error> {
     sqlx::query_as(
         "SELECT a.id AS account_id, a.account_no, gp.first_name || ' ' || gp.last_name AS guarantor_name,
                 sum(e.amount_cents)::bigint AS unallocated_cents
@@ -401,10 +490,16 @@ pub async fn scheme_exists(conn: &mut PgConnection, scheme_id: Uuid) -> Result<b
         .await
 }
 
-pub async fn location_exists(conn: &mut PgConnection, tenant_id: Uuid, location_id: Uuid) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM locations WHERE tenant_id = $1 AND id = $2 AND is_active)")
-        .bind(tenant_id)
-        .bind(location_id)
-        .fetch_one(conn)
-        .await
+pub async fn location_exists(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    location_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM locations WHERE tenant_id = $1 AND id = $2 AND is_active)",
+    )
+    .bind(tenant_id)
+    .bind(location_id)
+    .fetch_one(conn)
+    .await
 }

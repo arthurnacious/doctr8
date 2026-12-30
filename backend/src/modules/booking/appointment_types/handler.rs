@@ -6,7 +6,10 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{AppointmentTypeFilter, AppointmentTypeInput, AppointmentTypeResponse, UpdateAppointmentTypeRequest},
+    dto::{
+        AppointmentTypeFilter, AppointmentTypeInput, AppointmentTypeResponse,
+        UpdateAppointmentTypeRequest,
+    },
     service::AppointmentTypesService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};

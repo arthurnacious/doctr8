@@ -28,7 +28,11 @@ struct LineRow {
 
 /// Every claim on this scheme still waiting on a payment, with the invoice
 /// lines a scheme's response could name to identify it.
-pub async fn claims_awaiting_payment(conn: &mut PgConnection, tenant_id: Uuid, scheme_id: Uuid) -> Result<Vec<ClaimAwaitingPayment>, sqlx::Error> {
+pub async fn claims_awaiting_payment(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    scheme_id: Uuid,
+) -> Result<Vec<ClaimAwaitingPayment>, sqlx::Error> {
     let claims: Vec<ClaimRow> = sqlx::query_as(
         "SELECT c.id AS claim_id, c.invoice_id, c.switch_reference, m.membership_number AS member_number,
                 coalesce(sum(e.amount_cents) FILTER (WHERE e.bucket = 'medical_aid'), 0)::bigint AS due_cents
@@ -64,11 +68,14 @@ pub async fn claims_awaiting_payment(conn: &mut PgConnection, tenant_id: Uuid, s
     .await?;
     let mut by_invoice: HashMap<Uuid, Vec<ClaimLineAwaitingPayment>> = HashMap::new();
     for l in lines {
-        by_invoice.entry(l.invoice_id).or_default().push(ClaimLineAwaitingPayment {
-            invoice_line_id: l.invoice_line_id,
-            tariff_code: l.tariff_code,
-            service_date: l.service_date,
-        });
+        by_invoice
+            .entry(l.invoice_id)
+            .or_default()
+            .push(ClaimLineAwaitingPayment {
+                invoice_line_id: l.invoice_line_id,
+                tariff_code: l.tariff_code,
+                service_date: l.service_date,
+            });
     }
 
     Ok(claims
@@ -95,7 +102,12 @@ pub struct MatchCandidate {
     pub invoice_line_id: Option<Uuid>,
 }
 
-pub async fn find_by_switch_reference(conn: &mut PgConnection, tenant_id: Uuid, scheme_id: Uuid, switch_reference: &str) -> Result<Option<MatchCandidate>, sqlx::Error> {
+pub async fn find_by_switch_reference(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    scheme_id: Uuid,
+    switch_reference: &str,
+) -> Result<Option<MatchCandidate>, sqlx::Error> {
     sqlx::query_as(
         "SELECT c.id AS claim_id, c.invoice_id, i.account_id, NULL::uuid AS invoice_line_id
            FROM claims c
@@ -142,7 +154,12 @@ pub async fn find_by_member_and_line(
     .await
 }
 
-pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, remittance_id: Uuid, l: &EraLine) -> Result<Uuid, sqlx::Error> {
+pub async fn insert_line(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    remittance_id: Uuid,
+    l: &EraLine,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO remittance_lines
                 (tenant_id, remittance_id, switch_reference, member_number, service_date, tariff_code,
@@ -163,7 +180,14 @@ pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, remittance_id
     .await
 }
 
-pub async fn mark_matched(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, invoice_id: Uuid, invoice_line_id: Option<Uuid>, transaction_id: Uuid) -> Result<(), sqlx::Error> {
+pub async fn mark_matched(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    invoice_id: Uuid,
+    invoice_line_id: Option<Uuid>,
+    transaction_id: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE remittance_lines SET status = 'matched', matched_invoice_id = $3, matched_invoice_line_id = $4, matched_transaction_id = $5
           WHERE tenant_id = $1 AND id = $2",
@@ -178,7 +202,11 @@ pub async fn mark_matched(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, in
     Ok(())
 }
 
-pub async fn mark_ignored(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<u64, sqlx::Error> {
+pub async fn mark_ignored(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query("UPDATE remittance_lines SET status = 'ignored' WHERE tenant_id = $1 AND id = $2 AND status = 'unmatched'")
         .bind(tenant_id)
         .bind(id)
@@ -195,7 +223,12 @@ const ERA_LINE_SELECT: &str = "
       JOIN remittances r ON r.tenant_id = rl.tenant_id AND r.id = rl.remittance_id
       JOIN medical_schemes s ON s.id = r.scheme_id";
 
-pub async fn list_lines(conn: &mut PgConnection, tenant_id: Uuid, status: Option<&str>, limit: i64) -> Result<Vec<EraLineResponse>, sqlx::Error> {
+pub async fn list_lines(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    status: Option<&str>,
+    limit: i64,
+) -> Result<Vec<EraLineResponse>, sqlx::Error> {
     sqlx::query_as(&format!("{ERA_LINE_SELECT} WHERE rl.tenant_id = $1 AND ($2::text IS NULL OR rl.status = $2) ORDER BY rl.created_at DESC LIMIT $3"))
         .bind(tenant_id)
         .bind(status)
@@ -204,10 +237,16 @@ pub async fn list_lines(conn: &mut PgConnection, tenant_id: Uuid, status: Option
         .await
 }
 
-pub async fn find_line(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<EraLineResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{ERA_LINE_SELECT} WHERE rl.tenant_id = $1 AND rl.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find_line(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<EraLineResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{ERA_LINE_SELECT} WHERE rl.tenant_id = $1 AND rl.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }

@@ -23,7 +23,13 @@ pub struct ObjectStore {
 
 impl ObjectStore {
     pub fn new(cfg: &S3Config) -> Self {
-        let credentials = Credentials::new(&cfg.access_key, &cfg.secret_key, None, None, "doctr8-config");
+        let credentials = Credentials::new(
+            &cfg.access_key,
+            &cfg.secret_key,
+            None,
+            None,
+            "doctr8-config",
+        );
         let config = aws_sdk_s3::Config::builder()
             .behavior_version(BehaviorVersion::latest())
             .endpoint_url(&cfg.endpoint)
@@ -55,7 +61,9 @@ impl ObjectStore {
                         .map(|_| ())
                         .or_else(|e| {
                             // Another process won the race, or it already existed.
-                            if e.to_string().contains("BucketAlreadyOwnedByYou") || e.to_string().contains("BucketAlreadyExists") {
+                            if e.to_string().contains("BucketAlreadyOwnedByYou")
+                                || e.to_string().contains("BucketAlreadyExists")
+                            {
                                 Ok(())
                             } else {
                                 Err(anyhow::anyhow!(e))
@@ -85,7 +93,11 @@ impl ObjectStore {
     }
 
     /// A time-limited link the client can download the object from directly.
-    pub async fn presigned_download_url(&self, key: &str, filename: &str) -> anyhow::Result<String> {
+    pub async fn presigned_download_url(
+        &self,
+        key: &str,
+        filename: &str,
+    ) -> anyhow::Result<String> {
         let disposition = format!("attachment; filename=\"{}\"", filename.replace('"', ""));
         let presigned = self
             .client

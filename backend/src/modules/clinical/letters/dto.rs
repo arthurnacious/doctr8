@@ -7,7 +7,9 @@ use crate::{
         error::{AppError, AppResult},
         validation,
     },
-    modules::{billing::statements::dto::StatementProvider, clinical::encounters::dto::EncounterPatient},
+    modules::{
+        billing::statements::dto::StatementProvider, clinical::encounters::dto::EncounterPatient,
+    },
 };
 
 const BODY_MAX: usize = 20_000;
@@ -75,8 +77,14 @@ pub struct TemplateChanges {
 impl UpdateTemplateRequest {
     pub fn validate(self) -> AppResult<TemplateChanges> {
         Ok(TemplateChanges {
-            name: self.name.map(|n| validation::text("name", &n, 100)).transpose()?,
-            body: self.body.map(|b| validation::text("body", &b, BODY_MAX)).transpose()?,
+            name: self
+                .name
+                .map(|n| validation::text("name", &n, 100))
+                .transpose()?,
+            body: self
+                .body
+                .map(|b| validation::text("body", &b, BODY_MAX))
+                .transpose()?,
             is_active: self.is_active,
         })
     }
@@ -131,18 +139,36 @@ impl CreateLetterRequest {
         let body = validation::text("body", &self.body, BODY_MAX)?;
         match self.kind {
             LetterKind::SickNote => {
-                let from = self.sick_from.ok_or_else(|| AppError::validation("Enter the first day off"))?;
-                let to = self.sick_to.ok_or_else(|| AppError::validation("Enter the last day off"))?;
+                let from = self
+                    .sick_from
+                    .ok_or_else(|| AppError::validation("Enter the first day off"))?;
+                let to = self
+                    .sick_to
+                    .ok_or_else(|| AppError::validation("Enter the last day off"))?;
                 if to < from {
-                    return Err(AppError::validation("The last day off can't be before the first"));
+                    return Err(AppError::validation(
+                        "The last day off can't be before the first",
+                    ));
                 }
-                Ok(NewLetter { kind: self.kind, template_id: self.template_id, body, sick_from: Some(from), sick_to: Some(to) })
+                Ok(NewLetter {
+                    kind: self.kind,
+                    template_id: self.template_id,
+                    body,
+                    sick_from: Some(from),
+                    sick_to: Some(to),
+                })
             }
             LetterKind::Referral => {
                 if self.sick_from.is_some() || self.sick_to.is_some() {
                     return Err(AppError::validation("A referral letter has no leave dates"));
                 }
-                Ok(NewLetter { kind: self.kind, template_id: self.template_id, body, sick_from: None, sick_to: None })
+                Ok(NewLetter {
+                    kind: self.kind,
+                    template_id: self.template_id,
+                    body,
+                    sick_from: None,
+                    sick_to: None,
+                })
             }
         }
     }
@@ -179,7 +205,11 @@ pub struct LetterResponse {
 mod tests {
     use super::*;
 
-    fn request(kind: LetterKind, sick_from: Option<&str>, sick_to: Option<&str>) -> CreateLetterRequest {
+    fn request(
+        kind: LetterKind,
+        sick_from: Option<&str>,
+        sick_to: Option<&str>,
+    ) -> CreateLetterRequest {
         CreateLetterRequest {
             kind,
             template_id: None,
@@ -191,23 +221,45 @@ mod tests {
 
     #[test]
     fn a_sick_note_needs_both_dates_in_order() {
-        assert!(request(LetterKind::SickNote, None, None).validate().is_err());
-        assert!(request(LetterKind::SickNote, Some("2026-01-05"), None).validate().is_err());
-        assert!(request(LetterKind::SickNote, Some("2026-01-05"), Some("2026-01-01")).validate().is_err());
-        let ok = request(LetterKind::SickNote, Some("2026-01-01"), Some("2026-01-05")).validate().unwrap();
+        assert!(
+            request(LetterKind::SickNote, None, None)
+                .validate()
+                .is_err()
+        );
+        assert!(
+            request(LetterKind::SickNote, Some("2026-01-05"), None)
+                .validate()
+                .is_err()
+        );
+        assert!(
+            request(LetterKind::SickNote, Some("2026-01-05"), Some("2026-01-01"))
+                .validate()
+                .is_err()
+        );
+        let ok = request(LetterKind::SickNote, Some("2026-01-01"), Some("2026-01-05"))
+            .validate()
+            .unwrap();
         assert_eq!(ok.sick_from.unwrap().to_string(), "2026-01-01");
         assert_eq!(ok.sick_to.unwrap().to_string(), "2026-01-05");
     }
 
     #[test]
     fn a_single_day_off_is_fine() {
-        assert!(request(LetterKind::SickNote, Some("2026-01-01"), Some("2026-01-01")).validate().is_ok());
+        assert!(
+            request(LetterKind::SickNote, Some("2026-01-01"), Some("2026-01-01"))
+                .validate()
+                .is_ok()
+        );
     }
 
     #[test]
     fn a_referral_has_no_leave_dates() {
         assert!(request(LetterKind::Referral, None, None).validate().is_ok());
-        assert!(request(LetterKind::Referral, Some("2026-01-01"), None).validate().is_err());
+        assert!(
+            request(LetterKind::Referral, Some("2026-01-01"), None)
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]

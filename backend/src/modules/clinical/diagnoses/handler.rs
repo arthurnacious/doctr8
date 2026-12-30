@@ -25,7 +25,10 @@ pub async fn add(
     Path(encounter_id): Path<Uuid>,
     Json(req): Json<AddDiagnosisRequest>,
 ) -> AppResult<(StatusCode, Json<DiagnosisResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.add(&auth, encounter_id, req).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.add(&auth, encounter_id, req).await?),
+    ))
 }
 
 pub async fn remove(

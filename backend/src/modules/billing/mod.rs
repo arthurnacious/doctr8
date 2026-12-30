@@ -67,7 +67,13 @@ mod tests {
     #[test]
     fn business_dates_are_south_african() {
         // 23:30 UTC on 6 Nov is 01:30 on 7 Nov in Johannesburg.
-        assert_eq!(sa_date(Utc.with_ymd_and_hms(2026, 11, 6, 23, 30, 0).unwrap()), NaiveDate::from_ymd_opt(2026, 11, 7).unwrap());
-        assert_eq!(sa_date(Utc.with_ymd_and_hms(2026, 11, 6, 21, 59, 0).unwrap()), NaiveDate::from_ymd_opt(2026, 11, 6).unwrap());
+        assert_eq!(
+            sa_date(Utc.with_ymd_and_hms(2026, 11, 6, 23, 30, 0).unwrap()),
+            NaiveDate::from_ymd_opt(2026, 11, 7).unwrap()
+        );
+        assert_eq!(
+            sa_date(Utc.with_ymd_and_hms(2026, 11, 6, 21, 59, 0).unwrap()),
+            NaiveDate::from_ymd_opt(2026, 11, 6).unwrap()
+        );
     }
 }

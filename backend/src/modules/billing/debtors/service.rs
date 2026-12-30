@@ -5,8 +5,9 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        BulkFollowUpRequest, BulkStatementRequest, BulkStatementResult, BulkWriteOffRequest, BulkWriteOffResult, DebtorRow, DebtorsFilter,
-        DebtorsPage, FollowUpRequest, FollowUpResponse, StatementSendFailure, WriteOffSkip, DEBTORS_PAGE_SIZE,
+        BulkFollowUpRequest, BulkStatementRequest, BulkStatementResult, BulkWriteOffRequest,
+        BulkWriteOffResult, DEBTORS_PAGE_SIZE, DebtorRow, DebtorsFilter, DebtorsPage,
+        FollowUpRequest, FollowUpResponse, StatementSendFailure, WriteOffSkip,
     },
     provider::{LoggingStatementSender, StatementSender},
     repository as repo,
@@ -36,7 +37,11 @@ pub struct DebtorsService {
 
 impl DebtorsService {
     pub fn new(pool: PgPool, transactions: TransactionsService) -> Self {
-        Self { pool, transactions, sender: LoggingStatementSender }
+        Self {
+            pool,
+            transactions,
+            sender: LoggingStatementSender,
+        }
     }
 
     pub async fn list(&self, actor: &TenantUser, filter: DebtorsFilter) -> AppResult<DebtorsPage> {
@@ -61,7 +66,9 @@ impl DebtorsService {
         }
         let mut by_account: HashMap<Uuid, Acc> = HashMap::new();
         for r in rows {
-            let Ok(bucket) = Bucket::from_db(&r.bucket) else { continue };
+            let Ok(bucket) = Bucket::from_db(&r.bucket) else {
+                continue;
+            };
             let b = band(as_of, r.age_from);
             let acc = by_account.entry(r.account_id).or_insert_with(|| Acc {
                 account_no: r.account_no,
@@ -135,20 +142,38 @@ impl DebtorsService {
                 })
             })
             .collect();
-        items.sort_by(|a, b| b.total_cents.cmp(&a.total_cents).then(a.account_no.cmp(&b.account_no)));
+        items.sort_by(|a, b| {
+            b.total_cents
+                .cmp(&a.total_cents)
+                .then(a.account_no.cmp(&b.account_no))
+        });
 
         let total = items.len() as i64;
         let page = filter.page();
         let start = ((page - 1) * DEBTORS_PAGE_SIZE) as usize;
-        let items = items.into_iter().skip(start).take(DEBTORS_PAGE_SIZE as usize).collect();
-        Ok(DebtorsPage { items, total, page, page_size: DEBTORS_PAGE_SIZE, as_of })
+        let items = items
+            .into_iter()
+            .skip(start)
+            .take(DEBTORS_PAGE_SIZE as usize)
+            .collect();
+        Ok(DebtorsPage {
+            items,
+            total,
+            page,
+            page_size: DEBTORS_PAGE_SIZE,
+            as_of,
+        })
     }
 
     /// Writes off each account's patient balance, provided it's owed (not a
     /// credit) and at or under the practice's threshold; anything else is
     /// skipped with a reason, not an error, so one odd account doesn't stop
     /// the rest of the batch.
-    pub async fn bulk_write_off(&self, actor: &TenantUser, req: BulkWriteOffRequest) -> AppResult<BulkWriteOffResult> {
+    pub async fn bulk_write_off(
+        &self,
+        actor: &TenantUser,
+        req: BulkWriteOffRequest,
+    ) -> AppResult<BulkWriteOffResult> {
         req.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let threshold = repo::write_off_threshold_cents(&mut tx, actor.tenant_id).await?;
@@ -158,18 +183,26 @@ impl DebtorsService {
         let reason = reasons
             .iter()
             .find(|r| r.code == "small_balance_write_off")
-            .ok_or(AppError::Internal(anyhow::anyhow!("small_balance_write_off reason type is missing")))?;
+            .ok_or(AppError::Internal(anyhow::anyhow!(
+                "small_balance_write_off reason type is missing"
+            )))?;
 
         let mut written_off = Vec::new();
         let mut skipped = Vec::new();
         for account_id in req.account_ids {
             let balance = self.transactions.balance(actor, account_id).await?;
             if balance.patient_cents <= 0 {
-                skipped.push(WriteOffSkip { account_id, reason: "nothing is owed by the patient".into() });
+                skipped.push(WriteOffSkip {
+                    account_id,
+                    reason: "nothing is owed by the patient".into(),
+                });
                 continue;
             }
             if balance.patient_cents > threshold {
-                skipped.push(WriteOffSkip { account_id, reason: "over the practice's write-off threshold".into() });
+                skipped.push(WriteOffSkip {
+                    account_id,
+                    reason: "over the practice's write-off threshold".into(),
+                });
                 continue;
             }
             self.transactions
@@ -180,16 +213,27 @@ impl DebtorsService {
                         reason_type_id: reason.id,
                         txn_date: None,
                         notes: req.notes.clone(),
-                        entries: vec![JournalEntryInput { invoice_id: None, bucket: Bucket::Patient, amount_cents: -balance.patient_cents }],
+                        entries: vec![JournalEntryInput {
+                            invoice_id: None,
+                            bucket: Bucket::Patient,
+                            amount_cents: -balance.patient_cents,
+                        }],
                     },
                 )
                 .await?;
             written_off.push(account_id);
         }
-        Ok(BulkWriteOffResult { written_off, skipped })
+        Ok(BulkWriteOffResult {
+            written_off,
+            skipped,
+        })
     }
 
-    pub async fn bulk_send_statements(&self, actor: &TenantUser, req: BulkStatementRequest) -> AppResult<BulkStatementResult> {
+    pub async fn bulk_send_statements(
+        &self,
+        actor: &TenantUser,
+        req: BulkStatementRequest,
+    ) -> AppResult<BulkStatementResult> {
         req.validate()?;
         let mut sent = Vec::new();
         let mut failed = Vec::new();
@@ -201,13 +245,20 @@ impl DebtorsService {
                     tx.commit().await?;
                     sent.push(account_id);
                 }
-                Err(e) => failed.push(StatementSendFailure { account_id, reason: e.to_string() }),
+                Err(e) => failed.push(StatementSendFailure {
+                    account_id,
+                    reason: e.to_string(),
+                }),
             }
         }
         Ok(BulkStatementResult { sent, failed })
     }
 
-    async fn resolve_assignee(&self, actor: &TenantUser, assigned_to: Option<Uuid>) -> AppResult<()> {
+    async fn resolve_assignee(
+        &self,
+        actor: &TenantUser,
+        assigned_to: Option<Uuid>,
+    ) -> AppResult<()> {
         if let Some(u) = assigned_to {
             let mut tx = db::begin(&self.pool, actor.scope()).await?;
             let ok = repo::member_exists(&mut tx, actor.tenant_id, u).await?;
@@ -219,33 +270,68 @@ impl DebtorsService {
         Ok(())
     }
 
-    pub async fn create_followup(&self, actor: &TenantUser, account_id: Uuid, req: FollowUpRequest) -> AppResult<FollowUpResponse> {
+    pub async fn create_followup(
+        &self,
+        actor: &TenantUser,
+        account_id: Uuid,
+        req: FollowUpRequest,
+    ) -> AppResult<FollowUpResponse> {
         let v = req.validate(today())?;
         self.resolve_assignee(actor, v.assigned_to).await?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         db::lock(&mut tx, account_id).await?;
-        let id = repo::insert_followup(&mut tx, actor.tenant_id, account_id, actor.user_id, &v.note, v.next_action_date, v.assigned_to).await?;
-        let out = repo::find_followup(&mut tx, actor.tenant_id, id).await?.ok_or(AppError::NotFound("follow-up"))?;
+        let id = repo::insert_followup(
+            &mut tx,
+            actor.tenant_id,
+            account_id,
+            actor.user_id,
+            &v.note,
+            v.next_action_date,
+            v.assigned_to,
+        )
+        .await?;
+        let out = repo::find_followup(&mut tx, actor.tenant_id, id)
+            .await?
+            .ok_or(AppError::NotFound("follow-up"))?;
         tx.commit().await?;
         Ok(out)
     }
 
-    pub async fn bulk_create_followups(&self, actor: &TenantUser, req: BulkFollowUpRequest) -> AppResult<Vec<FollowUpResponse>> {
+    pub async fn bulk_create_followups(
+        &self,
+        actor: &TenantUser,
+        req: BulkFollowUpRequest,
+    ) -> AppResult<Vec<FollowUpResponse>> {
         let (account_ids, v) = req.validate(today())?;
         self.resolve_assignee(actor, v.assigned_to).await?;
         let mut out = Vec::with_capacity(account_ids.len());
         for account_id in account_ids {
             let mut tx = db::begin(&self.pool, actor.scope()).await?;
             db::lock(&mut tx, account_id).await?;
-            let id = repo::insert_followup(&mut tx, actor.tenant_id, account_id, actor.user_id, &v.note, v.next_action_date, v.assigned_to).await?;
-            let f = repo::find_followup(&mut tx, actor.tenant_id, id).await?.ok_or(AppError::NotFound("follow-up"))?;
+            let id = repo::insert_followup(
+                &mut tx,
+                actor.tenant_id,
+                account_id,
+                actor.user_id,
+                &v.note,
+                v.next_action_date,
+                v.assigned_to,
+            )
+            .await?;
+            let f = repo::find_followup(&mut tx, actor.tenant_id, id)
+                .await?
+                .ok_or(AppError::NotFound("follow-up"))?;
             tx.commit().await?;
             out.push(f);
         }
         Ok(out)
     }
 
-    pub async fn list_followups_for_account(&self, actor: &TenantUser, account_id: Uuid) -> AppResult<Vec<FollowUpResponse>> {
+    pub async fn list_followups_for_account(
+        &self,
+        actor: &TenantUser,
+        account_id: Uuid,
+    ) -> AppResult<Vec<FollowUpResponse>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let out = repo::list_followups_for_account(&mut tx, actor.tenant_id, account_id).await?;
         tx.commit().await?;
@@ -256,12 +342,17 @@ impl DebtorsService {
     /// assigned to the caller.
     pub async fn my_followups_today(&self, actor: &TenantUser) -> AppResult<Vec<FollowUpResponse>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let out = repo::due_followups(&mut tx, actor.tenant_id, today(), Some(actor.user_id)).await?;
+        let out =
+            repo::due_followups(&mut tx, actor.tenant_id, today(), Some(actor.user_id)).await?;
         tx.commit().await?;
         Ok(out)
     }
 
-    pub async fn mark_followup_done(&self, actor: &TenantUser, id: Uuid) -> AppResult<FollowUpResponse> {
+    pub async fn mark_followup_done(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+    ) -> AppResult<FollowUpResponse> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         if repo::mark_followup_done(&mut tx, actor.tenant_id, id).await? == 0 {
             let existing = repo::find_followup(&mut tx, actor.tenant_id, id).await?;
@@ -270,7 +361,9 @@ impl DebtorsService {
                 None => AppError::NotFound("follow-up"),
             });
         }
-        let out = repo::find_followup(&mut tx, actor.tenant_id, id).await?.ok_or(AppError::NotFound("follow-up"))?;
+        let out = repo::find_followup(&mut tx, actor.tenant_id, id)
+            .await?
+            .ok_or(AppError::NotFound("follow-up"))?;
         tx.commit().await?;
         Ok(out)
     }

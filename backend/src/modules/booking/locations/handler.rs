@@ -7,7 +7,10 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use super::{
-    dto::{LocationFilter, LocationInput, LocationResponse, RoomInput, RoomResponse, UpdateLocationRequest, UpdateRoomRequest},
+    dto::{
+        LocationFilter, LocationInput, LocationResponse, RoomInput, RoomResponse,
+        UpdateLocationRequest, UpdateRoomRequest,
+    },
     service::LocationsService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -49,7 +52,10 @@ pub async fn list_rooms(
     Path(location_id): Path<Uuid>,
     Query(f): Query<RoomFilter>,
 ) -> AppResult<Json<Vec<RoomResponse>>> {
-    Ok(Json(svc.list_rooms(&auth, location_id, f.include_inactive).await?))
+    Ok(Json(
+        svc.list_rooms(&auth, location_id, f.include_inactive)
+            .await?,
+    ))
 }
 
 pub async fn create_room(
@@ -58,7 +64,10 @@ pub async fn create_room(
     Path(location_id): Path<Uuid>,
     Json(input): Json<RoomInput>,
 ) -> AppResult<(StatusCode, Json<RoomResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create_room(&auth, location_id, input).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create_room(&auth, location_id, input).await?),
+    ))
 }
 
 pub async fn update_room(

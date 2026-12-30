@@ -12,5 +12,8 @@ use crate::state::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/tenants", get(handler::list_mine).post(handler::create))
-        .route("/tenants/current", get(handler::current).patch(handler::update_current))
+        .route(
+            "/tenants/current",
+            get(handler::current).patch(handler::update_current),
+        )
 }

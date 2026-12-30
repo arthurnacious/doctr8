@@ -25,11 +25,16 @@ pub struct AccountRow {
 impl AccountRow {
     /// Medical aid main member, or the guarantor on a private account.
     pub fn principal(&self) -> Uuid {
-        self.main_member_person_id.unwrap_or(self.guarantor_person_id)
+        self.main_member_person_id
+            .unwrap_or(self.guarantor_person_id)
     }
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<AccountRow>, sqlx::Error> {
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<AccountRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT a.id, a.account_no, a.file_mode, a.status, a.guarantor_person_id,
                 g.first_name AS guarantor_first_name, g.last_name AS guarantor_last_name,
@@ -51,15 +56,21 @@ pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<
 
 /// Row-lock the account so concurrent changes to its patients serialise.
 pub async fn lock(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query("SELECT 1 FROM accounts WHERE tenant_id = $1 AND id = $2 FOR UPDATE")
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await?
-        .is_some())
+    Ok(
+        sqlx::query("SELECT 1 FROM accounts WHERE tenant_id = $1 AND id = $2 FOR UPDATE")
+            .bind(tenant_id)
+            .bind(id)
+            .fetch_optional(conn)
+            .await?
+            .is_some(),
+    )
 }
 
-pub async fn patients(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> Result<Vec<AccountPatient>, sqlx::Error> {
+pub async fn patients(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<Vec<AccountPatient>, sqlx::Error> {
     sqlx::query_as(
         "SELECT pt.id AS patient_id, pt.person_id, p.first_name, p.last_name, pt.dependant_code, pt.status,
                 pt.inactive_reason, p.date_of_death
@@ -141,7 +152,11 @@ pub async fn update(
 
 /// Accounts a person appears on: as a patient, the guarantor, or the main
 /// member of the account's medical aid.
-pub async fn involving_person(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
+pub async fn involving_person(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+) -> Result<Vec<Uuid>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT DISTINCT a.id
            FROM accounts a
@@ -158,7 +173,11 @@ pub async fn involving_person(conn: &mut PgConnection, tenant_id: Uuid, person_i
     .await
 }
 
-pub async fn using_membership(conn: &mut PgConnection, tenant_id: Uuid, membership_id: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
+pub async fn using_membership(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    membership_id: Uuid,
+) -> Result<Vec<Uuid>, sqlx::Error> {
     sqlx::query_scalar("SELECT id FROM accounts WHERE tenant_id = $1 AND membership_id = $2")
         .bind(tenant_id)
         .bind(membership_id)

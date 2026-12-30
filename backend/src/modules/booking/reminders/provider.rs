@@ -10,7 +10,11 @@ use uuid::Uuid;
 use super::dto::Channel;
 
 pub trait ReminderProvider: Send + Sync + 'static {
-    fn send(&self, channel: Channel, appointment_id: Uuid) -> impl Future<Output = anyhow::Result<()>> + Send;
+    fn send(
+        &self,
+        channel: Channel,
+        appointment_id: Uuid,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 pub struct LoggingReminderProvider;

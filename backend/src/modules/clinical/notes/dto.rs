@@ -32,9 +32,21 @@ impl SaveNoteRequest {
     pub fn validate(self) -> AppResult<NoteDraft> {
         Ok(NoteDraft {
             template_id: self.template_id,
-            subjective: validation::optional_text("subjective", self.subjective.as_deref(), SECTION_MAX)?,
-            objective: validation::optional_text("objective", self.objective.as_deref(), SECTION_MAX)?,
-            assessment: validation::optional_text("assessment", self.assessment.as_deref(), SECTION_MAX)?,
+            subjective: validation::optional_text(
+                "subjective",
+                self.subjective.as_deref(),
+                SECTION_MAX,
+            )?,
+            objective: validation::optional_text(
+                "objective",
+                self.objective.as_deref(),
+                SECTION_MAX,
+            )?,
+            assessment: validation::optional_text(
+                "assessment",
+                self.assessment.as_deref(),
+                SECTION_MAX,
+            )?,
             plan: validation::optional_text("plan", self.plan.as_deref(), SECTION_MAX)?,
         })
     }
@@ -95,9 +107,21 @@ impl TemplateInput {
     pub fn validate(self) -> AppResult<NewTemplate> {
         Ok(NewTemplate {
             name: validation::text("name", &self.name, 100)?,
-            subjective: validation::optional_text("subjective", self.subjective.as_deref(), SECTION_MAX)?,
-            objective: validation::optional_text("objective", self.objective.as_deref(), SECTION_MAX)?,
-            assessment: validation::optional_text("assessment", self.assessment.as_deref(), SECTION_MAX)?,
+            subjective: validation::optional_text(
+                "subjective",
+                self.subjective.as_deref(),
+                SECTION_MAX,
+            )?,
+            objective: validation::optional_text(
+                "objective",
+                self.objective.as_deref(),
+                SECTION_MAX,
+            )?,
+            assessment: validation::optional_text(
+                "assessment",
+                self.assessment.as_deref(),
+                SECTION_MAX,
+            )?,
             plan: validation::optional_text("plan", self.plan.as_deref(), SECTION_MAX)?,
         })
     }
@@ -132,10 +156,14 @@ pub struct TemplateChanges {
 impl UpdateTemplateRequest {
     pub fn validate(self) -> AppResult<TemplateChanges> {
         fn clean(v: Option<Option<String>>, field: &str) -> AppResult<Option<Option<String>>> {
-            v.map(|inner| validation::optional_text(field, inner.as_deref(), SECTION_MAX)).transpose()
+            v.map(|inner| validation::optional_text(field, inner.as_deref(), SECTION_MAX))
+                .transpose()
         }
         Ok(TemplateChanges {
-            name: self.name.map(|n| validation::text("name", &n, 100)).transpose()?,
+            name: self
+                .name
+                .map(|n| validation::text("name", &n, 100))
+                .transpose()?,
             subjective: clean(self.subjective, "subjective")?,
             objective: clean(self.objective, "objective")?,
             assessment: clean(self.assessment, "assessment")?,

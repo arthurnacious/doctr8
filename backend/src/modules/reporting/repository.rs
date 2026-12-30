@@ -92,7 +92,10 @@ pub async fn day_metrics(
 
 /// Every active "practice" provider for a tenant — who the nightly rollup
 /// writes a per-practitioner row for.
-pub async fn practice_provider_ids(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
+pub async fn practice_provider_ids(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<Uuid>, sqlx::Error> {
     sqlx::query_scalar("SELECT id FROM providers WHERE tenant_id = $1 AND kind = 'practice'")
         .bind(tenant_id)
         .fetch_all(conn)
@@ -131,7 +134,11 @@ pub async fn upsert_practitioner_metric(
     Ok(())
 }
 
-pub async fn upsert_practice_metric(conn: &mut PgConnection, tenant_id: Uuid, row: &DayRow) -> Result<(), sqlx::Error> {
+pub async fn upsert_practice_metric(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    row: &DayRow,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO daily_metric (tenant_id, metric_date, practitioner_id, billed_cents, collected_scheme_cents,
                                     collected_patient_cents, credit_notes_cents, new_patient_files, new_dependants,
@@ -380,5 +387,7 @@ pub async fn revenue_by_icd10_code(
 
 /// Every tenant with at least one provider — who the nightly rollup runs for.
 pub async fn all_tenant_ids(conn: &mut PgConnection) -> Result<Vec<Uuid>, sqlx::Error> {
-    sqlx::query_scalar("SELECT id FROM tenants").fetch_all(conn).await
+    sqlx::query_scalar("SELECT id FROM tenants")
+        .fetch_all(conn)
+        .await
 }

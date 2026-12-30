@@ -22,7 +22,11 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(svc.create(&auth, req).await?)))
 }
 
-pub async fn get(State(svc): State<DraftsService>, auth: Require<perm::BillingView>, Path(id): Path<Uuid>) -> AppResult<Json<DraftResponse>> {
+pub async fn get(
+    State(svc): State<DraftsService>,
+    auth: Require<perm::BillingView>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<DraftResponse>> {
     Ok(Json(svc.get(&auth, id).await?))
 }
 
@@ -43,7 +47,11 @@ pub async fn update(
     Ok(Json(svc.update(&auth, id, req).await?))
 }
 
-pub async fn delete(State(svc): State<DraftsService>, auth: Require<perm::BillingManage>, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+pub async fn delete(
+    State(svc): State<DraftsService>,
+    auth: Require<perm::BillingManage>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
     svc.delete(&auth, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -57,6 +65,10 @@ pub async fn finalise(
 }
 
 /// `GET /accounts/{id}/billing-context`
-pub async fn context(State(svc): State<DraftsService>, auth: Require<perm::BillingView>, Path(id): Path<Uuid>) -> AppResult<Json<BillingContext>> {
+pub async fn context(
+    State(svc): State<DraftsService>,
+    auth: Require<perm::BillingView>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<BillingContext>> {
     Ok(Json(svc.context(&auth, id).await?))
 }

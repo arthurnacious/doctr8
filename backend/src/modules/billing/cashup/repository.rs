@@ -10,7 +10,12 @@ use super::{
 /// What's actually been taken at a location on a day, by method: patient
 /// payments less refunds paid back out. Medical aid remittances never pass
 /// through a till, so they're not part of a cash-up.
-pub async fn expected_totals(conn: &mut PgConnection, tenant_id: Uuid, location_id: Uuid, business_date: NaiveDate) -> Result<MethodTotals, sqlx::Error> {
+pub async fn expected_totals(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    location_id: Uuid,
+    business_date: NaiveDate,
+) -> Result<MethodTotals, sqlx::Error> {
     #[derive(sqlx::FromRow)]
     struct Row {
         cash_cents: i64,
@@ -33,10 +38,19 @@ pub async fn expected_totals(conn: &mut PgConnection, tenant_id: Uuid, location_
     .bind(business_date)
     .fetch_one(conn)
     .await?;
-    Ok(MethodTotals { cash_cents: row.cash_cents, card_cents: row.card_cents, eft_cents: row.eft_cents })
+    Ok(MethodTotals {
+        cash_cents: row.cash_cents,
+        card_cents: row.card_cents,
+        eft_cents: row.eft_cents,
+    })
 }
 
-pub async fn find_cashup(conn: &mut PgConnection, tenant_id: Uuid, location_id: Uuid, business_date: NaiveDate) -> Result<Option<CashUpResponse>, sqlx::Error> {
+pub async fn find_cashup(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    location_id: Uuid,
+    business_date: NaiveDate,
+) -> Result<Option<CashUpResponse>, sqlx::Error> {
     sqlx::query_as(
         "SELECT id, location_id, business_date, counted_cash_cents, counted_card_cents, counted_eft_cents,
                 expected_cash_cents, expected_card_cents, expected_eft_cents, variance_cents, notes, closed_at
@@ -89,7 +103,10 @@ pub async fn insert_cashup(
 /// Patient payments and scheme remittances not yet linked to a bank
 /// statement line, most recent first — what a fresh import has to work
 /// with.
-pub async fn unreconciled_transactions(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<TransactionAwaitingReconciliation>, sqlx::Error> {
+pub async fn unreconciled_transactions(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<TransactionAwaitingReconciliation>, sqlx::Error> {
     #[derive(sqlx::FromRow)]
     struct Row {
         id: Uuid,
@@ -110,10 +127,23 @@ pub async fn unreconciled_transactions(conn: &mut PgConnection, tenant_id: Uuid)
     .bind(tenant_id)
     .fetch_all(conn)
     .await?;
-    Ok(rows.into_iter().map(|r| TransactionAwaitingReconciliation { transaction_id: r.id, txn_date: r.txn_date, amount_cents: r.amount_cents, reference: r.reference }).collect())
+    Ok(rows
+        .into_iter()
+        .map(|r| TransactionAwaitingReconciliation {
+            transaction_id: r.id,
+            txn_date: r.txn_date,
+            amount_cents: r.amount_cents,
+            reference: r.reference,
+        })
+        .collect())
 }
 
-pub async fn insert_statement(conn: &mut PgConnection, tenant_id: Uuid, reference: &str, created_by: Uuid) -> Result<Uuid, sqlx::Error> {
+pub async fn insert_statement(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    reference: &str,
+    created_by: Uuid,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar("INSERT INTO bank_statements (tenant_id, reference, created_by) VALUES ($1, $2, $3) RETURNING id")
         .bind(tenant_id)
         .bind(reference)
@@ -122,7 +152,12 @@ pub async fn insert_statement(conn: &mut PgConnection, tenant_id: Uuid, referenc
         .await
 }
 
-pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, bank_statement_id: Uuid, l: &BankLine) -> Result<Uuid, sqlx::Error> {
+pub async fn insert_line(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    bank_statement_id: Uuid,
+    l: &BankLine,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO bank_statement_lines (tenant_id, bank_statement_id, txn_date, amount_cents, reference, description)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
@@ -140,7 +175,12 @@ pub async fn insert_line(conn: &mut PgConnection, tenant_id: Uuid, bank_statemen
 /// A single unreconciled transaction for the same amount and reference, if
 /// there's exactly one — an ambiguous match (zero or more than one) is
 /// left for a person to resolve by hand instead of guessed at.
-pub async fn find_by_reference(conn: &mut PgConnection, tenant_id: Uuid, amount_cents: i64, reference: &str) -> Result<Option<Uuid>, sqlx::Error> {
+pub async fn find_by_reference(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    amount_cents: i64,
+    reference: &str,
+) -> Result<Option<Uuid>, sqlx::Error> {
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT t.id FROM transactions t
           WHERE t.tenant_id = $1 AND t.kind IN ('patient_payment', 'remittance')
@@ -156,7 +196,12 @@ pub async fn find_by_reference(conn: &mut PgConnection, tenant_id: Uuid, amount_
     Ok(if ids.len() == 1 { Some(ids[0]) } else { None })
 }
 
-pub async fn find_by_amount_date(conn: &mut PgConnection, tenant_id: Uuid, amount_cents: i64, txn_date: NaiveDate) -> Result<Option<Uuid>, sqlx::Error> {
+pub async fn find_by_amount_date(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    amount_cents: i64,
+    txn_date: NaiveDate,
+) -> Result<Option<Uuid>, sqlx::Error> {
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT t.id FROM transactions t
           WHERE t.tenant_id = $1 AND t.kind IN ('patient_payment', 'remittance')
@@ -172,7 +217,11 @@ pub async fn find_by_amount_date(conn: &mut PgConnection, tenant_id: Uuid, amoun
     Ok(if ids.len() == 1 { Some(ids[0]) } else { None })
 }
 
-pub async fn transaction_exists_unmatched(conn: &mut PgConnection, tenant_id: Uuid, transaction_id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn transaction_exists_unmatched(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    transaction_id: Uuid,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS (
            SELECT 1 FROM transactions t
@@ -185,7 +234,12 @@ pub async fn transaction_exists_unmatched(conn: &mut PgConnection, tenant_id: Uu
     .await
 }
 
-pub async fn mark_matched(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, transaction_id: Uuid) -> Result<(), sqlx::Error> {
+pub async fn mark_matched(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    transaction_id: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE bank_statement_lines SET status = 'matched', matched_transaction_id = $3 WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
@@ -195,7 +249,11 @@ pub async fn mark_matched(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, tr
     Ok(())
 }
 
-pub async fn mark_ignored(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<u64, sqlx::Error> {
+pub async fn mark_ignored(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query("UPDATE bank_statement_lines SET status = 'ignored' WHERE tenant_id = $1 AND id = $2 AND status = 'unmatched'")
         .bind(tenant_id)
         .bind(id)
@@ -210,7 +268,11 @@ const BANK_LINE_SELECT: &str = "
       FROM bank_statement_lines l
       JOIN bank_statements s ON s.tenant_id = l.tenant_id AND s.id = l.bank_statement_id";
 
-pub async fn list_lines(conn: &mut PgConnection, tenant_id: Uuid, status: Option<&str>) -> Result<Vec<BankLineResponse>, sqlx::Error> {
+pub async fn list_lines(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    status: Option<&str>,
+) -> Result<Vec<BankLineResponse>, sqlx::Error> {
     sqlx::query_as(&format!("{BANK_LINE_SELECT} WHERE l.tenant_id = $1 AND ($2::text IS NULL OR l.status = $2) ORDER BY l.created_at DESC LIMIT 200"))
         .bind(tenant_id)
         .bind(status)
@@ -218,10 +280,16 @@ pub async fn list_lines(conn: &mut PgConnection, tenant_id: Uuid, status: Option
         .await
 }
 
-pub async fn find_line(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<BankLineResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{BANK_LINE_SELECT} WHERE l.tenant_id = $1 AND l.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find_line(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<BankLineResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{BANK_LINE_SELECT} WHERE l.tenant_id = $1 AND l.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }

@@ -9,16 +9,21 @@ use crate::common::{
 
 fn duration(mins: i16) -> AppResult<i16> {
     if !(1..=480).contains(&mins) {
-        return Err(AppError::validation("default_duration_mins must be between 1 and 480"));
+        return Err(AppError::validation(
+            "default_duration_mins must be between 1 and 480",
+        ));
     }
     Ok(mins)
 }
 
 fn color(value: &str) -> AppResult<String> {
     let v = value.trim();
-    let hex_ok = v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit());
+    let hex_ok =
+        v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit());
     if !hex_ok {
-        return Err(AppError::validation("color must be a hex code like #3ee26c"));
+        return Err(AppError::validation(
+            "color must be a hex code like #3ee26c",
+        ));
     }
     Ok(v.to_lowercase())
 }
@@ -76,7 +81,10 @@ pub struct AppointmentTypeChanges {
 impl UpdateAppointmentTypeRequest {
     pub fn validate(self) -> AppResult<AppointmentTypeChanges> {
         Ok(AppointmentTypeChanges {
-            name: self.name.map(|n| validation::text("name", &n, 100)).transpose()?,
+            name: self
+                .name
+                .map(|n| validation::text("name", &n, 100))
+                .transpose()?,
             default_duration_mins: self.default_duration_mins.map(duration).transpose()?,
             color: self.color.map(|c| color(&c)).transpose()?,
             is_active: self.is_active,
@@ -110,27 +118,46 @@ mod tests {
     use super::*;
 
     fn input(v: serde_json::Value) -> AppResult<NewAppointmentType> {
-        serde_json::from_value::<AppointmentTypeInput>(v).unwrap().validate()
+        serde_json::from_value::<AppointmentTypeInput>(v)
+            .unwrap()
+            .validate()
     }
 
     #[test]
     fn duration_bounds() {
-        assert!(input(json!({"name": "Consult", "default_duration_mins": 0, "color": "#3ee26c"})).is_err());
-        assert!(input(json!({"name": "Consult", "default_duration_mins": 481, "color": "#3ee26c"})).is_err());
-        assert!(input(json!({"name": "Consult", "default_duration_mins": 30, "color": "#3ee26c"})).is_ok());
+        assert!(
+            input(json!({"name": "Consult", "default_duration_mins": 0, "color": "#3ee26c"}))
+                .is_err()
+        );
+        assert!(
+            input(json!({"name": "Consult", "default_duration_mins": 481, "color": "#3ee26c"}))
+                .is_err()
+        );
+        assert!(
+            input(json!({"name": "Consult", "default_duration_mins": 30, "color": "#3ee26c"}))
+                .is_ok()
+        );
     }
 
     #[test]
     fn color_must_be_a_hex_code() {
-        assert!(input(json!({"name": "Consult", "default_duration_mins": 30, "color": "green"})).is_err());
-        assert!(input(json!({"name": "Consult", "default_duration_mins": 30, "color": "#3ee26"})).is_err());
-        let ok = input(json!({"name": "Consult", "default_duration_mins": 30, "color": "#3EE26C"})).unwrap();
+        assert!(
+            input(json!({"name": "Consult", "default_duration_mins": 30, "color": "green"}))
+                .is_err()
+        );
+        assert!(
+            input(json!({"name": "Consult", "default_duration_mins": 30, "color": "#3ee26"}))
+                .is_err()
+        );
+        let ok = input(json!({"name": "Consult", "default_duration_mins": 30, "color": "#3EE26C"}))
+            .unwrap();
         assert_eq!(ok.color, "#3ee26c", "lowercased");
     }
 
     #[test]
     fn tariffs_default_to_empty() {
-        let ok = input(json!({"name": "Consult", "default_duration_mins": 30, "color": "#3ee26c"})).unwrap();
+        let ok = input(json!({"name": "Consult", "default_duration_mins": 30, "color": "#3ee26c"}))
+            .unwrap();
         assert!(ok.tariff_code_ids.is_empty());
     }
 }

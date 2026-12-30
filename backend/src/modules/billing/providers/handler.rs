@@ -7,7 +7,9 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use super::{
-    dto::{ProviderFilter, ProviderInput, ProviderResponse, ServiceCentreInput, ServiceCentreResponse},
+    dto::{
+        ProviderFilter, ProviderInput, ProviderResponse, ServiceCentreInput, ServiceCentreResponse,
+    },
     service::ProvidersService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -20,7 +22,11 @@ pub async fn list(
     Ok(Json(svc.list(&auth, filter).await?))
 }
 
-pub async fn get(State(svc): State<ProvidersService>, auth: Require<perm::BillingView>, Path(id): Path<Uuid>) -> AppResult<Json<ProviderResponse>> {
+pub async fn get(
+    State(svc): State<ProvidersService>,
+    auth: Require<perm::BillingView>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<ProviderResponse>> {
     Ok(Json(svc.get(&auth, id).await?))
 }
 
@@ -60,7 +66,10 @@ pub async fn create_centre(
     auth: Require<perm::ProvidersManage>,
     Json(input): Json<ServiceCentreInput>,
 ) -> AppResult<(StatusCode, Json<ServiceCentreResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create_centre(&auth, input).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create_centre(&auth, input).await?),
+    ))
 }
 
 pub async fn replace_centre(

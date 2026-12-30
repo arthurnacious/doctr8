@@ -88,7 +88,12 @@ pub trait RemittanceSource: Send + Sync + 'static {
 pub struct StubRemittanceSource;
 
 impl RemittanceSource for StubRemittanceSource {
-    async fn remit(&self, reference: String, received_date: NaiveDate, claims: &[ClaimAwaitingPayment]) -> anyhow::Result<EraRemittance> {
+    async fn remit(
+        &self,
+        reference: String,
+        received_date: NaiveDate,
+        claims: &[ClaimAwaitingPayment],
+    ) -> anyhow::Result<EraRemittance> {
         let mut lines: Vec<EraLine> = claims
             .iter()
             .filter(|c| c.due_cents > 0)
@@ -100,7 +105,9 @@ impl RemittanceSource for StubRemittanceSource {
                     switch_reference: c.switch_reference.clone(),
                     member_number: c.member_number.clone(),
                     service_date: first.map_or(received_date, |l| l.service_date),
-                    tariff_code: first.and_then(|l| l.tariff_code.clone()).unwrap_or_default(),
+                    tariff_code: first
+                        .and_then(|l| l.tariff_code.clone())
+                        .unwrap_or_default(),
                     claimed_cents: c.due_cents,
                     paid_cents,
                     reason_code: short.then(|| "S001".to_string()),
@@ -118,7 +125,11 @@ impl RemittanceSource for StubRemittanceSource {
             reason_code: Some("U000".to_string()),
             reason_text: Some("No matching claim on file".to_string()),
         });
-        Ok(EraRemittance { reference, received_date, lines })
+        Ok(EraRemittance {
+            reference,
+            received_date,
+            lines,
+        })
     }
 }
 
@@ -147,13 +158,23 @@ mod tests {
     async fn pays_in_full_except_short_paid_and_always_adds_a_noise_line() {
         let s = StubRemittanceSource;
         let date = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
-        let r = s.remit("ERA-1".into(), date, &[claim(52000), claim(52050)]).await.unwrap();
+        let r = s
+            .remit("ERA-1".into(), date, &[claim(52000), claim(52050)])
+            .await
+            .unwrap();
         assert_eq!(r.lines.len(), 3);
         assert_eq!(r.lines[0].paid_cents, 52000);
         assert_eq!(r.lines[1].paid_cents, 26025);
         assert!(r.lines[1].reason_text.is_some());
         let noise = &r.lines[2];
-        assert_eq!((noise.switch_reference.as_deref(), noise.member_number.as_deref(), noise.paid_cents), (None, Some("UNKNOWN"), 5000));
+        assert_eq!(
+            (
+                noise.switch_reference.as_deref(),
+                noise.member_number.as_deref(),
+                noise.paid_cents
+            ),
+            (None, Some("UNKNOWN"), 5000)
+        );
     }
 
     #[tokio::test]

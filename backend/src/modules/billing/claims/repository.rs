@@ -2,7 +2,10 @@ use chrono::NaiveDate;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{ClaimDetail, ClaimLineResponse, ClaimListItem, ClaimListPatient, ClaimResponse, ClaimStatusEvent, ClaimsFilter};
+use super::dto::{
+    ClaimDetail, ClaimLineResponse, ClaimListItem, ClaimListPatient, ClaimResponse,
+    ClaimStatusEvent, ClaimsFilter,
+};
 use crate::modules::billing::providers;
 
 const CLAIM_SELECT: &str = "
@@ -32,7 +35,12 @@ pub async fn insert_draft(
     .await
 }
 
-pub async fn insert_lines(conn: &mut PgConnection, tenant_id: Uuid, claim_id: Uuid, invoice_line_ids: &[Uuid]) -> Result<(), sqlx::Error> {
+pub async fn insert_lines(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    claim_id: Uuid,
+    invoice_line_ids: &[Uuid],
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO claim_lines (tenant_id, claim_id, invoice_line_id)
          SELECT $1, $2, x FROM unnest($3::uuid[]) AS x",
@@ -45,13 +53,27 @@ pub async fn insert_lines(conn: &mut PgConnection, tenant_id: Uuid, claim_id: Uu
     Ok(())
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<ClaimResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.id = $2")).bind(tenant_id).bind(id).fetch_optional(conn).await
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<ClaimResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
 /// Any claim on this invoice that isn't closed out (rejected/reversed) — at
 /// most one may exist at a time (`claims_open_uq`).
-pub async fn open_claim(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Option<ClaimResponse>, sqlx::Error> {
+pub async fn open_claim(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_id: Uuid,
+) -> Result<Option<ClaimResponse>, sqlx::Error> {
     sqlx::query_as(&format!("{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.invoice_id = $2 AND c.status NOT IN ('rejected', 'reversed')"))
         .bind(tenant_id)
         .bind(invoice_id)
@@ -59,8 +81,18 @@ pub async fn open_claim(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uu
         .await
 }
 
-pub async fn claims_for(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Vec<ClaimResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.invoice_id = $2 ORDER BY c.created_at")).bind(tenant_id).bind(invoice_id).fetch_all(conn).await
+pub async fn claims_for(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_id: Uuid,
+) -> Result<Vec<ClaimResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{CLAIM_SELECT} WHERE c.tenant_id = $1 AND c.invoice_id = $2 ORDER BY c.created_at"
+    ))
+    .bind(tenant_id)
+    .bind(invoice_id)
+    .fetch_all(conn)
+    .await
 }
 
 #[derive(sqlx::FromRow)]
@@ -89,7 +121,11 @@ struct ListRow {
 /// The practice-wide claims list: status, scheme, practitioner, date range
 /// and age filters, with enough on each row to fill the table without a
 /// second request per claim.
-pub async fn list_rich(conn: &mut PgConnection, tenant_id: Uuid, f: &ClaimsFilter) -> Result<Vec<ClaimListItem>, sqlx::Error> {
+pub async fn list_rich(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    f: &ClaimsFilter,
+) -> Result<Vec<ClaimListItem>, sqlx::Error> {
     let rows: Vec<ListRow> = sqlx::query_as(
         "SELECT c.id, c.invoice_id, i.invoice_no, i.invoice_date, i.account_id, a.account_no,
                 c.status, c.claimed_cents, c.submitted_date, c.status_reason,
@@ -147,13 +183,21 @@ pub async fn list_rich(conn: &mut PgConnection, tenant_id: Uuid, f: &ClaimsFilte
                 last_name: r.last_name,
                 date_of_birth: r.date_of_birth,
             },
-            treating_provider: providers::dto::display_name(r.provider_title.as_deref(), r.provider_first_name.as_deref(), &r.provider_last_name),
+            treating_provider: providers::dto::display_name(
+                r.provider_title.as_deref(),
+                r.provider_first_name.as_deref(),
+                &r.provider_last_name,
+            ),
             scheme_name: r.scheme_name,
         })
         .collect())
 }
 
-pub async fn lines_for(conn: &mut PgConnection, tenant_id: Uuid, claim_id: Uuid) -> Result<Vec<ClaimLineResponse>, sqlx::Error> {
+pub async fn lines_for(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    claim_id: Uuid,
+) -> Result<Vec<ClaimLineResponse>, sqlx::Error> {
     sqlx::query_as(
         "SELECT id, invoice_line_id, status, reason_code, reason_text, paid_cents
            FROM claim_lines WHERE tenant_id = $1 AND claim_id = $2 ORDER BY id",
@@ -164,7 +208,11 @@ pub async fn lines_for(conn: &mut PgConnection, tenant_id: Uuid, claim_id: Uuid)
     .await
 }
 
-pub async fn history_for(conn: &mut PgConnection, tenant_id: Uuid, claim_id: Uuid) -> Result<Vec<ClaimStatusEvent>, sqlx::Error> {
+pub async fn history_for(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    claim_id: Uuid,
+) -> Result<Vec<ClaimStatusEvent>, sqlx::Error> {
     sqlx::query_as(
         "SELECT status, reason, changed_at FROM claim_status_history
           WHERE tenant_id = $1 AND claim_id = $2 ORDER BY changed_at",
@@ -175,30 +223,62 @@ pub async fn history_for(conn: &mut PgConnection, tenant_id: Uuid, claim_id: Uui
     .await
 }
 
-pub async fn detail(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<ClaimDetail>, sqlx::Error> {
-    let Some(claim) = find(conn, tenant_id, id).await? else { return Ok(None) };
+pub async fn detail(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<ClaimDetail>, sqlx::Error> {
+    let Some(claim) = find(conn, tenant_id, id).await? else {
+        return Ok(None);
+    };
     let lines = lines_for(conn, tenant_id, id).await?;
     let history = history_for(conn, tenant_id, id).await?;
-    Ok(Some(ClaimDetail { claim, lines, history }))
+    Ok(Some(ClaimDetail {
+        claim,
+        lines,
+        history,
+    }))
 }
 
-pub async fn set_status(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, status: &str, reason: Option<&str>) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE claims SET status = $3, status_reason = $4 WHERE tenant_id = $1 AND id = $2")
+pub async fn set_status(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    status: &str,
+    reason: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE claims SET status = $3, status_reason = $4 WHERE tenant_id = $1 AND id = $2",
+    )
+    .bind(tenant_id)
+    .bind(id)
+    .bind(status)
+    .bind(reason)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn mark_validated(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE claims SET validated_at = now() WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
-        .bind(status)
-        .bind(reason)
         .execute(conn)
         .await?;
     Ok(())
 }
 
-pub async fn mark_validated(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE claims SET validated_at = now() WHERE tenant_id = $1 AND id = $2").bind(tenant_id).bind(id).execute(conn).await?;
-    Ok(())
-}
-
-pub async fn mark_submitted(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, date: NaiveDate, switch_reference: &str) -> Result<(), sqlx::Error> {
+pub async fn mark_submitted(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    date: NaiveDate,
+    switch_reference: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE claims SET status = 'submitted', submitted_date = $3, switch_reference = $4 WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
@@ -216,7 +296,13 @@ pub struct LineResponse<'a> {
     pub paid_cents: Option<i64>,
 }
 
-pub async fn set_line_response(conn: &mut PgConnection, tenant_id: Uuid, claim_id: Uuid, invoice_line_id: Uuid, r: &LineResponse<'_>) -> Result<(), sqlx::Error> {
+pub async fn set_line_response(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    claim_id: Uuid,
+    invoice_line_id: Uuid,
+    r: &LineResponse<'_>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE claim_lines SET status = $4, reason_code = $5, reason_text = $6, paid_cents = $7
           WHERE tenant_id = $1 AND claim_id = $2 AND invoice_line_id = $3",
@@ -299,7 +385,11 @@ struct ModifierRow {
     inactive: bool,
 }
 
-pub async fn validation_context(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Option<ValidationContext>, sqlx::Error> {
+pub async fn validation_context(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_id: Uuid,
+) -> Result<Option<ValidationContext>, sqlx::Error> {
     let head: Option<HeadRow> = sqlx::query_as(
         "SELECT i.patient_id, i.total_cents, i.authorisation_number, i.membership_id, m.valid_until, pe.sex, pe.date_of_birth
            FROM invoices i
@@ -345,7 +435,12 @@ pub async fn validation_context(conn: &mut PgConnection, tenant_id: Uuid, invoic
                 if r.unknown_or_inactive {
                     unknown_or_inactive_icd10.push(r.icd10_code.clone());
                 }
-                ValidationIcd10 { code: r.icd10_code, sex: r.sex, min_age_years: r.min_age_years, max_age_years: r.max_age_years }
+                ValidationIcd10 {
+                    code: r.icd10_code,
+                    sex: r.sex,
+                    min_age_years: r.min_age_years,
+                    max_age_years: r.max_age_years,
+                }
             })
             .collect();
 
@@ -359,8 +454,14 @@ pub async fn validation_context(conn: &mut PgConnection, tenant_id: Uuid, invoic
         .bind(row.id)
         .fetch_all(&mut *conn)
         .await?;
-        let has_assistant_modifier = modifier_rows.iter().any(|r| r.modifier_code == super::service::ASSISTANT_MODIFIER_CODE);
-        let inactive_modifiers = modifier_rows.into_iter().filter(|r| r.inactive).map(|r| r.modifier_code).collect();
+        let has_assistant_modifier = modifier_rows
+            .iter()
+            .any(|r| r.modifier_code == super::service::ASSISTANT_MODIFIER_CODE);
+        let inactive_modifiers = modifier_rows
+            .into_iter()
+            .filter(|r| r.inactive)
+            .map(|r| r.modifier_code)
+            .collect();
 
         lines.push(ValidationLine {
             line_no: row.line_no,
@@ -396,8 +497,10 @@ pub async fn duplicate_lines(
     exclude_invoice_id: Uuid,
     lines: &[(i16, NaiveDate, Option<Uuid>)],
 ) -> Result<Vec<i16>, sqlx::Error> {
-    let (line_nos, dates, tariff_ids): (Vec<i16>, Vec<NaiveDate>, Vec<Option<Uuid>>) =
-        lines.iter().map(|(n, d, t)| (*n, *d, *t)).fold((vec![], vec![], vec![]), |mut acc, (n, d, t)| {
+    let (line_nos, dates, tariff_ids): (Vec<i16>, Vec<NaiveDate>, Vec<Option<Uuid>>) = lines
+        .iter()
+        .map(|(n, d, t)| (*n, *d, *t))
+        .fold((vec![], vec![], vec![]), |mut acc, (n, d, t)| {
             acc.0.push(n);
             acc.1.push(d);
             acc.2.push(t);
@@ -426,7 +529,11 @@ pub async fn duplicate_lines(
     .await
 }
 
-pub async fn membership_number_for(conn: &mut PgConnection, tenant_id: Uuid, invoice_id: Uuid) -> Result<Option<String>, sqlx::Error> {
+pub async fn membership_number_for(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    invoice_id: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT m.membership_number
            FROM invoices i

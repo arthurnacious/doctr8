@@ -81,12 +81,9 @@ impl DocumentUpload {
     pub fn validate(self) -> AppResult<NewDocument> {
         let doc_type = DocType::from_str(&self.doc_type)?.as_str();
         let note = validation::optional_text("note", self.note.as_deref(), 500)?;
-        let original_filename = validation::text(
-            "file",
-            self.filename.as_deref().unwrap_or(""),
-            255,
-        )
-        .unwrap_or_else(|_| "document".to_owned());
+        let original_filename =
+            validation::text("file", self.filename.as_deref().unwrap_or(""), 255)
+                .unwrap_or_else(|_| "document".to_owned());
 
         if self.bytes.is_empty() {
             return Err(AppError::validation("Choose a file to upload"));
@@ -101,7 +98,9 @@ impl DocumentUpload {
         let content_type = sniffed
             .and_then(|mime| ALLOWED_MIME.iter().find(|&&m| m == mime))
             .copied()
-            .ok_or_else(|| AppError::validation("Only PDF, JPEG, PNG or WEBP files are accepted"))?;
+            .ok_or_else(|| {
+                AppError::validation("Only PDF, JPEG, PNG or WEBP files are accepted")
+            })?;
 
         Ok(NewDocument {
             doc_type,
@@ -180,7 +179,13 @@ mod tests {
         u.bytes = vec![0u8; MAX_SIZE_BYTES + 1];
         // Pad with the PDF header so it would sniff fine if size didn't matter.
         u.bytes[..8].copy_from_slice(b"%PDF-1.4");
-        assert!(u.validate().err().unwrap().to_string().contains("MB or smaller"));
+        assert!(
+            u.validate()
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("MB or smaller")
+        );
     }
 
     #[test]

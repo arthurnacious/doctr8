@@ -12,6 +12,12 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/encounters/{encounter_id}/vitals", get(handler::get).put(handler::save))
-        .route("/persons/{person_id}/vitals", get(handler::trend_for_person))
+        .route(
+            "/encounters/{encounter_id}/vitals",
+            get(handler::get).put(handler::save),
+        )
+        .route(
+            "/persons/{person_id}/vitals",
+            get(handler::trend_for_person),
+        )
 }

@@ -11,7 +11,10 @@ use super::{
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
 
-pub async fn list(State(svc): State<ReminderSettingsService>, auth: Require<perm::BookingManageSettings>) -> AppResult<Json<Vec<ReminderSettingResponse>>> {
+pub async fn list(
+    State(svc): State<ReminderSettingsService>,
+    auth: Require<perm::BookingManageSettings>,
+) -> AppResult<Json<Vec<ReminderSettingResponse>>> {
     Ok(Json(svc.list(&auth).await?))
 }
 
@@ -32,7 +35,11 @@ pub async fn update(
     Ok(Json(svc.set_active(&auth, id, input).await?))
 }
 
-pub async fn delete(State(svc): State<ReminderSettingsService>, auth: Require<perm::BookingManageSettings>, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
+pub async fn delete(
+    State(svc): State<ReminderSettingsService>,
+    auth: Require<perm::BookingManageSettings>,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
     svc.delete(&auth, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

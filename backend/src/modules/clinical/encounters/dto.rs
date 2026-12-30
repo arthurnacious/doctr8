@@ -112,7 +112,11 @@ mod tests {
 
     #[test]
     fn status_round_trips() {
-        for s in [EncounterStatus::Open, EncounterStatus::Completed, EncounterStatus::Cancelled] {
+        for s in [
+            EncounterStatus::Open,
+            EncounterStatus::Completed,
+            EncounterStatus::Cancelled,
+        ] {
             assert_eq!(EncounterStatus::from_db(s.as_str()).unwrap(), s);
         }
         assert!(EncounterStatus::from_db("in_consultation").is_err());
@@ -122,8 +126,14 @@ mod tests {
     fn billing_state_prefers_the_invoice_over_the_draft() {
         let invoice_id = Uuid::from_u128(1);
         let draft_id = Uuid::from_u128(2);
-        assert_eq!(BillingState::from_db(None, None), (BillingState::NotBilled, None));
-        assert_eq!(BillingState::from_db(Some(draft_id), None), (BillingState::Draft, Some(draft_id)));
+        assert_eq!(
+            BillingState::from_db(None, None),
+            (BillingState::NotBilled, None)
+        );
+        assert_eq!(
+            BillingState::from_db(Some(draft_id), None),
+            (BillingState::Draft, Some(draft_id))
+        );
         assert_eq!(
             BillingState::from_db(Some(draft_id), Some(invoice_id)),
             (BillingState::Invoiced, Some(invoice_id)),

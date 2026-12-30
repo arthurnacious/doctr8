@@ -8,13 +8,19 @@ pub mod handler;
 pub mod repository;
 pub mod service;
 
-use axum::{Router, routing::{delete, post}};
+use axum::{
+    Router,
+    routing::{delete, post},
+};
 
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/encounters/{encounter_id}/diagnoses", post(handler::add).get(handler::list))
+        .route(
+            "/encounters/{encounter_id}/diagnoses",
+            post(handler::add).get(handler::list),
+        )
         .route("/diagnoses/{id}", delete(handler::remove))
         .route("/diagnoses/{id}/primary", post(handler::set_primary))
 }

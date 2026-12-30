@@ -286,7 +286,11 @@ mod tests {
 
     #[test]
     fn ends_after_starts() {
-        let v = |v: serde_json::Value| serde_json::from_value::<AppointmentInput>(v).unwrap().validate();
+        let v = |v: serde_json::Value| {
+            serde_json::from_value::<AppointmentInput>(v)
+                .unwrap()
+                .validate()
+        };
         let base = json!({
             "patient_id": Uuid::nil(), "practitioner_id": Uuid::nil(), "location_id": Uuid::nil(),
             "appointment_type_id": Uuid::nil(), "starts_at": "2026-01-01T09:00:00Z",

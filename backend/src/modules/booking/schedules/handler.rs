@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        WorkingHourExceptionFilter, WorkingHourExceptionInput, WorkingHourExceptionResponse, WorkingHourFilter,
-        WorkingHourInput, WorkingHourResponse,
+        WorkingHourExceptionFilter, WorkingHourExceptionInput, WorkingHourExceptionResponse,
+        WorkingHourFilter, WorkingHourInput, WorkingHourResponse,
     },
     service::SchedulesService,
 };
@@ -29,7 +29,10 @@ pub async fn create(
     Path(provider_id): Path<Uuid>,
     Json(input): Json<WorkingHourInput>,
 ) -> AppResult<(StatusCode, Json<WorkingHourResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create(&auth, provider_id, input).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create(&auth, provider_id, input).await?),
+    ))
 }
 
 pub async fn delete(
@@ -55,7 +58,10 @@ pub async fn create_exception(
     Path(location_id): Path<Uuid>,
     Json(input): Json<WorkingHourExceptionInput>,
 ) -> AppResult<(StatusCode, Json<WorkingHourExceptionResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create_exception(&auth, location_id, input).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create_exception(&auth, location_id, input).await?),
+    ))
 }
 
 pub async fn delete_exception(

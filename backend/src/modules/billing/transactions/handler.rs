@@ -8,9 +8,10 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        AllocateRemittanceRequest, BalanceResponse, CreditBalance, JournalRequest, PaymentListItem, PaymentRequest,
-        PaymentsFilter, ReasonTypeInput, ReasonTypeResponse, ReasonTypeUpdate, RefundRequest, RemittanceFilter,
-        RemittanceRequest, RemittanceResponse, RemittanceSummary, ReverseRequest, TransactionResponse, TransferRequest,
+        AllocateRemittanceRequest, BalanceResponse, CreditBalance, JournalRequest, PaymentListItem,
+        PaymentRequest, PaymentsFilter, ReasonTypeInput, ReasonTypeResponse, ReasonTypeUpdate,
+        RefundRequest, RemittanceFilter, RemittanceRequest, RemittanceResponse, RemittanceSummary,
+        ReverseRequest, TransactionResponse, TransferRequest,
     },
     service::TransactionsService,
 };
@@ -26,15 +27,27 @@ pub async fn list_for_account(
     Ok(Json(svc.list_for_account(&auth, id).await?))
 }
 
-pub async fn balance(State(svc): State<TransactionsService>, auth: Require<perm::BillingView>, Path(id): Path<Uuid>) -> AppResult<Json<BalanceResponse>> {
+pub async fn balance(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::BillingView>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<BalanceResponse>> {
     Ok(Json(svc.balance(&auth, id).await?))
 }
 
-pub async fn get(State(svc): State<TransactionsService>, auth: Require<perm::BillingView>, Path(id): Path<Uuid>) -> AppResult<Json<TransactionResponse>> {
+pub async fn get(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::BillingView>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<TransactionResponse>> {
     Ok(Json(svc.get(&auth, id).await?))
 }
 
-pub async fn payment(State(svc): State<TransactionsService>, auth: Require<perm::PaymentsManage>, Json(req): Json<PaymentRequest>) -> Created<TransactionResponse> {
+pub async fn payment(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::PaymentsManage>,
+    Json(req): Json<PaymentRequest>,
+) -> Created<TransactionResponse> {
     Ok((StatusCode::CREATED, Json(svc.payment(&auth, req).await?)))
 }
 
@@ -46,7 +59,11 @@ pub async fn list_payments(
     Ok(Json(svc.list_payments(&auth, f).await?))
 }
 
-pub async fn refund(State(svc): State<TransactionsService>, auth: Require<perm::PaymentsManage>, Json(req): Json<RefundRequest>) -> Created<TransactionResponse> {
+pub async fn refund(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::PaymentsManage>,
+    Json(req): Json<RefundRequest>,
+) -> Created<TransactionResponse> {
     Ok((StatusCode::CREATED, Json(svc.refund(&auth, req).await?)))
 }
 
@@ -64,11 +81,19 @@ pub async fn list_credit_balances(
     Ok(Json(svc.list_credit_balances(&auth, f.limit).await?))
 }
 
-pub async fn journal(State(svc): State<TransactionsService>, auth: Require<perm::JournalsManage>, Json(req): Json<JournalRequest>) -> Created<TransactionResponse> {
+pub async fn journal(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::JournalsManage>,
+    Json(req): Json<JournalRequest>,
+) -> Created<TransactionResponse> {
     Ok((StatusCode::CREATED, Json(svc.journal(&auth, req).await?)))
 }
 
-pub async fn transfer(State(svc): State<TransactionsService>, auth: Require<perm::JournalsManage>, Json(req): Json<TransferRequest>) -> Created<TransactionResponse> {
+pub async fn transfer(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::JournalsManage>,
+    Json(req): Json<TransferRequest>,
+) -> Created<TransactionResponse> {
     Ok((StatusCode::CREATED, Json(svc.transfer(&auth, req).await?)))
 }
 
@@ -80,7 +105,10 @@ pub async fn reverse(
     Path(id): Path<Uuid>,
     Json(req): Json<ReverseRequest>,
 ) -> Created<TransactionResponse> {
-    Ok((StatusCode::CREATED, Json(svc.reverse(&auth, id, req).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.reverse(&auth, id, req).await?),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -97,8 +125,15 @@ pub async fn list_reasons(
     Ok(Json(svc.list_reasons(&auth, f.include_inactive).await?))
 }
 
-pub async fn create_reason(State(svc): State<TransactionsService>, auth: Require<perm::JournalsManage>, Json(input): Json<ReasonTypeInput>) -> Created<ReasonTypeResponse> {
-    Ok((StatusCode::CREATED, Json(svc.create_reason(&auth, input).await?)))
+pub async fn create_reason(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::JournalsManage>,
+    Json(input): Json<ReasonTypeInput>,
+) -> Created<ReasonTypeResponse> {
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create_reason(&auth, input).await?),
+    ))
 }
 
 pub async fn update_reason(
@@ -110,8 +145,15 @@ pub async fn update_reason(
     Ok(Json(svc.update_reason(&auth, id, input).await?))
 }
 
-pub async fn create_remittance(State(svc): State<TransactionsService>, auth: Require<perm::PaymentsManage>, Json(req): Json<RemittanceRequest>) -> Created<RemittanceResponse> {
-    Ok((StatusCode::CREATED, Json(svc.create_remittance(&auth, req).await?)))
+pub async fn create_remittance(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::PaymentsManage>,
+    Json(req): Json<RemittanceRequest>,
+) -> Created<RemittanceResponse> {
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create_remittance(&auth, req).await?),
+    ))
 }
 
 pub async fn list_remittances(
@@ -122,7 +164,11 @@ pub async fn list_remittances(
     Ok(Json(svc.list_remittances(&auth, f).await?))
 }
 
-pub async fn get_remittance(State(svc): State<TransactionsService>, auth: Require<perm::BillingView>, Path(id): Path<Uuid>) -> AppResult<Json<RemittanceResponse>> {
+pub async fn get_remittance(
+    State(svc): State<TransactionsService>,
+    auth: Require<perm::BillingView>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<RemittanceResponse>> {
     Ok(Json(svc.get_remittance(&auth, id).await?))
 }
 
@@ -132,5 +178,8 @@ pub async fn allocate_remittance(
     Path(id): Path<Uuid>,
     Json(req): Json<AllocateRemittanceRequest>,
 ) -> Created<RemittanceResponse> {
-    Ok((StatusCode::CREATED, Json(svc.allocate_remittance(&auth, id, req).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.allocate_remittance(&auth, id, req).await?),
+    ))
 }

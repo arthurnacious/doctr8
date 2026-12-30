@@ -27,9 +27,15 @@ impl RangeQuery {
             return Err(AppError::validation("from must be on or before to"));
         }
         if (self.to - self.from).num_days() > MAX_RANGE_DAYS {
-            return Err(AppError::validation(format!("Date ranges are limited to {MAX_RANGE_DAYS} days")));
+            return Err(AppError::validation(format!(
+                "Date ranges are limited to {MAX_RANGE_DAYS} days"
+            )));
         }
-        Ok(Range { from: self.from, to: self.to, practitioner_id: self.practitioner_id })
+        Ok(Range {
+            from: self.from,
+            to: self.to,
+            practitioner_id: self.practitioner_id,
+        })
     }
 }
 
@@ -57,7 +63,12 @@ pub struct SeriesQuery {
 
 impl SeriesQuery {
     pub fn validate(self) -> AppResult<(Range, BucketSize)> {
-        let range = RangeQuery { from: self.from, to: self.to, practitioner_id: self.practitioner_id }.validate()?;
+        let range = RangeQuery {
+            from: self.from,
+            to: self.to,
+            practitioner_id: self.practitioner_id,
+        }
+        .validate()?;
         Ok((range, self.bucket))
     }
 }
@@ -85,7 +96,12 @@ pub struct KpiQuery {
 
 impl KpiQuery {
     pub fn validate(self) -> AppResult<(Range, CompareMode)> {
-        let range = RangeQuery { from: self.from, to: self.to, practitioner_id: self.practitioner_id }.validate()?;
+        let range = RangeQuery {
+            from: self.from,
+            to: self.to,
+            practitioner_id: self.practitioner_id,
+        }
+        .validate()?;
         Ok((range, self.compare))
     }
 }
@@ -107,8 +123,9 @@ impl CompareMode {
 fn shift_years(d: NaiveDate, years: i32) -> NaiveDate {
     let target_year = d.year() + years;
     // 29 February in a year that isn't a leap year the year after becomes 28 February.
-    NaiveDate::from_ymd_opt(target_year, d.month(), d.day())
-        .unwrap_or_else(|| NaiveDate::from_ymd_opt(target_year, d.month(), 28).expect("month is always valid"))
+    NaiveDate::from_ymd_opt(target_year, d.month(), d.day()).unwrap_or_else(|| {
+        NaiveDate::from_ymd_opt(target_year, d.month(), 28).expect("month is always valid")
+    })
 }
 
 #[derive(Deserialize)]
@@ -128,8 +145,16 @@ pub struct RejectionReasonsParams {
 
 impl RejectionReasonsQuery {
     pub fn validate(self) -> AppResult<RejectionReasonsParams> {
-        let range = RangeQuery { from: self.from, to: self.to, practitioner_id: self.practitioner_id }.validate()?;
-        Ok(RejectionReasonsParams { range, limit: self.limit.unwrap_or(10) })
+        let range = RangeQuery {
+            from: self.from,
+            to: self.to,
+            practitioner_id: self.practitioner_id,
+        }
+        .validate()?;
+        Ok(RejectionReasonsParams {
+            range,
+            limit: self.limit.unwrap_or(10),
+        })
     }
 }
 
@@ -219,7 +244,11 @@ pub struct PeriodInfo {
 /// percentage; `None` (no claims resolved, nothing billed) renders as 0.0
 /// rather than NaN, since a rate chart has nothing to divide by yet.
 pub fn rate_pct(numerator: i64, denominator: i64) -> f64 {
-    if denominator == 0 { 0.0 } else { (numerator as f64 / denominator as f64) * 100.0 }
+    if denominator == 0 {
+        0.0
+    } else {
+        (numerator as f64 / denominator as f64) * 100.0
+    }
 }
 
 #[derive(Serialize)]
@@ -309,9 +338,16 @@ pub struct TariffRevenueParams {
 
 impl TariffRevenueQuery {
     pub fn validate(self) -> AppResult<TariffRevenueParams> {
-        let range =
-            RangeQuery { from: self.from, to: self.to, practitioner_id: self.practitioner_id }.validate()?;
-        Ok(TariffRevenueParams { range, limit: self.limit.unwrap_or(10).clamp(1, 50) })
+        let range = RangeQuery {
+            from: self.from,
+            to: self.to,
+            practitioner_id: self.practitioner_id,
+        }
+        .validate()?;
+        Ok(TariffRevenueParams {
+            range,
+            limit: self.limit.unwrap_or(10).clamp(1, 50),
+        })
     }
 }
 
@@ -321,7 +357,9 @@ impl TariffRevenueQuery {
 /// 22 standard chapters.
 pub fn icd10_chapter(code: &str) -> (&'static str, &'static str) {
     let mut chars = code.chars();
-    let Some(letter) = chars.next() else { return ("0", "Other") };
+    let Some(letter) = chars.next() else {
+        return ("0", "Other");
+    };
     let digits: String = chars.take_while(char::is_ascii_digit).collect();
     let n: u32 = digits.parse().unwrap_or(0);
     match letter {
@@ -338,15 +376,30 @@ pub fn icd10_chapter(code: &str) -> (&'static str, &'static str) {
         'J' => ("X", "Diseases of the respiratory system"),
         'K' => ("XI", "Diseases of the digestive system"),
         'L' => ("XII", "Diseases of the skin and subcutaneous tissue"),
-        'M' => ("XIII", "Diseases of the musculoskeletal system and connective tissue"),
+        'M' => (
+            "XIII",
+            "Diseases of the musculoskeletal system and connective tissue",
+        ),
         'N' => ("XIV", "Diseases of the genitourinary system"),
         'O' => ("XV", "Pregnancy, childbirth and the puerperium"),
-        'P' => ("XVI", "Certain conditions originating in the perinatal period"),
-        'Q' => ("XVII", "Congenital malformations and chromosomal abnormalities"),
+        'P' => (
+            "XVI",
+            "Certain conditions originating in the perinatal period",
+        ),
+        'Q' => (
+            "XVII",
+            "Congenital malformations and chromosomal abnormalities",
+        ),
         'R' => ("XVIII", "Symptoms and signs not elsewhere classified"),
-        'S' | 'T' => ("XIX", "Injury, poisoning and certain other consequences of external causes"),
+        'S' | 'T' => (
+            "XIX",
+            "Injury, poisoning and certain other consequences of external causes",
+        ),
         'V' | 'W' | 'X' | 'Y' => ("XX", "External causes of morbidity and mortality"),
-        'Z' => ("XXI", "Factors influencing health status and contact with health services"),
+        'Z' => (
+            "XXI",
+            "Factors influencing health status and contact with health services",
+        ),
         'U' => ("XXII", "Codes for special purposes"),
         _ => ("0", "Other"),
     }
@@ -377,12 +430,19 @@ mod tests {
     #[test]
     fn same_period_last_year_handles_leap_day() {
         let leap_day = NaiveDate::from_ymd_opt(2028, 2, 29).unwrap();
-        assert_eq!(shift_years(leap_day, -1), NaiveDate::from_ymd_opt(2027, 2, 28).unwrap());
+        assert_eq!(
+            shift_years(leap_day, -1),
+            NaiveDate::from_ymd_opt(2027, 2, 28).unwrap()
+        );
     }
 
     #[test]
     fn range_rejects_backwards_dates() {
-        let q = RangeQuery { from: NaiveDate::from_ymd_opt(2026, 3, 10).unwrap(), to: NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(), practitioner_id: None };
+        let q = RangeQuery {
+            from: NaiveDate::from_ymd_opt(2026, 3, 10).unwrap(),
+            to: NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            practitioner_id: None,
+        };
         assert!(q.validate().is_err());
     }
 
@@ -407,14 +467,28 @@ mod tests {
         let mut t = MetricTotals::default();
         let d = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
         t.add_assign(&DayRow {
-            metric_date: d, billed_cents: 100, collected_scheme_cents: 10, collected_patient_cents: 20,
-            credit_notes_cents: 0, claims_submitted: 1, claims_accepted: 0, claims_rejected: 0,
-            new_patient_files: Some(2), new_dependants: None,
+            metric_date: d,
+            billed_cents: 100,
+            collected_scheme_cents: 10,
+            collected_patient_cents: 20,
+            credit_notes_cents: 0,
+            claims_submitted: 1,
+            claims_accepted: 0,
+            claims_rejected: 0,
+            new_patient_files: Some(2),
+            new_dependants: None,
         });
         t.add_assign(&DayRow {
-            metric_date: d, billed_cents: 50, collected_scheme_cents: 5, collected_patient_cents: 0,
-            credit_notes_cents: 0, claims_submitted: 0, claims_accepted: 1, claims_rejected: 0,
-            new_patient_files: Some(1), new_dependants: Some(3),
+            metric_date: d,
+            billed_cents: 50,
+            collected_scheme_cents: 5,
+            collected_patient_cents: 0,
+            credit_notes_cents: 0,
+            claims_submitted: 0,
+            claims_accepted: 1,
+            claims_rejected: 0,
+            new_patient_files: Some(1),
+            new_dependants: Some(3),
         });
         assert_eq!(t.billed_cents, 150);
         assert_eq!(t.collected_cents(), 35);

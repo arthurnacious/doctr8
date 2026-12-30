@@ -31,5 +31,8 @@ pub fn router() -> Router<AppState> {
         .route("/ledger/reports/collections", get(handler::collections))
         .route("/ledger/reports/outstanding", get(handler::outstanding))
         .route("/ledger/reports/adjustments", get(handler::adjustments))
-        .route("/ledger/closes", get(handler::list_closes).post(handler::close))
+        .route(
+            "/ledger/closes",
+            get(handler::list_closes).post(handler::close),
+        )
 }

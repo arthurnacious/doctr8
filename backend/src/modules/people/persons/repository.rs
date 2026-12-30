@@ -2,7 +2,9 @@ use chrono::NaiveDate;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{DuplicateCandidate, NewPerson, PersonFile, PersonResponse, PersonSummary, SearchTerms};
+use super::dto::{
+    DuplicateCandidate, NewPerson, PersonFile, PersonResponse, PersonSummary, SearchTerms,
+};
 
 const COLUMNS: &str = "id, title, first_name, last_name, preferred_name, date_of_birth, date_of_death, sex,
     id_type, id_number, id_country, email::text AS email, mobile, home_phone,
@@ -82,15 +84,25 @@ pub async fn replace(
     .await
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<PersonResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM persons WHERE tenant_id = $1 AND id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<PersonResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM persons WHERE tenant_id = $1 AND id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
-pub async fn exists(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn exists(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM persons WHERE tenant_id = $1 AND id = $2)")
         .bind(tenant_id)
         .bind(id)
@@ -142,7 +154,11 @@ pub async fn search(
     .await
 }
 
-pub async fn files(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid) -> Result<Vec<PersonFile>, sqlx::Error> {
+pub async fn files(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+) -> Result<Vec<PersonFile>, sqlx::Error> {
     sqlx::query_as(
         "SELECT pt.id AS patient_id, a.id AS account_id, a.account_no, pt.dependant_code,
                 a.status AS account_status, a.file_mode,
@@ -166,19 +182,28 @@ pub async fn files(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid) ->
 // Finding and merging duplicates
 // -----------------------------------------------------------------------------
 
-pub async fn find_locked(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<PersonResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM persons WHERE tenant_id = $1 AND id = $2 FOR UPDATE"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find_locked(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<PersonResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM persons WHERE tenant_id = $1 AND id = $2 FOR UPDATE"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
 const DUPLICATE_COLUMNS: &str = "p.id, p.title, p.first_name, p.last_name, p.preferred_name, p.date_of_birth, p.id_number,
     (SELECT count(*) FROM patients pt WHERE pt.tenant_id = p.tenant_id AND pt.person_id = p.id) AS files_count";
 
 /// People sharing a non-null ID number, grouped (adjacent) by that number.
-pub async fn duplicates_by_id_number(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<DuplicateCandidate>, sqlx::Error> {
+pub async fn duplicates_by_id_number(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<DuplicateCandidate>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {DUPLICATE_COLUMNS}
            FROM persons p
@@ -195,7 +220,10 @@ pub async fn duplicates_by_id_number(conn: &mut PgConnection, tenant_id: Uuid) -
 }
 
 /// People sharing a name and date of birth, grouped (adjacent) by that pair.
-pub async fn duplicates_by_name_and_dob(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<DuplicateCandidate>, sqlx::Error> {
+pub async fn duplicates_by_name_and_dob(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<DuplicateCandidate>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {DUPLICATE_COLUMNS}
            FROM persons p
@@ -213,7 +241,12 @@ pub async fn duplicates_by_name_and_dob(conn: &mut PgConnection, tenant_id: Uuid
 
 /// Repoint every live reference to `from` (patient rows, guaranteed
 /// accounts, memberships it's the main member of) onto `to`.
-pub async fn repoint(conn: &mut PgConnection, tenant_id: Uuid, from: Uuid, to: Uuid) -> Result<(), sqlx::Error> {
+pub async fn repoint(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    from: Uuid,
+    to: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE patients SET person_id = $3 WHERE tenant_id = $1 AND person_id = $2")
         .bind(tenant_id)
         .bind(from)
@@ -238,16 +271,23 @@ pub async fn repoint(conn: &mut PgConnection, tenant_id: Uuid, from: Uuid, to: U
         .bind(to)
         .execute(&mut *conn)
         .await?;
-    sqlx::query("UPDATE consent_records SET person_id = $3 WHERE tenant_id = $1 AND person_id = $2")
-        .bind(tenant_id)
-        .bind(from)
-        .bind(to)
-        .execute(conn)
-        .await?;
+    sqlx::query(
+        "UPDATE consent_records SET person_id = $3 WHERE tenant_id = $1 AND person_id = $2",
+    )
+    .bind(tenant_id)
+    .bind(from)
+    .bind(to)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
-pub async fn mark_merged(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, into: Uuid) -> Result<(), sqlx::Error> {
+pub async fn mark_merged(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    into: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE persons SET merged_into_person_id = $3 WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
@@ -281,9 +321,11 @@ pub async fn active_patient_ids_for_person(
     tenant_id: Uuid,
     person_id: Uuid,
 ) -> Result<Vec<Uuid>, sqlx::Error> {
-    sqlx::query_scalar("SELECT id FROM patients WHERE tenant_id = $1 AND person_id = $2 AND status = 'active'")
-        .bind(tenant_id)
-        .bind(person_id)
-        .fetch_all(conn)
-        .await
+    sqlx::query_scalar(
+        "SELECT id FROM patients WHERE tenant_id = $1 AND person_id = $2 AND status = 'active'",
+    )
+    .bind(tenant_id)
+    .bind(person_id)
+    .fetch_all(conn)
+    .await
 }

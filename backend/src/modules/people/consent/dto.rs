@@ -59,7 +59,11 @@ pub struct NewConsent {
 impl RecordConsentRequest {
     pub fn validate(self) -> AppResult<NewConsent> {
         let note = validation::optional_text("note", self.note.as_deref(), 500)?;
-        Ok(NewConsent { consent_type: self.consent_type.as_str(), status: self.status.as_str(), note })
+        Ok(NewConsent {
+            consent_type: self.consent_type.as_str(),
+            status: self.status.as_str(),
+            note,
+        })
     }
 }
 

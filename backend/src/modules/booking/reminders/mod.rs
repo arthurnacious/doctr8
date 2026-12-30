@@ -18,6 +18,12 @@ use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/reminder-settings", get(handler::list).post(handler::create))
-        .route("/reminder-settings/{id}", axum::routing::put(handler::update).delete(handler::delete))
+        .route(
+            "/reminder-settings",
+            get(handler::list).post(handler::create),
+        )
+        .route(
+            "/reminder-settings/{id}",
+            axum::routing::put(handler::update).delete(handler::delete),
+        )
 }

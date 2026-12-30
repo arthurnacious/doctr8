@@ -77,7 +77,10 @@ pub struct AllergyChanges {
 impl UpdateAllergyRequest {
     pub fn validate(self) -> AppResult<AllergyChanges> {
         Ok(AllergyChanges {
-            substance: self.substance.map(|s| validation::text("substance", &s, 200)).transpose()?,
+            substance: self
+                .substance
+                .map(|s| validation::text("substance", &s, 200))
+                .transpose()?,
             severity: self.severity,
             onset_date: self.onset_date,
             is_active: self.is_active,
@@ -117,9 +120,17 @@ mod tests {
 
     #[test]
     fn substance_is_required_and_trimmed() {
-        let input = AllergyInput { substance: "  Penicillin  ".into(), severity: Severity::Severe, onset_date: None };
+        let input = AllergyInput {
+            substance: "  Penicillin  ".into(),
+            severity: Severity::Severe,
+            onset_date: None,
+        };
         assert_eq!(input.validate().unwrap().substance, "Penicillin");
-        let blank = AllergyInput { substance: "   ".into(), severity: Severity::Mild, onset_date: None };
+        let blank = AllergyInput {
+            substance: "   ".into(),
+            severity: Severity::Mild,
+            onset_date: None,
+        };
         assert!(blank.validate().is_err());
     }
 }

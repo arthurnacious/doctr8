@@ -30,7 +30,10 @@ pub struct BankLine {
 }
 
 pub trait BankStatementSource: Send + Sync + 'static {
-    fn fetch(&self, unreconciled: &[TransactionAwaitingReconciliation]) -> impl std::future::Future<Output = anyhow::Result<Vec<BankLine>>> + Send;
+    fn fetch(
+        &self,
+        unreconciled: &[TransactionAwaitingReconciliation],
+    ) -> impl std::future::Future<Output = anyhow::Result<Vec<BankLine>>> + Send;
 }
 
 /// Echoes every transaction still waiting on reconciliation back as its own
@@ -43,7 +46,10 @@ pub trait BankStatementSource: Send + Sync + 'static {
 pub struct StubBankStatementSource;
 
 impl BankStatementSource for StubBankStatementSource {
-    async fn fetch(&self, unreconciled: &[TransactionAwaitingReconciliation]) -> anyhow::Result<Vec<BankLine>> {
+    async fn fetch(
+        &self,
+        unreconciled: &[TransactionAwaitingReconciliation],
+    ) -> anyhow::Result<Vec<BankLine>> {
         let mut lines: Vec<BankLine> = unreconciled
             .iter()
             .map(|t| BankLine {
@@ -53,7 +59,9 @@ impl BankStatementSource for StubBankStatementSource {
                 description: "Deposit".to_string(),
             })
             .collect();
-        let noise_date = unreconciled.first().map_or_else(|| chrono::Utc::now().date_naive(), |t| t.txn_date);
+        let noise_date = unreconciled
+            .first()
+            .map_or_else(|| chrono::Utc::now().date_naive(), |t| t.txn_date);
         lines.push(BankLine {
             txn_date: noise_date,
             amount_cents: 15000,
@@ -73,8 +81,18 @@ mod tests {
         let s = StubBankStatementSource;
         let date = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
         let input = vec![
-            TransactionAwaitingReconciliation { transaction_id: Uuid::nil(), txn_date: date, amount_cents: 5000, reference: Some("REF-1".into()) },
-            TransactionAwaitingReconciliation { transaction_id: Uuid::nil(), txn_date: date, amount_cents: 7000, reference: None },
+            TransactionAwaitingReconciliation {
+                transaction_id: Uuid::nil(),
+                txn_date: date,
+                amount_cents: 5000,
+                reference: Some("REF-1".into()),
+            },
+            TransactionAwaitingReconciliation {
+                transaction_id: Uuid::nil(),
+                txn_date: date,
+                amount_cents: 7000,
+                reference: None,
+            },
         ];
         let lines = s.fetch(&input).await.unwrap();
         assert_eq!(lines.len(), 3);

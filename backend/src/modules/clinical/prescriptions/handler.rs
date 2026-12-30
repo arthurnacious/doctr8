@@ -25,7 +25,10 @@ pub async fn add_item(
     Path(encounter_id): Path<Uuid>,
     Json(req): Json<AddItemRequest>,
 ) -> AppResult<(StatusCode, Json<PrescriptionResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.add_item(&auth, encounter_id, req).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.add_item(&auth, encounter_id, req).await?),
+    ))
 }
 
 pub async fn remove_item(

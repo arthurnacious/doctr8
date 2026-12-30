@@ -15,7 +15,9 @@ pub struct NewLocation {
 
 impl LocationInput {
     pub fn validate(self) -> AppResult<NewLocation> {
-        Ok(NewLocation { name: validation::text("name", &self.name, 100)? })
+        Ok(NewLocation {
+            name: validation::text("name", &self.name, 100)?,
+        })
     }
 }
 
@@ -35,7 +37,10 @@ pub struct LocationChanges {
 impl UpdateLocationRequest {
     pub fn validate(self) -> AppResult<LocationChanges> {
         Ok(LocationChanges {
-            name: self.name.map(|n| validation::text("name", &n, 100)).transpose()?,
+            name: self
+                .name
+                .map(|n| validation::text("name", &n, 100))
+                .transpose()?,
             is_active: self.is_active,
         })
     }
@@ -67,7 +72,9 @@ pub struct NewRoom {
 
 impl RoomInput {
     pub fn validate(self) -> AppResult<NewRoom> {
-        Ok(NewRoom { name: validation::text("name", &self.name, 100)? })
+        Ok(NewRoom {
+            name: validation::text("name", &self.name, 100)?,
+        })
     }
 }
 
@@ -87,7 +94,10 @@ pub struct RoomChanges {
 impl UpdateRoomRequest {
     pub fn validate(self) -> AppResult<RoomChanges> {
         Ok(RoomChanges {
-            name: self.name.map(|n| validation::text("name", &n, 100)).transpose()?,
+            name: self
+                .name
+                .map(|n| validation::text("name", &n, 100))
+                .transpose()?,
             is_active: self.is_active,
         })
     }

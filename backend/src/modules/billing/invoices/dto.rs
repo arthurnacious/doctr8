@@ -130,17 +130,34 @@ impl CreateInvoiceRequest {
             return Err(AppError::validation("invoice_date can't be in the future"));
         }
         if self.lines.is_empty() || self.lines.len() > MAX_LINES {
-            return Err(AppError::validation(format!("An invoice needs 1-{MAX_LINES} lines")));
+            return Err(AppError::validation(format!(
+                "An invoice needs 1-{MAX_LINES} lines"
+            )));
         }
-        if self.referring_provider_id.is_some_and(|r| r == self.treating_provider_id) {
-            return Err(AppError::validation("The referring provider can't be the treating provider"));
+        if self
+            .referring_provider_id
+            .is_some_and(|r| r == self.treating_provider_id)
+        {
+            return Err(AppError::validation(
+                "The referring provider can't be the treating provider",
+            ));
         }
-        let authorisation_number = match validation::optional_text("authorisation_number", self.authorisation_number.as_deref(), 60)? {
+        let authorisation_number = match validation::optional_text(
+            "authorisation_number",
+            self.authorisation_number.as_deref(),
+            60,
+        )? {
             None => None,
             Some(a) => {
                 let a: String = a.chars().filter(|c| !c.is_whitespace()).collect();
-                if a.len() > 40 || !a.chars().all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '-') {
-                    return Err(AppError::validation("authorisation_number must be up to 40 letters, digits, '/' or '-'"));
+                if a.len() > 40
+                    || !a
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '/' || c == '-')
+                {
+                    return Err(AppError::validation(
+                        "authorisation_number must be up to 40 letters, digits, '/' or '-'",
+                    ));
                 }
                 Some(a)
             }
@@ -149,7 +166,10 @@ impl CreateInvoiceRequest {
             .lines
             .into_iter()
             .enumerate()
-            .map(|(i, l)| l.validate(invoice_date).map_err(|e| prefixed(&format!("lines[{i}]"), e)))
+            .map(|(i, l)| {
+                l.validate(invoice_date)
+                    .map_err(|e| prefixed(&format!("lines[{i}]"), e))
+            })
             .collect::<AppResult<Vec<_>>>()?;
 
         let invoice = NewInvoice {
@@ -164,7 +184,9 @@ impl CreateInvoiceRequest {
         };
         let total = invoice.total_cents();
         if total <= 0 {
-            return Err(AppError::validation("An invoice total must be more than zero"));
+            return Err(AppError::validation(
+                "An invoice total must be more than zero",
+            ));
         }
         if total > MAX_AMOUNT_CENTS {
             return Err(AppError::validation("The invoice total is too large"));
@@ -177,16 +199,30 @@ impl LineInput {
     fn validate(self, invoice_date: NaiveDate) -> AppResult<NewLine> {
         let service_date = self.service_date.unwrap_or(invoice_date);
         if service_date > invoice_date {
-            return Err(AppError::validation("service_date can't be after the invoice date"));
+            return Err(AppError::validation(
+                "service_date can't be after the invoice date",
+            ));
         }
 
-        let item = match (self.tariff_code.as_deref().map(str::trim), self.nappi_code.as_deref().map(str::trim)) {
+        let item = match (
+            self.tariff_code.as_deref().map(str::trim),
+            self.nappi_code.as_deref().map(str::trim),
+        ) {
             (Some(t), None) if !t.is_empty() => {
                 let code = t.to_uppercase();
-                if !(4..=6).contains(&code.len()) || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
-                    return Err(AppError::validation("tariff_code must be 4-6 letters or digits"));
+                if !(4..=6).contains(&code.len())
+                    || !code.chars().all(|c| c.is_ascii_alphanumeric())
+                {
+                    return Err(AppError::validation(
+                        "tariff_code must be 4-6 letters or digits",
+                    ));
                 }
-                let code_set = self.code_set.as_deref().map(str::trim).unwrap_or(DEFAULT_CODE_SET).to_uppercase();
+                let code_set = self
+                    .code_set
+                    .as_deref()
+                    .map(str::trim)
+                    .unwrap_or(DEFAULT_CODE_SET)
+                    .to_uppercase();
                 LineItem::Tariff { code_set, code }
             }
             (None, Some(n)) if !n.is_empty() => {
@@ -195,26 +231,46 @@ impl LineInput {
                 }
                 LineItem::Nappi(n.to_owned())
             }
-            _ => return Err(AppError::validation("Give exactly one of tariff_code or nappi_code")),
+            _ => {
+                return Err(AppError::validation(
+                    "Give exactly one of tariff_code or nappi_code",
+                ));
+            }
         };
 
-        if self.quantity <= Decimal::ZERO || self.quantity > Decimal::from(9_999_999) || self.quantity.scale() > 3 {
-            return Err(AppError::validation("quantity must be more than 0, below 10 million, with at most 3 decimals"));
+        if self.quantity <= Decimal::ZERO
+            || self.quantity > Decimal::from(9_999_999)
+            || self.quantity.scale() > 3
+        {
+            return Err(AppError::validation(
+                "quantity must be more than 0, below 10 million, with at most 3 decimals",
+            ));
         }
         if !(0..=MAX_AMOUNT_CENTS).contains(&self.unit_price_cents) {
-            return Err(AppError::validation("unit_price_cents must be zero or more and within limits"));
+            return Err(AppError::validation(
+                "unit_price_cents must be zero or more and within limits",
+            ));
         }
         let amount_cents = match self.amount_cents {
             Some(a) => a,
-            None => line_amount(self.quantity, self.unit_price_cents).ok_or_else(|| AppError::validation("The line amount is too large"))?,
+            None => line_amount(self.quantity, self.unit_price_cents)
+                .ok_or_else(|| AppError::validation("The line amount is too large"))?,
         };
         if !(0..=MAX_AMOUNT_CENTS).contains(&amount_cents) {
-            return Err(AppError::validation("amount_cents must be zero or more and within limits"));
+            return Err(AppError::validation(
+                "amount_cents must be zero or more and within limits",
+            ));
         }
 
-        let icd10_codes: Vec<String> = self.icd10_codes.iter().map(|c| normalise_icd10(c)).collect();
+        let icd10_codes: Vec<String> = self
+            .icd10_codes
+            .iter()
+            .map(|c| normalise_icd10(c))
+            .collect();
         if icd10_codes.is_empty() || icd10_codes.len() > MAX_ICD10_PER_LINE {
-            return Err(AppError::validation(format!("icd10_codes needs 1-{MAX_ICD10_PER_LINE} codes")));
+            return Err(AppError::validation(format!(
+                "icd10_codes needs 1-{MAX_ICD10_PER_LINE} codes"
+            )));
         }
         if icd10_codes.iter().collect::<HashSet<_>>().len() != icd10_codes.len() {
             return Err(AppError::validation("icd10_codes contains a duplicate"));
@@ -222,9 +278,14 @@ impl LineInput {
 
         let modifiers: Vec<String> = self.modifiers.iter().map(|m| m.trim().to_owned()).collect();
         if modifiers.len() > MAX_MODIFIERS_PER_LINE {
-            return Err(AppError::validation(format!("At most {MAX_MODIFIERS_PER_LINE} modifiers per line")));
+            return Err(AppError::validation(format!(
+                "At most {MAX_MODIFIERS_PER_LINE} modifiers per line"
+            )));
         }
-        if modifiers.iter().any(|m| m.len() != 4 || !m.chars().all(|c| c.is_ascii_digit())) {
+        if modifiers
+            .iter()
+            .any(|m| m.len() != 4 || !m.chars().all(|c| c.is_ascii_digit()))
+        {
             return Err(AppError::validation("Modifiers are 4-digit codes"));
         }
         if modifiers.iter().collect::<HashSet<_>>().len() != modifiers.len() {
@@ -234,11 +295,19 @@ impl LineInput {
         Ok(NewLine {
             service_date,
             item,
-            description: validation::optional_text("description", self.description.as_deref(), 200)?,
+            description: validation::optional_text(
+                "description",
+                self.description.as_deref(),
+                200,
+            )?,
             quantity: self.quantity.normalize(),
             unit_price_cents: self.unit_price_cents,
             amount_cents,
-            place_of_service: self.place_of_service.as_deref().map(place_of_service).transpose()?,
+            place_of_service: self
+                .place_of_service
+                .as_deref()
+                .map(place_of_service)
+                .transpose()?,
             icd10_codes,
             modifiers,
             assistant_provider_id: self.assistant_provider_id,
@@ -272,21 +341,45 @@ pub struct CreditNoteRequest {
 }
 
 impl CreditNoteRequest {
-    pub fn validate(self, today: NaiveDate) -> AppResult<(NaiveDate, String, Vec<CreditLineInput>)> {
+    pub fn validate(
+        self,
+        today: NaiveDate,
+    ) -> AppResult<(NaiveDate, String, Vec<CreditLineInput>)> {
         let date = self.credit_date.unwrap_or(today);
         if date > today {
             return Err(AppError::validation("credit_date can't be in the future"));
         }
         if self.lines.is_empty() || self.lines.len() > MAX_LINES {
-            return Err(AppError::validation("A credit note needs at least one line"));
+            return Err(AppError::validation(
+                "A credit note needs at least one line",
+            ));
         }
-        if self.lines.iter().map(|l| l.invoice_line_id).collect::<HashSet<_>>().len() != self.lines.len() {
-            return Err(AppError::validation("Credit each line once per credit note"));
+        if self
+            .lines
+            .iter()
+            .map(|l| l.invoice_line_id)
+            .collect::<HashSet<_>>()
+            .len()
+            != self.lines.len()
+        {
+            return Err(AppError::validation(
+                "Credit each line once per credit note",
+            ));
         }
-        if self.lines.iter().any(|l| l.amount_cents.is_some_and(|a| a <= 0)) {
-            return Err(AppError::validation("Credit amounts must be more than zero"));
+        if self
+            .lines
+            .iter()
+            .any(|l| l.amount_cents.is_some_and(|a| a <= 0))
+        {
+            return Err(AppError::validation(
+                "Credit amounts must be more than zero",
+            ));
         }
-        Ok((date, validation::text("reason", &self.reason, 500)?, self.lines))
+        Ok((
+            date,
+            validation::text("reason", &self.reason, 500)?,
+            self.lines,
+        ))
     }
 }
 
@@ -509,7 +602,10 @@ impl InvoiceSearchRequest {
             status: self.status,
             claim_status: self.claim_status,
             page,
-            page_size: self.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE),
+            page_size: self
+                .page_size
+                .unwrap_or(DEFAULT_PAGE_SIZE)
+                .clamp(1, MAX_PAGE_SIZE),
         })
     }
 }
@@ -565,13 +661,18 @@ mod tests {
     }
 
     fn line(extra: Value) -> Value {
-        let mut l = json!({"tariff_code": "0190", "unit_price_cents": 52000, "icd10_codes": ["J06.9"]});
-        l.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let mut l =
+            json!({"tariff_code": "0190", "unit_price_cents": 52000, "icd10_codes": ["J06.9"]});
+        l.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
         l
     }
 
     fn validate(v: Value) -> AppResult<NewInvoice> {
-        serde_json::from_value::<CreateInvoiceRequest>(v).unwrap().validate(today())
+        serde_json::from_value::<CreateInvoiceRequest>(v)
+            .unwrap()
+            .validate(today())
     }
 
     fn err(v: Value) -> String {
@@ -580,15 +681,25 @@ mod tests {
 
     #[test]
     fn invoice_search_defaults_and_bounds() {
-        let s = |v: Value| serde_json::from_value::<InvoiceSearchRequest>(v).unwrap().validate();
+        let s = |v: Value| {
+            serde_json::from_value::<InvoiceSearchRequest>(v)
+                .unwrap()
+                .validate()
+        };
         let d = s(json!({})).unwrap();
         assert_eq!((d.page, d.page_size, d.offset()), (1, DEFAULT_PAGE_SIZE, 0));
-        let p = s(json!({"page": 3, "page_size": 1000, "status": "outstanding", "claim_status": "none"})).unwrap();
+        let p = s(
+            json!({"page": 3, "page_size": 1000, "status": "outstanding", "claim_status": "none"}),
+        )
+        .unwrap();
         assert_eq!((p.page_size, p.offset()), (MAX_PAGE_SIZE, 200));
         assert_eq!(p.status, Some(DueFilter::Outstanding));
         assert_eq!(p.claim_status.map(ClaimFilter::as_str), Some("none"));
         assert!(s(json!({"page": 0})).is_err());
-        assert!(s(json!({"from": "2026-02-01", "to": "2026-01-01"})).is_err(), "from after to");
+        assert!(
+            s(json!({"from": "2026-02-01", "to": "2026-01-01"})).is_err(),
+            "from after to"
+        );
         assert!(serde_json::from_value::<InvoiceSearchRequest>(json!({"status": "paid"})).is_err());
     }
 
@@ -598,32 +709,60 @@ mod tests {
         assert_eq!(i.invoice_date, today());
         let l = &i.lines[0];
         assert_eq!(l.service_date, today());
-        assert_eq!(l.item, LineItem::Tariff { code_set: "CCSA".into(), code: "0190".into() });
+        assert_eq!(
+            l.item,
+            LineItem::Tariff {
+                code_set: "CCSA".into(),
+                code: "0190".into()
+            }
+        );
         assert_eq!(l.quantity, Decimal::ONE);
         assert_eq!(l.amount_cents, 52000);
-        assert_eq!(l.place_of_service, None, "filled from the service centre later");
+        assert_eq!(
+            l.place_of_service, None,
+            "filled from the service centre later"
+        );
         assert_eq!(i.total_cents(), 52000);
     }
 
     #[test]
     fn line_amount_rounds_half_away_from_zero() {
-        assert_eq!(line_amount(Decimal::from_str("1.5").unwrap(), 333), Some(500)); // 499.5 → 500
-        assert_eq!(line_amount(Decimal::from_str("0.333").unwrap(), 100), Some(33));
+        assert_eq!(
+            line_amount(Decimal::from_str("1.5").unwrap(), 333),
+            Some(500)
+        ); // 499.5 → 500
+        assert_eq!(
+            line_amount(Decimal::from_str("0.333").unwrap(), 100),
+            Some(33)
+        );
         assert_eq!(line_amount(Decimal::from_str("2").unwrap(), 0), Some(0));
-        assert_eq!(line_amount(Decimal::MAX, i64::MAX), None, "overflow is detected, not a panic");
+        assert_eq!(
+            line_amount(Decimal::MAX, i64::MAX),
+            None,
+            "overflow is detected, not a panic"
+        );
     }
 
     #[test]
     fn quantity_accepts_strings_and_numbers() {
-        let a = validate(base(json!([line(json!({"quantity": "1.5", "unit_price_cents": 1000}))]))).unwrap();
-        let b = validate(base(json!([line(json!({"quantity": 1.5, "unit_price_cents": 1000}))]))).unwrap();
+        let a = validate(base(json!([line(
+            json!({"quantity": "1.5", "unit_price_cents": 1000})
+        )])))
+        .unwrap();
+        let b = validate(base(json!([line(
+            json!({"quantity": 1.5, "unit_price_cents": 1000})
+        )])))
+        .unwrap();
         assert_eq!(a.lines[0].amount_cents, 1500);
         assert_eq!(b.lines[0].amount_cents, 1500);
     }
 
     #[test]
     fn explicit_amount_overrides_calculation() {
-        let i = validate(base(json!([line(json!({"amount_cents": 39000, "modifiers": ["0018"]}))]))).unwrap();
+        let i = validate(base(json!([line(
+            json!({"amount_cents": 39000, "modifiers": ["0018"]})
+        )])))
+        .unwrap();
         assert_eq!(i.lines[0].amount_cents, 39000);
         assert_eq!(i.lines[0].modifiers, vec!["0018"]);
     }
@@ -638,17 +777,35 @@ mod tests {
     #[test]
     fn exactly_one_item_code() {
         assert!(err(base(json!([line(json!({"nappi_code": "716541"}))]))).contains("exactly one"));
-        assert!(err(base(json!([{"unit_price_cents": 1, "icd10_codes": ["J06.9"]}]))).contains("exactly one"));
+        assert!(
+            err(base(
+                json!([{"unit_price_cents": 1, "icd10_codes": ["J06.9"]}])
+            ))
+            .contains("exactly one")
+        );
         assert!(err(base(json!([line(json!({"tariff_code": "01"}))]))).contains("tariff_code"));
-        assert!(err(base(json!([{"nappi_code": "12345", "unit_price_cents": 1, "icd10_codes": ["J06.9"]}]))).contains("nappi_code"));
+        assert!(
+            err(base(
+                json!([{"nappi_code": "12345", "unit_price_cents": 1, "icd10_codes": ["J06.9"]}])
+            ))
+            .contains("nappi_code")
+        );
     }
 
     #[test]
     fn diagnoses_required_normalised_and_unique() {
         assert!(err(base(json!([line(json!({"icd10_codes": []}))]))).contains("icd10_codes"));
-        let i = validate(base(json!([line(json!({"icd10_codes": ["j069", "Z00.0"]}))]))).unwrap();
+        let i = validate(base(json!([line(
+            json!({"icd10_codes": ["j069", "Z00.0"]})
+        )])))
+        .unwrap();
         assert_eq!(i.lines[0].icd10_codes, vec!["J06.9", "Z00.0"]);
-        assert!(err(base(json!([line(json!({"icd10_codes": ["J06.9", "j069"]}))]))).contains("duplicate"));
+        assert!(
+            err(base(json!([line(
+                json!({"icd10_codes": ["J06.9", "j069"]})
+            )])))
+            .contains("duplicate")
+        );
         let many: Vec<String> = (0..13).map(|n| format!("A{:02}", n)).collect();
         assert!(validate(base(json!([line(json!({"icd10_codes": many}))]))).is_err());
     }
@@ -661,19 +818,28 @@ mod tests {
 
     #[test]
     fn dates() {
-        assert!(err(base(json!([line(json!({"service_date": "2026-11-08"}))]))).contains("after the invoice date"));
+        assert!(
+            err(base(json!([line(json!({"service_date": "2026-11-08"}))])))
+                .contains("after the invoice date")
+        );
         let mut v = base(json!([line(json!({}))]));
         v["invoice_date"] = json!("2026-11-08");
         assert!(err(v).contains("future"));
         let mut v = base(json!([line(json!({"service_date": "2026-11-01"}))]));
         v["invoice_date"] = json!("2026-11-02");
-        assert!(validate(v).is_ok(), "services before the invoice date are normal");
+        assert!(
+            validate(v).is_ok(),
+            "services before the invoice date are normal"
+        );
     }
 
     #[test]
     fn quantities_and_amounts_are_bounded() {
         for q in [json!(0), json!(-1), json!("0.0001"), json!(10_000_000)] {
-            assert!(validate(base(json!([line(json!({"quantity": q}))]))).is_err(), "{q}");
+            assert!(
+                validate(base(json!([line(json!({"quantity": q}))]))).is_err(),
+                "{q}"
+            );
         }
         assert!(validate(base(json!([line(json!({"unit_price_cents": -1}))]))).is_err());
         assert!(validate(base(json!([line(json!({"amount_cents": -1}))]))).is_err());
@@ -681,12 +847,17 @@ mod tests {
 
     #[test]
     fn zero_total_is_rejected() {
-        assert!(err(base(json!([line(json!({"unit_price_cents": 0}))]))).contains("more than zero"));
+        assert!(
+            err(base(json!([line(json!({"unit_price_cents": 0}))]))).contains("more than zero")
+        );
     }
 
     #[test]
     fn line_errors_name_the_line() {
-        let e = err(base(json!([line(json!({})), line(json!({"icd10_codes": []}))])));
+        let e = err(base(json!([
+            line(json!({})),
+            line(json!({"icd10_codes": []}))
+        ])));
         assert!(e.starts_with("lines[1]: "), "{e}");
     }
 
@@ -704,22 +875,34 @@ mod tests {
         assert!(err(v).contains("referring"));
         let mut v = base(json!([line(json!({}))]));
         v["authorisation_number"] = json!(" AUTH 123/45 ");
-        assert_eq!(validate(v).unwrap().authorisation_number.as_deref(), Some("AUTH123/45"));
+        assert_eq!(
+            validate(v).unwrap().authorisation_number.as_deref(),
+            Some("AUTH123/45")
+        );
         let mut v = base(json!([line(json!({}))]));
         v["authorisation_number"] = json!("bad#auth");
         assert!(validate(v).is_err());
     }
 
-
     #[test]
     fn credit_note_request_rules() {
-        let c = |v| serde_json::from_value::<CreditNoteRequest>(v).unwrap().validate(today());
+        let c = |v| {
+            serde_json::from_value::<CreditNoteRequest>(v)
+                .unwrap()
+                .validate(today())
+        };
         let l = Uuid::from_u128(1);
         assert!(c(json!({"reason": "billed twice", "lines": [{"invoice_line_id": l}]})).is_ok());
         assert!(c(json!({"reason": " ", "lines": [{"invoice_line_id": l}]})).is_err());
         assert!(c(json!({"reason": "x", "lines": []})).is_err());
-        assert!(c(json!({"reason": "x", "lines": [{"invoice_line_id": l}, {"invoice_line_id": l}]})).is_err());
-        assert!(c(json!({"reason": "x", "lines": [{"invoice_line_id": l, "amount_cents": 0}]})).is_err());
+        assert!(
+            c(json!({"reason": "x", "lines": [{"invoice_line_id": l}, {"invoice_line_id": l}]}))
+                .is_err()
+        );
+        assert!(
+            c(json!({"reason": "x", "lines": [{"invoice_line_id": l, "amount_cents": 0}]}))
+                .is_err()
+        );
         assert!(c(json!({"reason": "x", "credit_date": "2026-11-08", "lines": [{"invoice_line_id": l}]})).is_err());
     }
 }

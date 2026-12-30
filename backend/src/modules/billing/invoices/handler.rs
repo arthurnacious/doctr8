@@ -6,7 +6,10 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{CreateInvoiceRequest, CreditNoteRequest, InvoiceListItem, InvoicePage, InvoiceResponse, InvoiceSearchRequest},
+    dto::{
+        CreateInvoiceRequest, CreditNoteRequest, InvoiceListItem, InvoicePage, InvoiceResponse,
+        InvoiceSearchRequest,
+    },
     service::InvoicesService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -19,7 +22,11 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(svc.create(&auth, req).await?)))
 }
 
-pub async fn get(State(svc): State<InvoicesService>, auth: Require<perm::BillingView>, Path(id): Path<Uuid>) -> AppResult<Json<InvoiceResponse>> {
+pub async fn get(
+    State(svc): State<InvoicesService>,
+    auth: Require<perm::BillingView>,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<InvoiceResponse>> {
     Ok(Json(svc.get(&auth, id).await?))
 }
 

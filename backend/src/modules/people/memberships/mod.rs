@@ -17,5 +17,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/medical-schemes", get(handler::schemes))
         .route("/medical-aid-memberships", post(handler::create))
-        .route("/medical-aid-memberships/{id}", get(handler::get).patch(handler::update))
+        .route(
+            "/medical-aid-memberships/{id}",
+            get(handler::get).patch(handler::update),
+        )
 }

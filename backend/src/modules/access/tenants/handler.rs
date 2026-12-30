@@ -4,12 +4,7 @@ use super::{
     dto::{CreateTenantRequest, PracticeSummary, TenantResponse, UpdateTenantRequest},
     service::TenantsService,
 };
-use crate::common::{
-    auth::AuthUser,
-    error::AppResult,
-    guard::Require,
-    permission::perm,
-};
+use crate::common::{auth::AuthUser, error::AppResult, guard::Require, permission::perm};
 
 pub async fn create(
     State(svc): State<TenantsService>,

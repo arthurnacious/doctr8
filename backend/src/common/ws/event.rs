@@ -102,7 +102,14 @@ pub struct Event {
 
 impl Event {
     pub fn new(tenant_id: Uuid, kind: EventKind, id: Uuid) -> Self {
-        Self { tenant_id, kind, id, account_id: None, invoice_id: None, status: None }
+        Self {
+            tenant_id,
+            kind,
+            id,
+            account_id: None,
+            invoice_id: None,
+            status: None,
+        }
     }
 
     pub fn account(mut self, account_id: Uuid) -> Self {
@@ -131,8 +138,14 @@ mod tests {
 
     #[test]
     fn wire_names() {
-        assert_eq!(serde_json::to_value(EventKind::ClaimStatusChanged).unwrap(), "claim.status_changed");
-        assert_eq!(serde_json::to_value(EventKind::AccountBalanceChanged).unwrap(), "account.balance_changed");
+        assert_eq!(
+            serde_json::to_value(EventKind::ClaimStatusChanged).unwrap(),
+            "claim.status_changed"
+        );
+        assert_eq!(
+            serde_json::to_value(EventKind::AccountBalanceChanged).unwrap(),
+            "account.balance_changed"
+        );
         for k in EventKind::ALL {
             let name = serde_json::to_value(k).unwrap();
             assert_eq!(serde_json::from_value::<EventKind>(name).unwrap(), *k);
@@ -141,7 +154,11 @@ mod tests {
 
     #[test]
     fn optional_fields_are_omitted() {
-        let e = Event::new(Uuid::nil(), EventKind::RemittanceReceived, Uuid::from_u128(1));
+        let e = Event::new(
+            Uuid::nil(),
+            EventKind::RemittanceReceived,
+            Uuid::from_u128(1),
+        );
         let v = serde_json::to_value(&e).unwrap();
         assert!(v.get("account_id").is_none() && v.get("status").is_none());
         assert_eq!(serde_json::from_value::<Event>(v).unwrap(), e);
@@ -149,33 +166,64 @@ mod tests {
 
     #[test]
     fn builders() {
-        let e = Event::new(Uuid::nil(), EventKind::ClaimStatusChanged, Uuid::from_u128(1))
-            .account(Uuid::from_u128(2))
-            .invoice(Uuid::from_u128(3))
-            .status("paid");
-        assert_eq!((e.account_id, e.invoice_id, e.status.as_deref()), (Some(Uuid::from_u128(2)), Some(Uuid::from_u128(3)), Some("paid")));
+        let e = Event::new(
+            Uuid::nil(),
+            EventKind::ClaimStatusChanged,
+            Uuid::from_u128(1),
+        )
+        .account(Uuid::from_u128(2))
+        .invoice(Uuid::from_u128(3))
+        .status("paid");
+        assert_eq!(
+            (e.account_id, e.invoice_id, e.status.as_deref()),
+            (
+                Some(Uuid::from_u128(2)),
+                Some(Uuid::from_u128(3)),
+                Some("paid")
+            )
+        );
         let b = Event::balance_changed(Uuid::nil(), Uuid::from_u128(9));
-        assert_eq!((b.id, b.account_id), (Uuid::from_u128(9), Some(Uuid::from_u128(9))));
+        assert_eq!(
+            (b.id, b.account_id),
+            (Uuid::from_u128(9), Some(Uuid::from_u128(9)))
+        );
     }
 
     #[test]
     fn audiences() {
         assert!(EventKind::ClaimStatusChanged.tenant_wide());
-        assert!(!EventKind::AccountBalanceChanged.tenant_wide(), "balances only go to open account screens");
+        assert!(
+            !EventKind::AccountBalanceChanged.tenant_wide(),
+            "balances only go to open account screens"
+        );
         assert!(!EventKind::InvoiceCreated.tenant_wide());
         for k in EventKind::ALL {
             let expected = match *k {
-                EventKind::PatientFileChanged | EventKind::EncounterStatusChanged => Permission::PatientsView,
+                EventKind::PatientFileChanged | EventKind::EncounterStatusChanged => {
+                    Permission::PatientsView
+                }
                 EventKind::DashboardChanged => Permission::ReportsView,
                 EventKind::AppointmentChanged => Permission::DiaryView,
                 _ => Permission::BillingView,
             };
             assert_eq!(k.required_permission(), expected, "{k:?}");
         }
-        assert!(EventKind::PatientFileChanged.tenant_wide(), "patient lists refresh too");
-        assert!(EventKind::DashboardChanged.tenant_wide(), "every open dashboard refetches");
-        assert!(EventKind::EncounterStatusChanged.tenant_wide(), "diary screens refresh too");
-        assert!(EventKind::AppointmentChanged.tenant_wide(), "every open diary refreshes too");
+        assert!(
+            EventKind::PatientFileChanged.tenant_wide(),
+            "patient lists refresh too"
+        );
+        assert!(
+            EventKind::DashboardChanged.tenant_wide(),
+            "every open dashboard refetches"
+        );
+        assert!(
+            EventKind::EncounterStatusChanged.tenant_wide(),
+            "diary screens refresh too"
+        );
+        assert!(
+            EventKind::AppointmentChanged.tenant_wide(),
+            "every open diary refreshes too"
+        );
     }
 
     #[test]

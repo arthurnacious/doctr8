@@ -11,8 +11,13 @@ use axum::{Router, routing::get};
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/appointment-types", get(handler::list).post(handler::create)).route(
-        "/appointment-types/{id}",
-        axum::routing::put(handler::update),
-    )
+    Router::new()
+        .route(
+            "/appointment-types",
+            get(handler::list).post(handler::create),
+        )
+        .route(
+            "/appointment-types/{id}",
+            axum::routing::put(handler::update),
+        )
 }

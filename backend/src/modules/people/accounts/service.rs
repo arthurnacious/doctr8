@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        AccountResponse, AddPatientRequest, MedicalAidRef, MembershipHistoryEntry, NewPatientPerson, PersonRef,
-        UpdateAccountRequest,
+        AccountResponse, AddPatientRequest, MedicalAidRef, MembershipHistoryEntry,
+        NewPatientPerson, PersonRef, UpdateAccountRequest,
     },
     repository::{self as repo, AccountRow},
 };
@@ -47,7 +47,12 @@ impl AccountsService {
     /// Change who pays, the medical aid, or open/closed status. The resulting
     /// file must still satisfy its file-mode rules (e.g. switching medical aid
     /// changes who the 00 patient must be).
-    pub async fn update(&self, actor: &TenantUser, id: Uuid, mut req: UpdateAccountRequest) -> AppResult<AccountResponse> {
+    pub async fn update(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        mut req: UpdateAccountRequest,
+    ) -> AppResult<AccountResponse> {
         req.check()?;
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
@@ -55,28 +60,55 @@ impl AccountsService {
 
         if let Some(m) = req.new_membership.take() {
             let new = m.validate(account.principal())?;
-            let created = memberships::service::create_membership(&mut tx, t, &new, actor.user_id).await?;
+            let created =
+                memberships::service::create_membership(&mut tx, t, &new, actor.user_id).await?;
             req.membership_id = Some(Some(created));
         }
 
         if let Some(g) = req.guarantor_person_id {
             persons::service::ensure_exists(&mut tx, t, g).await?;
         }
-        let guarantor = req.guarantor_person_id.unwrap_or(account.guarantor_person_id);
+        let guarantor = req
+            .guarantor_person_id
+            .unwrap_or(account.guarantor_person_id);
         let main_member = match req.membership_id {
             None => account.main_member_person_id,
             Some(None) => None,
-            Some(Some(m)) => Some(memberships::service::load(&mut tx, t, m).await?.main_member_person_id),
+            Some(Some(m)) => Some(
+                memberships::service::load(&mut tx, t, m)
+                    .await?
+                    .main_member_person_id,
+            ),
         };
         let principal = main_member.unwrap_or(guarantor);
 
         let slots = current_slots(&mut tx, t, id).await?;
-        check_file_rules(FileMode::from_db(&account.file_mode)?, principal, &slots, false)?;
+        check_file_rules(
+            FileMode::from_db(&account.file_mode)?,
+            principal,
+            &slots,
+            false,
+        )?;
 
-        repo::update(&mut tx, t, id, req.guarantor_person_id, req.membership_id, req.status.map(|s| s.as_str()))
-            .await?;
+        repo::update(
+            &mut tx,
+            t,
+            id,
+            req.guarantor_person_id,
+            req.membership_id,
+            req.status.map(|s| s.as_str()),
+        )
+        .await?;
         if let Some(new_membership_id) = req.membership_id {
-            apply_membership_change(&mut tx, t, actor.user_id, id, new_membership_id, req.effective_date).await?;
+            apply_membership_change(
+                &mut tx,
+                t,
+                actor.user_id,
+                id,
+                new_membership_id,
+                req.effective_date,
+            )
+            .await?;
         }
         announce_files(&mut tx, &self.bus, t, [id]).await?;
         let updated = load_account(&mut tx, t, id).await?;
@@ -90,15 +122,22 @@ impl AccountsService {
     /// this only works while no other account shares it — if one does, the
     /// swap could leave that other file's 00 out of step with the
     /// membership, which isn't supported here.
-    pub async fn change_main_member(&self, actor: &TenantUser, id: Uuid, new_main_member: Uuid) -> AppResult<AccountResponse> {
+    pub async fn change_main_member(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        new_main_member: Uuid,
+    ) -> AppResult<AccountResponse> {
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let account = find_locked(&mut tx, t, id).await?;
-        let membership_id = account
-            .membership_id
-            .ok_or_else(|| AppError::validation("This file is private: there is no main member to change"))?;
+        let membership_id = account.membership_id.ok_or_else(|| {
+            AppError::validation("This file is private: there is no main member to change")
+        })?;
         if account.main_member_person_id == Some(new_main_member) {
-            return Err(AppError::validation("That person is already the main member"));
+            return Err(AppError::validation(
+                "That person is already the main member",
+            ));
         }
         let sharing = repo::using_membership(&mut tx, t, membership_id).await?;
         if sharing.len() > 1 {
@@ -114,7 +153,10 @@ impl AccountsService {
             .ok_or_else(|| AppError::validation("That person isn't on this file"))?
             .dependant_code
             .clone();
-        let old_main = slots.iter().find(|s| s.dependant_code == MAIN_MEMBER).map(|s| s.person_id);
+        let old_main = slots
+            .iter()
+            .find(|s| s.dependant_code == MAIN_MEMBER)
+            .map(|s| s.person_id);
 
         if let Some(old_main) = old_main {
             // patients_dependant_code_uq isn't deferred, so the two can't
@@ -124,16 +166,33 @@ impl AccountsService {
             let temp_code = (1..=99)
                 .map(|n| format!("{n:02}"))
                 .find(|c| !slots.iter().any(|s| &s.dependant_code == c))
-                .ok_or_else(|| AppError::validation("No free dependant code is available to use while swapping"))?;
-            patients::repository::update_code_for_person(&mut tx, t, id, new_main_member, &temp_code).await?;
-            patients::repository::update_code_for_person(&mut tx, t, id, old_main, &new_main_code).await?;
+                .ok_or_else(|| {
+                    AppError::validation(
+                        "No free dependant code is available to use while swapping",
+                    )
+                })?;
+            patients::repository::update_code_for_person(
+                &mut tx,
+                t,
+                id,
+                new_main_member,
+                &temp_code,
+            )
+            .await?;
+            patients::repository::update_code_for_person(&mut tx, t, id, old_main, &new_main_code)
+                .await?;
         }
-        patients::repository::update_code_for_person(&mut tx, t, id, new_main_member, MAIN_MEMBER).await?;
+        patients::repository::update_code_for_person(&mut tx, t, id, new_main_member, MAIN_MEMBER)
+            .await?;
         memberships::repository::update(
             &mut tx,
             t,
             membership_id,
-            &memberships::dto::MembershipChanges { plan_id: None, membership_number: None, main_member_person_id: Some(new_main_member) },
+            &memberships::dto::MembershipChanges {
+                plan_id: None,
+                membership_number: None,
+                main_member_person_id: Some(new_main_member),
+            },
         )
         .await?;
         audit::record(
@@ -154,7 +213,11 @@ impl AccountsService {
     }
 
     /// Every medical aid this account has had, newest first.
-    pub async fn membership_history(&self, actor: &TenantUser, id: Uuid) -> AppResult<Vec<MembershipHistoryEntry>> {
+    pub async fn membership_history(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+    ) -> AppResult<Vec<MembershipHistoryEntry>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         find(&mut tx, actor.tenant_id, id).await?; // 404 if the account doesn't exist
         let history = repo::membership_history(&mut tx, actor.tenant_id, id).await?;
@@ -166,30 +229,54 @@ impl AccountsService {
     /// Only family-per-file accounts accept more than one patient. A new
     /// person is created in the same transaction, so a rejected add leaves
     /// nothing behind.
-    pub async fn add_patient(&self, actor: &TenantUser, id: Uuid, req: AddPatientRequest) -> AppResult<AccountResponse> {
+    pub async fn add_patient(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        req: AddPatientRequest,
+    ) -> AppResult<AccountResponse> {
         let (person, code) = req.validate(Utc::now().date_naive())?;
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let account = find_locked(&mut tx, t, id).await?;
         if account.status != "open" {
-            return Err(AppError::Conflict("Patients can't be added to a closed account".into()));
+            return Err(AppError::Conflict(
+                "Patients can't be added to a closed account".into(),
+            ));
         }
         let person_id = match person {
             NewPatientPerson::Existing(p) => {
                 persons::service::ensure_exists(&mut tx, t, p).await?;
                 p
             }
-            NewPatientPerson::New(p) => persons::service::insert_person(&mut tx, t, &p, actor.user_id).await?.id,
+            NewPatientPerson::New(p) => {
+                persons::service::insert_person(&mut tx, t, &p, actor.user_id)
+                    .await?
+                    .id
+            }
         };
 
         let mut slots = current_slots(&mut tx, t, id).await?;
         let principal = account.principal();
         let code = match code {
             Some(c) => c,
-            None => default_dependant_code(person_id, principal, account.membership_id.is_some(), &slots)?,
+            None => default_dependant_code(
+                person_id,
+                principal,
+                account.membership_id.is_some(),
+                &slots,
+            )?,
         };
-        slots.push(Slot { person_id, dependant_code: code.clone() });
-        check_file_rules(FileMode::from_db(&account.file_mode)?, principal, &slots, true)?;
+        slots.push(Slot {
+            person_id,
+            dependant_code: code.clone(),
+        });
+        check_file_rules(
+            FileMode::from_db(&account.file_mode)?,
+            principal,
+            &slots,
+            true,
+        )?;
 
         patients::repository::insert(&mut tx, t, person_id, id, &code, actor.user_id).await?;
         announce_files(&mut tx, &self.bus, t, [id]).await?;
@@ -220,7 +307,12 @@ pub const MAIN_MEMBER: &str = "00";
 /// * patient-per-file / new-debtor-per-visit: exactly one patient.
 /// * family-per-file: exactly one 00 patient plus any dependants.
 /// * new-debtor-per-visit: no adding patients to an existing account.
-pub fn check_file_rules(mode: FileMode, principal: Uuid, slots: &[Slot], adding_to_existing: bool) -> AppResult<()> {
+pub fn check_file_rules(
+    mode: FileMode,
+    principal: Uuid,
+    slots: &[Slot],
+    adding_to_existing: bool,
+) -> AppResult<()> {
     if slots.is_empty() {
         return Err(AppError::validation("A file needs at least one patient"));
     }
@@ -234,10 +326,14 @@ pub fn check_file_rules(mode: FileMode, principal: Uuid, slots: &[Slot], adding_
     let mut codes = HashSet::new();
     for s in slots {
         if !persons.insert(s.person_id) {
-            return Err(AppError::validation("The same person can't be a patient twice on one account"));
+            return Err(AppError::validation(
+                "The same person can't be a patient twice on one account",
+            ));
         }
         if !codes.insert(s.dependant_code.as_str()) {
-            return Err(AppError::validation("Each patient on an account needs a different dependant code"));
+            return Err(AppError::validation(
+                "Each patient on an account needs a different dependant code",
+            ));
         }
         let is_main_code = s.dependant_code == MAIN_MEMBER;
         let is_principal = s.person_id == principal;
@@ -247,15 +343,19 @@ pub fn check_file_rules(mode: FileMode, principal: Uuid, slots: &[Slot], adding_
             ));
         }
         if is_principal && !is_main_code {
-            return Err(AppError::validation("The principal member must have dependant code 00"));
+            return Err(AppError::validation(
+                "The principal member must have dependant code 00",
+            ));
         }
     }
 
     match mode {
-        FileMode::PatientPerFile | FileMode::DebtorPerVisit if slots.len() > 1 => Err(AppError::Conflict(format!(
-            "This account was opened in {} mode and can have only one patient",
-            mode.label()
-        ))),
+        FileMode::PatientPerFile | FileMode::DebtorPerVisit if slots.len() > 1 => {
+            Err(AppError::Conflict(format!(
+                "This account was opened in {} mode and can have only one patient",
+                mode.label()
+            )))
+        }
         FileMode::FamilyPerFile if !codes.contains(MAIN_MEMBER) => Err(AppError::validation(
             "A family file must include the main member (dependant code 00) as a patient",
         )),
@@ -264,7 +364,12 @@ pub fn check_file_rules(mode: FileMode, principal: Uuid, slots: &[Slot], adding_
 }
 
 /// Dependant code to use when the caller didn't give one.
-pub fn default_dependant_code(person_id: Uuid, principal: Uuid, has_medical_aid: bool, taken: &[Slot]) -> AppResult<String> {
+pub fn default_dependant_code(
+    person_id: Uuid,
+    principal: Uuid,
+    has_medical_aid: bool,
+    taken: &[Slot],
+) -> AppResult<String> {
     if person_id == principal {
         return Ok(MAIN_MEMBER.into());
     }
@@ -294,7 +399,11 @@ pub async fn announce_files(
     let mut seen = HashSet::new();
     for id in account_ids {
         if seen.insert(id) {
-            bus.publish(conn, &Event::new(tenant_id, EventKind::PatientFileChanged, id).account(id)).await?;
+            bus.publish(
+                conn,
+                &Event::new(tenant_id, EventKind::PatientFileChanged, id).account(id),
+            )
+            .await?;
         }
     }
     Ok(())
@@ -319,17 +428,24 @@ async fn apply_membership_change(
     if let Some((_, old_valid_from)) = current
         && valid_from < old_valid_from
     {
-        return Err(AppError::validation("The new medical aid's start date can't be before the current one's"));
+        return Err(AppError::validation(
+            "The new medical aid's start date can't be before the current one's",
+        ));
     }
     if let Some((_, old_valid_from)) = current {
         // Contiguous with the new period, except when both start the same
         // day (a same-day correction), where the old period just ends that
         // day too rather than being given a negative length.
-        let valid_to = if valid_from > old_valid_from { valid_from.pred_opt().unwrap_or(old_valid_from) } else { old_valid_from };
+        let valid_to = if valid_from > old_valid_from {
+            valid_from.pred_opt().unwrap_or(old_valid_from)
+        } else {
+            old_valid_from
+        };
         repo::close_current_membership_period(conn, tenant_id, account_id, valid_to).await?;
     }
     if let Some(mid) = new_membership_id {
-        repo::start_membership_period(conn, tenant_id, account_id, mid, valid_from, actor_user_id).await?;
+        repo::start_membership_period(conn, tenant_id, account_id, mid, valid_from, actor_user_id)
+            .await?;
     }
     audit::record(
         conn,
@@ -358,37 +474,77 @@ pub async fn open_initial_membership_period(
     account_id: Uuid,
     membership_id: Uuid,
 ) -> AppResult<()> {
-    repo::start_membership_period(conn, tenant_id, account_id, membership_id, Utc::now().date_naive(), actor_user_id)
-        .await?;
+    repo::start_membership_period(
+        conn,
+        tenant_id,
+        account_id,
+        membership_id,
+        Utc::now().date_naive(),
+        actor_user_id,
+    )
+    .await?;
     Ok(())
 }
 
 async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> AppResult<AccountRow> {
-    repo::find(conn, tenant_id, id).await?.ok_or(AppError::NotFound("account"))
+    repo::find(conn, tenant_id, id)
+        .await?
+        .ok_or(AppError::NotFound("account"))
 }
 
-pub async fn find_locked(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> AppResult<AccountRow> {
+pub async fn find_locked(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> AppResult<AccountRow> {
     if !repo::lock(conn, tenant_id, id).await? {
         return Err(AppError::NotFound("account"));
     }
     find(conn, tenant_id, id).await
 }
 
-pub async fn current_slots(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> AppResult<Vec<Slot>> {
+pub async fn current_slots(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> AppResult<Vec<Slot>> {
     Ok(repo::patients(conn, tenant_id, account_id)
         .await?
         .into_iter()
-        .map(|p| Slot { person_id: p.person_id, dependant_code: p.dependant_code })
+        .map(|p| Slot {
+            person_id: p.person_id,
+            dependant_code: p.dependant_code,
+        })
         .collect())
 }
 
-pub async fn load_account(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> AppResult<AccountResponse> {
+pub async fn load_account(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> AppResult<AccountResponse> {
     let row = find(conn, tenant_id, id).await?;
     let patients = repo::patients(conn, tenant_id, id).await?;
-    let medical_aid = match (row.membership_id, row.scheme_name, row.plan_name, row.membership_number, row.main_member_person_id) {
-        (Some(membership_id), Some(scheme_name), Some(plan_name), Some(membership_number), Some(main)) => {
-            Some(MedicalAidRef { membership_id, scheme_name, plan_name, membership_number, main_member_person_id: main })
-        }
+    let medical_aid = match (
+        row.membership_id,
+        row.scheme_name,
+        row.plan_name,
+        row.membership_number,
+        row.main_member_person_id,
+    ) {
+        (
+            Some(membership_id),
+            Some(scheme_name),
+            Some(plan_name),
+            Some(membership_number),
+            Some(main),
+        ) => Some(MedicalAidRef {
+            membership_id,
+            scheme_name,
+            plan_name,
+            membership_number,
+            main_member_person_id: main,
+        }),
         _ => None,
     };
     Ok(AccountResponse {
@@ -417,7 +573,10 @@ mod tests {
     }
 
     fn slot(person: u128, code: &str) -> Slot {
-        Slot { person_id: id(person), dependant_code: code.into() }
+        Slot {
+            person_id: id(person),
+            dependant_code: code.into(),
+        }
     }
 
     const P: u128 = 1; // principal
@@ -439,7 +598,15 @@ mod tests {
     #[test]
     fn family_needs_exactly_one_main_member() {
         let m = FileMode::FamilyPerFile;
-        assert!(check_file_rules(m, id(P), &[slot(P, "00"), slot(2, "01"), slot(3, "02")], false).is_ok());
+        assert!(
+            check_file_rules(
+                m,
+                id(P),
+                &[slot(P, "00"), slot(2, "01"), slot(3, "02")],
+                false
+            )
+            .is_ok()
+        );
         assert!(check_file_rules(m, id(P), &[slot(2, "01")], false).is_err());
     }
 
@@ -453,22 +620,52 @@ mod tests {
     #[test]
     fn no_duplicates() {
         let m = FileMode::FamilyPerFile;
-        assert!(check_file_rules(m, id(P), &[slot(P, "00"), slot(2, "01"), slot(3, "01")], false).is_err());
-        assert!(check_file_rules(m, id(P), &[slot(P, "00"), slot(2, "01"), slot(2, "02")], false).is_err());
+        assert!(
+            check_file_rules(
+                m,
+                id(P),
+                &[slot(P, "00"), slot(2, "01"), slot(3, "01")],
+                false
+            )
+            .is_err()
+        );
+        assert!(
+            check_file_rules(
+                m,
+                id(P),
+                &[slot(P, "00"), slot(2, "01"), slot(2, "02")],
+                false
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn debtor_per_visit_never_adds_to_existing() {
         assert!(check_file_rules(FileMode::DebtorPerVisit, id(P), &[slot(2, "01")], true).is_err());
-        assert!(check_file_rules(FileMode::FamilyPerFile, id(P), &[slot(P, "00"), slot(2, "01")], true).is_ok());
+        assert!(
+            check_file_rules(
+                FileMode::FamilyPerFile,
+                id(P),
+                &[slot(P, "00"), slot(2, "01")],
+                true
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn default_codes() {
-        assert_eq!(default_dependant_code(id(P), id(P), true, &[]).unwrap(), "00");
+        assert_eq!(
+            default_dependant_code(id(P), id(P), true, &[]).unwrap(),
+            "00"
+        );
         assert!(default_dependant_code(id(2), id(P), true, &[]).is_err());
         let taken = [slot(P, "00"), slot(2, "01")];
-        assert_eq!(default_dependant_code(id(3), id(P), false, &taken).unwrap(), "02");
+        assert_eq!(
+            default_dependant_code(id(3), id(P), false, &taken).unwrap(),
+            "02"
+        );
     }
 }
 
@@ -478,7 +675,11 @@ mod tests {
 mod rule_matrix {
     use super::*;
 
-    const ALL_MODES: [FileMode; 3] = [FileMode::PatientPerFile, FileMode::FamilyPerFile, FileMode::DebtorPerVisit];
+    const ALL_MODES: [FileMode; 3] = [
+        FileMode::PatientPerFile,
+        FileMode::FamilyPerFile,
+        FileMode::DebtorPerVisit,
+    ];
     const PRINCIPAL: u128 = 1;
 
     fn id(n: u128) -> Uuid {
@@ -486,7 +687,12 @@ mod rule_matrix {
     }
 
     fn slots(spec: &[(u128, &str)]) -> Vec<Slot> {
-        spec.iter().map(|(p, c)| Slot { person_id: id(*p), dependant_code: (*c).into() }).collect()
+        spec.iter()
+            .map(|(p, c)| Slot {
+                person_id: id(*p),
+                dependant_code: (*c).into(),
+            })
+            .collect()
     }
 
     fn ok(mode: FileMode, spec: &[(u128, &str)], adding: bool) -> bool {
@@ -526,15 +732,32 @@ mod rule_matrix {
     fn code_00_belongs_to_the_principal_in_every_mode() {
         for m in ALL_MODES {
             assert!(!ok(m, &[(2, "00")], false), "non-principal as 00 in {m:?}");
-            assert!(!ok(m, &[(PRINCIPAL, "03")], false), "principal not 00 in {m:?}");
+            assert!(
+                !ok(m, &[(PRINCIPAL, "03")], false),
+                "principal not 00 in {m:?}"
+            );
         }
     }
 
     #[test]
     fn adding_to_existing_accounts() {
-        assert!(ok(FileMode::FamilyPerFile, &[(PRINCIPAL, "00"), (2, "01")], true));
-        assert!(!ok(FileMode::PatientPerFile, &[(PRINCIPAL, "00"), (2, "01")], true), "second patient");
-        assert!(!ok(FileMode::DebtorPerVisit, &[(PRINCIPAL, "00")], true), "never add to a visit account");
+        assert!(ok(
+            FileMode::FamilyPerFile,
+            &[(PRINCIPAL, "00"), (2, "01")],
+            true
+        ));
+        assert!(
+            !ok(
+                FileMode::PatientPerFile,
+                &[(PRINCIPAL, "00"), (2, "01")],
+                true
+            ),
+            "second patient"
+        );
+        assert!(
+            !ok(FileMode::DebtorPerVisit, &[(PRINCIPAL, "00")], true),
+            "never add to a visit account"
+        );
     }
 
     #[test]
@@ -553,25 +776,55 @@ mod rule_matrix {
 
     #[test]
     fn error_kinds_guide_the_client() {
-        let conflict = check_file_rules(FileMode::PatientPerFile, id(PRINCIPAL), &slots(&[(PRINCIPAL, "00"), (2, "01")]), false);
-        assert!(matches!(conflict, Err(AppError::Conflict(ref m)) if m.contains("patient per file")));
-        let visit = check_file_rules(FileMode::DebtorPerVisit, id(PRINCIPAL), &slots(&[(2, "01")]), true);
-        assert!(matches!(visit, Err(AppError::Conflict(ref m)) if m.contains("new account for each visit")));
-        let family = check_file_rules(FileMode::FamilyPerFile, id(PRINCIPAL), &slots(&[(2, "01")]), false);
+        let conflict = check_file_rules(
+            FileMode::PatientPerFile,
+            id(PRINCIPAL),
+            &slots(&[(PRINCIPAL, "00"), (2, "01")]),
+            false,
+        );
+        assert!(
+            matches!(conflict, Err(AppError::Conflict(ref m)) if m.contains("patient per file"))
+        );
+        let visit = check_file_rules(
+            FileMode::DebtorPerVisit,
+            id(PRINCIPAL),
+            &slots(&[(2, "01")]),
+            true,
+        );
+        assert!(
+            matches!(visit, Err(AppError::Conflict(ref m)) if m.contains("new account for each visit"))
+        );
+        let family = check_file_rules(
+            FileMode::FamilyPerFile,
+            id(PRINCIPAL),
+            &slots(&[(2, "01")]),
+            false,
+        );
         assert!(matches!(family, Err(AppError::Validation(ref m)) if m.contains("main member")));
     }
 
     #[test]
     fn default_codes_fill_gaps_and_run_out() {
         let taken = slots(&[(PRINCIPAL, "00"), (2, "02"), (3, "03")]);
-        assert_eq!(default_dependant_code(id(9), id(PRINCIPAL), false, &taken).unwrap(), "01");
-        let full: Vec<Slot> = (0..=99).map(|n| Slot { person_id: id(100 + n), dependant_code: format!("{n:02}") }).collect();
+        assert_eq!(
+            default_dependant_code(id(9), id(PRINCIPAL), false, &taken).unwrap(),
+            "01"
+        );
+        let full: Vec<Slot> = (0..=99)
+            .map(|n| Slot {
+                person_id: id(100 + n),
+                dependant_code: format!("{n:02}"),
+            })
+            .collect();
         assert!(default_dependant_code(id(9), id(PRINCIPAL), false, &full).is_err());
     }
 
     #[test]
     fn principal_defaults_to_00_even_on_medical_aid() {
-        assert_eq!(default_dependant_code(id(PRINCIPAL), id(PRINCIPAL), true, &[]).unwrap(), MAIN_MEMBER);
+        assert_eq!(
+            default_dependant_code(id(PRINCIPAL), id(PRINCIPAL), true, &[]).unwrap(),
+            MAIN_MEMBER
+        );
     }
 
     #[test]
@@ -593,6 +846,10 @@ mod rule_matrix {
             updated_at: chrono::Utc::now(),
         };
         assert_eq!(row(None).principal(), id(2), "private: guarantor");
-        assert_eq!(row(Some(id(3))).principal(), id(3), "medical aid: main member");
+        assert_eq!(
+            row(Some(id(3))).principal(),
+            id(3),
+            "medical aid: main member"
+        );
     }
 }

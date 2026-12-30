@@ -127,7 +127,9 @@ impl NewAccountMembership {
 impl UpdateAccountRequest {
     pub fn check(&self) -> AppResult<()> {
         if self.new_membership.is_some() && self.membership_id.is_some() {
-            return Err(AppError::validation("Send membership_id or new_membership, not both"));
+            return Err(AppError::validation(
+                "Send membership_id or new_membership, not both",
+            ));
         }
         Ok(())
     }
@@ -162,15 +164,24 @@ pub enum NewPatientPerson {
 
 impl AddPatientRequest {
     pub fn validated_code(&self) -> AppResult<Option<String>> {
-        self.dependant_code.as_deref().map(validation::dependant_code).transpose()
+        self.dependant_code
+            .as_deref()
+            .map(validation::dependant_code)
+            .transpose()
     }
 
     pub fn validate(self, today: NaiveDate) -> AppResult<(NewPatientPerson, Option<String>)> {
         let code = self.validated_code()?;
         let person = match (self.person_id, self.person) {
             (Some(id), None) => NewPatientPerson::Existing(id),
-            (None, Some(p)) => NewPatientPerson::New(Box::new(p.validate(today).map_err(|e| prefixed("person", e))?)),
-            _ => return Err(AppError::validation("Send person_id or person, exactly one")),
+            (None, Some(p)) => NewPatientPerson::New(Box::new(
+                p.validate(today).map_err(|e| prefixed("person", e))?,
+            )),
+            _ => {
+                return Err(AppError::validation(
+                    "Send person_id or person, exactly one",
+                ));
+            }
         };
         Ok((person, code))
     }
@@ -193,8 +204,15 @@ mod tests {
     fn update_membership_absent_null_value() {
         let u = |v| serde_json::from_value::<UpdateAccountRequest>(v).unwrap();
         assert!(u(json!({})).membership_id.is_none());
-        assert_eq!(u(json!({"membership_id": null})).membership_id, Some(None), "null = make private");
-        assert_eq!(u(json!({"membership_id": Uuid::from_u128(5)})).membership_id, Some(Some(Uuid::from_u128(5))));
+        assert_eq!(
+            u(json!({"membership_id": null})).membership_id,
+            Some(None),
+            "null = make private"
+        );
+        assert_eq!(
+            u(json!({"membership_id": Uuid::from_u128(5)})).membership_id,
+            Some(Some(Uuid::from_u128(5)))
+        );
     }
 
     #[test]
@@ -202,7 +220,9 @@ mod tests {
         let u: UpdateAccountRequest = serde_json::from_value(json!({"status": "closed"})).unwrap();
         assert_eq!(u.status.map(AccountStatus::as_str), Some("closed"));
         assert_eq!(AccountStatus::Open.as_str(), "open");
-        assert!(serde_json::from_value::<UpdateAccountRequest>(json!({"status": "deleted"})).is_err());
+        assert!(
+            serde_json::from_value::<UpdateAccountRequest>(json!({"status": "deleted"})).is_err()
+        );
     }
 
     fn today() -> NaiveDate {
@@ -211,24 +231,37 @@ mod tests {
 
     #[test]
     fn add_patient_takes_exactly_one_person() {
-        let r = |v| serde_json::from_value::<AddPatientRequest>(v).unwrap().validate(today());
-        assert!(matches!(r(json!({"person_id": Uuid::nil()})), Ok((NewPatientPerson::Existing(_), None))));
+        let r = |v| {
+            serde_json::from_value::<AddPatientRequest>(v)
+                .unwrap()
+                .validate(today())
+        };
+        assert!(matches!(
+            r(json!({"person_id": Uuid::nil()})),
+            Ok((NewPatientPerson::Existing(_), None))
+        ));
         assert!(matches!(
             r(json!({"person": {"first_name": "Kid", "last_name": "Dube"}, "dependant_code": "02"})),
             Ok((NewPatientPerson::New(_), Some(ref c))) if c == "02"
         ));
         assert!(r(json!({})).is_err(), "neither");
-        assert!(r(json!({"person_id": Uuid::nil(), "person": {"first_name": "A", "last_name": "B"}})).is_err(), "both");
+        assert!(
+            r(json!({"person_id": Uuid::nil(), "person": {"first_name": "A", "last_name": "B"}}))
+                .is_err(),
+            "both"
+        );
     }
 
     #[test]
     fn add_patient_new_person_errors_name_the_field() {
-        let e = serde_json::from_value::<AddPatientRequest>(json!({"person": {"first_name": "", "last_name": "B"}}))
-            .unwrap()
-            .validate(today())
-            .err()
-            .unwrap()
-            .to_string();
+        let e = serde_json::from_value::<AddPatientRequest>(
+            json!({"person": {"first_name": "", "last_name": "B"}}),
+        )
+        .unwrap()
+        .validate(today())
+        .err()
+        .unwrap()
+        .to_string();
         assert!(e.contains("person: "), "{e}");
     }
 
@@ -237,16 +270,42 @@ mod tests {
         let u = |v| serde_json::from_value::<UpdateAccountRequest>(v).unwrap();
         let m = json!({"scheme_id": Uuid::from_u128(1), "plan_id": Uuid::from_u128(2), "membership_number": " ab 12 "});
         assert!(u(json!({"new_membership": m})).check().is_ok());
-        assert!(u(json!({"new_membership": m, "membership_id": null})).check().is_err());
-        let n = u(json!({"new_membership": m})).new_membership.unwrap().validate(Uuid::from_u128(3)).unwrap();
-        assert_eq!((n.membership_number.as_str(), n.main_member_person_id), ("AB12", Uuid::from_u128(3)));
+        assert!(
+            u(json!({"new_membership": m, "membership_id": null}))
+                .check()
+                .is_err()
+        );
+        let n = u(json!({"new_membership": m}))
+            .new_membership
+            .unwrap()
+            .validate(Uuid::from_u128(3))
+            .unwrap();
+        assert_eq!(
+            (n.membership_number.as_str(), n.main_member_person_id),
+            ("AB12", Uuid::from_u128(3))
+        );
     }
 
     #[test]
     fn add_patient_code_validation() {
         let r = |v| serde_json::from_value::<AddPatientRequest>(v).unwrap();
-        assert_eq!(r(json!({"person_id": Uuid::nil()})).validated_code().unwrap(), None);
-        assert_eq!(r(json!({"person_id": Uuid::nil(), "dependant_code": "03"})).validated_code().unwrap().as_deref(), Some("03"));
-        assert!(r(json!({"person_id": Uuid::nil(), "dependant_code": "3"})).validated_code().is_err());
+        assert_eq!(
+            r(json!({"person_id": Uuid::nil()}))
+                .validated_code()
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            r(json!({"person_id": Uuid::nil(), "dependant_code": "03"}))
+                .validated_code()
+                .unwrap()
+                .as_deref(),
+            Some("03")
+        );
+        assert!(
+            r(json!({"person_id": Uuid::nil(), "dependant_code": "3"}))
+                .validated_code()
+                .is_err()
+        );
     }
 }

@@ -9,22 +9,38 @@ const SELECT_SETTING: &str = "
       FROM reminder_settings
 ";
 
-pub async fn list_settings(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<ReminderSettingResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{SELECT_SETTING} WHERE tenant_id = $1 ORDER BY lead_minutes, channel"))
-        .bind(tenant_id)
-        .fetch_all(conn)
-        .await
+pub async fn list_settings(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<ReminderSettingResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{SELECT_SETTING} WHERE tenant_id = $1 ORDER BY lead_minutes, channel"
+    ))
+    .bind(tenant_id)
+    .fetch_all(conn)
+    .await
 }
 
-pub async fn find_setting(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<ReminderSettingResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{SELECT_SETTING} WHERE tenant_id = $1 AND id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find_setting(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<ReminderSettingResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{SELECT_SETTING} WHERE tenant_id = $1 AND id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
-pub async fn insert_setting(conn: &mut PgConnection, tenant_id: Uuid, new: &NewReminderSetting, by: Uuid) -> Result<ReminderSettingResponse, sqlx::Error> {
+pub async fn insert_setting(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    new: &NewReminderSetting,
+    by: Uuid,
+) -> Result<ReminderSettingResponse, sqlx::Error> {
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO reminder_settings (tenant_id, channel, lead_minutes, created_by)
          VALUES ($1, $2, $3, $4) RETURNING id",
@@ -35,10 +51,17 @@ pub async fn insert_setting(conn: &mut PgConnection, tenant_id: Uuid, new: &NewR
     .bind(by)
     .fetch_one(&mut *conn)
     .await?;
-    Ok(find_setting(conn, tenant_id, id).await?.expect("just inserted"))
+    Ok(find_setting(conn, tenant_id, id)
+        .await?
+        .expect("just inserted"))
 }
 
-pub async fn set_setting_active(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, is_active: bool) -> Result<Option<ReminderSettingResponse>, sqlx::Error> {
+pub async fn set_setting_active(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    is_active: bool,
+) -> Result<Option<ReminderSettingResponse>, sqlx::Error> {
     sqlx::query("UPDATE reminder_settings SET is_active = $3 WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
@@ -48,8 +71,16 @@ pub async fn set_setting_active(conn: &mut PgConnection, tenant_id: Uuid, id: Uu
     find_setting(conn, tenant_id, id).await
 }
 
-pub async fn delete_setting(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("DELETE FROM reminder_settings WHERE tenant_id = $1 AND id = $2").bind(tenant_id).bind(id).execute(conn).await?;
+pub async fn delete_setting(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM reminder_settings WHERE tenant_id = $1 AND id = $2")
+        .bind(tenant_id)
+        .bind(id)
+        .execute(conn)
+        .await?;
     Ok(result.rows_affected() > 0)
 }
 
@@ -58,7 +89,10 @@ pub struct ActiveSetting {
     pub lead_minutes: i32,
 }
 
-pub async fn active_settings(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<ActiveSetting>, sqlx::Error> {
+pub async fn active_settings(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<ActiveSetting>, sqlx::Error> {
     sqlx::query_as!(
         ActiveSetting,
         "SELECT channel, lead_minutes FROM reminder_settings WHERE tenant_id = $1 AND is_active",
@@ -70,7 +104,11 @@ pub async fn active_settings(conn: &mut PgConnection, tenant_id: Uuid) -> Result
 
 /// Drops any reminders not yet sent for this appointment, so a reschedule
 /// or cancellation starts from a clean slate.
-pub async fn delete_pending(conn: &mut PgConnection, tenant_id: Uuid, appointment_id: Uuid) -> Result<(), sqlx::Error> {
+pub async fn delete_pending(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    appointment_id: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM appointment_reminders WHERE tenant_id = $1 AND appointment_id = $2 AND status = 'pending'")
         .bind(tenant_id)
         .bind(appointment_id)
@@ -79,7 +117,12 @@ pub async fn delete_pending(conn: &mut PgConnection, tenant_id: Uuid, appointmen
     Ok(())
 }
 
-pub async fn skip_pending(conn: &mut PgConnection, tenant_id: Uuid, appointment_id: Uuid, reason: &str) -> Result<(), sqlx::Error> {
+pub async fn skip_pending(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    appointment_id: Uuid,
+    reason: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE appointment_reminders SET status = 'skipped', skip_reason = $3
          WHERE tenant_id = $1 AND appointment_id = $2 AND status = 'pending'",
@@ -92,7 +135,13 @@ pub async fn skip_pending(conn: &mut PgConnection, tenant_id: Uuid, appointment_
     Ok(())
 }
 
-pub async fn insert_reminder(conn: &mut PgConnection, tenant_id: Uuid, appointment_id: Uuid, channel: &str, send_at: DateTime<Utc>) -> Result<(), sqlx::Error> {
+pub async fn insert_reminder(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    appointment_id: Uuid,
+    channel: &str,
+    send_at: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO appointment_reminders (tenant_id, appointment_id, channel, send_at)
          VALUES ($1, $2, $3, $4)",
@@ -115,7 +164,12 @@ pub struct DueReminder {
 /// Reminders due now, re-checked against the appointment and patient so a
 /// cancellation or a patient recorded as deceased after scheduling still
 /// suppresses them. Locked and skipped so two dispatch ticks never race.
-pub async fn due_reminders(conn: &mut PgConnection, tenant_id: Uuid, now: DateTime<Utc>, limit: i64) -> Result<Vec<DueReminder>, sqlx::Error> {
+pub async fn due_reminders(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    now: DateTime<Utc>,
+    limit: i64,
+) -> Result<Vec<DueReminder>, sqlx::Error> {
     sqlx::query_as!(
         DueReminder,
         r#"
@@ -141,12 +195,25 @@ pub async fn due_reminders(conn: &mut PgConnection, tenant_id: Uuid, now: DateTi
 }
 
 pub async fn mark_sent(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE appointment_reminders SET status = 'sent', sent_at = now() WHERE id = $1").bind(id).execute(conn).await?;
+    sqlx::query("UPDATE appointment_reminders SET status = 'sent', sent_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 
-pub async fn mark_failed(conn: &mut PgConnection, id: Uuid, reason: &str) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE appointment_reminders SET status = 'failed', skip_reason = $2 WHERE id = $1").bind(id).bind(reason).execute(conn).await?;
+pub async fn mark_failed(
+    conn: &mut PgConnection,
+    id: Uuid,
+    reason: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE appointment_reminders SET status = 'failed', skip_reason = $2 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(reason)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -154,5 +221,7 @@ pub async fn mark_failed(conn: &mut PgConnection, id: Uuid, reason: &str) -> Res
 /// dispatch loop's connection has no RLS scope of its own, and `tenants`
 /// has no policy for an unscoped read.
 pub async fn all_tenant_ids(conn: &mut PgConnection) -> Result<Vec<Uuid>, sqlx::Error> {
-    sqlx::query_scalar("SELECT * FROM app.all_tenant_ids()").fetch_all(conn).await
+    sqlx::query_scalar("SELECT * FROM app.all_tenant_ids()")
+        .fetch_all(conn)
+        .await
 }

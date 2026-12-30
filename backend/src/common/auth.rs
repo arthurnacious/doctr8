@@ -11,12 +11,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use crate::common::{
-    db::Scope,
-    error::AppError,
-    jwt::JwtKeys,
-    permission::Permission,
-};
+use crate::common::{db::Scope, error::AppError, jwt::JwtKeys, permission::Permission};
 
 #[derive(Debug, Clone)]
 pub struct AuthUser {
@@ -28,7 +23,10 @@ pub struct AuthUser {
 
 impl AuthUser {
     pub fn scope(&self) -> Scope {
-        Scope { user_id: Some(self.user_id), tenant_id: self.tenant_id }
+        Scope {
+            user_id: Some(self.user_id),
+            tenant_id: self.tenant_id,
+        }
     }
 }
 
@@ -57,7 +55,11 @@ where
             user_id: claims.sub,
             session_id: claims.sid,
             tenant_id: claims.tid,
-            permissions: claims.perms.iter().filter_map(|k| Permission::from_key(k)).collect(),
+            permissions: claims
+                .perms
+                .iter()
+                .filter_map(|k| Permission::from_key(k))
+                .collect(),
         };
         parts.extensions.insert(user.clone());
         Ok(user)
@@ -129,8 +131,18 @@ mod tests {
     #[tokio::test]
     async fn missing_or_malformed_header_is_unauthorized() {
         let good = token(None, &[]);
-        for header in [None, Some(""), Some("Basic dXNlcjpwYXNz"), Some(good.as_str()), Some("Bearer "), Some("bearer x")] {
-            assert!(matches!(auth_user(header).await, Err(AppError::Unauthorized)), "{header:?}");
+        for header in [
+            None,
+            Some(""),
+            Some("Basic dXNlcjpwYXNz"),
+            Some(good.as_str()),
+            Some("Bearer "),
+            Some("bearer x"),
+        ] {
+            assert!(
+                matches!(auth_user(header).await, Err(AppError::Unauthorized)),
+                "{header:?}"
+            );
         }
     }
 
@@ -149,7 +161,9 @@ mod tests {
     #[tokio::test]
     async fn unknown_permission_keys_in_token_are_ignored() {
         // A token issued before a permission was removed from the code.
-        let mut claims = keys().verify(&token(Some(TENANT), &[Permission::RolesView])).unwrap();
+        let mut claims = keys()
+            .verify(&token(Some(TENANT), &[Permission::RolesView]))
+            .unwrap();
         claims.perms.push("legacy.removed".into());
         let forged = jsonwebtoken::encode(
             &jsonwebtoken::Header::default(),
@@ -175,9 +189,15 @@ mod tests {
     #[tokio::test]
     async fn tenant_user_requires_a_selected_practice() {
         let no_practice = format!("Bearer {}", token(None, Permission::ALL));
-        assert!(matches!(tenant_user(Some(&no_practice)).await, Err(AppError::Forbidden(_))));
+        assert!(matches!(
+            tenant_user(Some(&no_practice)).await,
+            Err(AppError::Forbidden(_))
+        ));
 
-        let with_practice = format!("Bearer {}", token(Some(TENANT), &[Permission::PatientsView]));
+        let with_practice = format!(
+            "Bearer {}",
+            token(Some(TENANT), &[Permission::PatientsView])
+        );
         let user = tenant_user(Some(&with_practice)).await.unwrap();
         assert_eq!(user.tenant_id, TENANT);
         assert!(user.has(Permission::PatientsView));
@@ -188,6 +208,9 @@ mod tests {
 
     #[tokio::test]
     async fn tenant_user_without_token_is_unauthorized_not_forbidden() {
-        assert!(matches!(tenant_user(None).await, Err(AppError::Unauthorized)));
+        assert!(matches!(
+            tenant_user(None).await,
+            Err(AppError::Unauthorized)
+        ));
     }
 }

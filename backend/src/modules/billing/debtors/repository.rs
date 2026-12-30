@@ -31,7 +31,11 @@ pub struct OpenEntryRow {
 /// Practice-wide (no pagination): the service aggregates, filters and
 /// paginates in memory, since the ageing bucket and other filters apply
 /// after grouping by account.
-pub async fn open_entries(conn: &mut PgConnection, tenant_id: Uuid, as_of: NaiveDate) -> Result<Vec<OpenEntryRow>, sqlx::Error> {
+pub async fn open_entries(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    as_of: NaiveDate,
+) -> Result<Vec<OpenEntryRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT a.id AS account_id, a.account_no,
                 gp.first_name AS guarantor_first_name, gp.last_name AS guarantor_last_name,
@@ -55,7 +59,10 @@ pub async fn open_entries(conn: &mut PgConnection, tenant_id: Uuid, as_of: Naive
 }
 
 /// The most recent payment (scheme or patient) posted against each account.
-pub async fn last_payment_dates(conn: &mut PgConnection, tenant_id: Uuid) -> Result<HashMap<Uuid, NaiveDate>, sqlx::Error> {
+pub async fn last_payment_dates(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<HashMap<Uuid, NaiveDate>, sqlx::Error> {
     let rows: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
         "SELECT account_id, max(txn_date) AS last_payment_date
            FROM transactions
@@ -68,14 +75,21 @@ pub async fn last_payment_dates(conn: &mut PgConnection, tenant_id: Uuid) -> Res
     Ok(rows.into_iter().collect())
 }
 
-pub async fn write_off_threshold_cents(conn: &mut PgConnection, tenant_id: Uuid) -> Result<i64, sqlx::Error> {
+pub async fn write_off_threshold_cents(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT small_balance_write_off_threshold_cents FROM tenants WHERE id = $1")
         .bind(tenant_id)
         .fetch_one(conn)
         .await
 }
 
-pub async fn touch_last_statement_at(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> Result<(), sqlx::Error> {
+pub async fn touch_last_statement_at(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE accounts SET last_statement_at = now() WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(account_id)
@@ -84,7 +98,11 @@ pub async fn touch_last_statement_at(conn: &mut PgConnection, tenant_id: Uuid, a
     Ok(())
 }
 
-pub async fn member_exists(conn: &mut PgConnection, tenant_id: Uuid, user_id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn member_exists(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    user_id: Uuid,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND status = 'active')")
         .bind(tenant_id)
         .bind(user_id)
@@ -125,15 +143,25 @@ pub async fn insert_followup(
     .await
 }
 
-pub async fn find_followup(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<FollowUpResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{FOLLOW_UP_SELECT} WHERE f.tenant_id = $1 AND f.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find_followup(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<FollowUpResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{FOLLOW_UP_SELECT} WHERE f.tenant_id = $1 AND f.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
-pub async fn list_followups_for_account(conn: &mut PgConnection, tenant_id: Uuid, account_id: Uuid) -> Result<Vec<FollowUpResponse>, sqlx::Error> {
+pub async fn list_followups_for_account(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<Vec<FollowUpResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "{FOLLOW_UP_SELECT} WHERE f.tenant_id = $1 AND f.account_id = $2 ORDER BY f.status, f.next_action_date"
     ))
@@ -146,7 +174,12 @@ pub async fn list_followups_for_account(conn: &mut PgConnection, tenant_id: Uuid
 /// Open follow-ups due today or earlier, for one assignee (or unassigned,
 /// when `assigned_to` is `None` — every open follow-up, for an owner/admin
 /// view of the whole queue).
-pub async fn due_followups(conn: &mut PgConnection, tenant_id: Uuid, as_of: NaiveDate, assigned_to: Option<Uuid>) -> Result<Vec<FollowUpResponse>, sqlx::Error> {
+pub async fn due_followups(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    as_of: NaiveDate,
+    assigned_to: Option<Uuid>,
+) -> Result<Vec<FollowUpResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "{FOLLOW_UP_SELECT}
           WHERE f.tenant_id = $1 AND f.status = 'open' AND f.next_action_date <= $2
@@ -160,7 +193,11 @@ pub async fn due_followups(conn: &mut PgConnection, tenant_id: Uuid, as_of: Naiv
     .await
 }
 
-pub async fn mark_followup_done(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<u64, sqlx::Error> {
+pub async fn mark_followup_done(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<u64, sqlx::Error> {
     let r = sqlx::query(
         "UPDATE account_followups SET status = 'done', done_at = now()
           WHERE tenant_id = $1 AND id = $2 AND status = 'open'",

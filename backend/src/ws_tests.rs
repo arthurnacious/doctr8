@@ -30,7 +30,9 @@ const ACCOUNT: Uuid = Uuid::from_u128(0xACC0);
 
 async fn server() -> (String, EventBus) {
     let bus = EventBus::new();
-    let pool = PgPoolOptions::new().connect_lazy(&config().database_url).unwrap();
+    let pool = PgPoolOptions::new()
+        .connect_lazy(&config().database_url)
+        .unwrap();
     let app = modules::router().with_state(AppState::with_events(pool, config(), bus.clone()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -54,7 +56,9 @@ async fn next(c: &mut Client, wait: Duration) -> Option<serde_json::Value> {
 }
 
 async fn expect(c: &mut Client) -> serde_json::Value {
-    next(c, Duration::from_secs(2)).await.expect("expected a message")
+    next(c, Duration::from_secs(2))
+        .await
+        .expect("expected a message")
 }
 
 async fn nothing(c: &mut Client) {
@@ -82,7 +86,9 @@ async fn settle(bus: &EventBus, tenants: usize) {
 }
 
 fn claim_event(tenant: Uuid) -> Event {
-    Event::new(tenant, EventKind::ClaimStatusChanged, Uuid::from_u128(1)).account(ACCOUNT).status("accepted")
+    Event::new(tenant, EventKind::ClaimStatusChanged, Uuid::from_u128(1))
+        .account(ACCOUNT)
+        .status("accepted")
 }
 
 #[tokio::test]
@@ -116,7 +122,11 @@ async fn other_practices_events_are_never_delivered() {
     let other = Uuid::from_u128(0x07E2);
     let mut o = {
         let (mut c, _) = connect_async(&url).await.unwrap();
-        send(&mut c, serde_json::json!({"type": "auth", "token": token(Some(other), Permission::ALL)})).await;
+        send(
+            &mut c,
+            serde_json::json!({"type": "auth", "token": token(Some(other), Permission::ALL)}),
+        )
+        .await;
         assert_eq!(expect(&mut c).await["type"], "ready");
         c
     };
@@ -135,15 +145,32 @@ async fn account_events_need_a_subscription() {
     bus.dispatch(Event::balance_changed(TENANT, ACCOUNT));
     nothing(&mut c).await;
 
-    send(&mut c, serde_json::json!({"type": "subscribe", "account_id": ACCOUNT})).await;
-    assert_eq!(expect(&mut c).await, serde_json::json!({"type": "subscribed", "account_id": ACCOUNT}));
+    send(
+        &mut c,
+        serde_json::json!({"type": "subscribe", "account_id": ACCOUNT}),
+    )
+    .await;
+    assert_eq!(
+        expect(&mut c).await,
+        serde_json::json!({"type": "subscribed", "account_id": ACCOUNT})
+    );
     bus.dispatch(Event::balance_changed(TENANT, Uuid::from_u128(0xFFFF)));
     bus.dispatch(Event::balance_changed(TENANT, ACCOUNT));
     let e = expect(&mut c).await;
-    assert_eq!((e["event"].as_str(), e["id"].as_str()), (Some("account.balance_changed"), Some(ACCOUNT.to_string().as_str())));
+    assert_eq!(
+        (e["event"].as_str(), e["id"].as_str()),
+        (
+            Some("account.balance_changed"),
+            Some(ACCOUNT.to_string().as_str())
+        )
+    );
     nothing(&mut c).await;
 
-    send(&mut c, serde_json::json!({"type": "unsubscribe", "account_id": ACCOUNT})).await;
+    send(
+        &mut c,
+        serde_json::json!({"type": "unsubscribe", "account_id": ACCOUNT}),
+    )
+    .await;
     assert_eq!(expect(&mut c).await["type"], "unsubscribed");
     bus.dispatch(Event::balance_changed(TENANT, ACCOUNT));
     nothing(&mut c).await;
@@ -178,7 +205,11 @@ async fn bad_token_closes_with_4001() {
 async fn first_message_must_be_auth() {
     let (url, _) = server().await;
     let (mut c, _) = connect_async(&url).await.unwrap();
-    send(&mut c, serde_json::json!({"type": "subscribe", "account_id": ACCOUNT})).await;
+    send(
+        &mut c,
+        serde_json::json!({"type": "subscribe", "account_id": ACCOUNT}),
+    )
+    .await;
     assert_eq!(expect(&mut c).await["closed"], 4001);
 }
 
@@ -186,7 +217,11 @@ async fn first_message_must_be_auth() {
 async fn token_without_practice_closes_with_4003() {
     let (url, _) = server().await;
     let (mut c, _) = connect_async(&url).await.unwrap();
-    send(&mut c, serde_json::json!({"type": "auth", "token": token(None, Permission::ALL)})).await;
+    send(
+        &mut c,
+        serde_json::json!({"type": "auth", "token": token(None, Permission::ALL)}),
+    )
+    .await;
     assert_eq!(expect(&mut c).await["closed"], 4003);
 }
 
@@ -202,13 +237,22 @@ async fn unknown_messages_close_with_4400() {
 async fn bearer_header_authenticates_non_browser_clients() {
     let (url, _) = server().await;
     let mut req = url.clone().into_client_request().unwrap();
-    req.headers_mut().insert("authorization", format!("Bearer {}", token(Some(TENANT), &[])).parse().unwrap());
+    req.headers_mut().insert(
+        "authorization",
+        format!("Bearer {}", token(Some(TENANT), &[]))
+            .parse()
+            .unwrap(),
+    );
     let (mut c, _) = connect_async(req).await.unwrap();
     assert_eq!(expect(&mut c).await["type"], "ready");
 
     let mut bad = url.into_client_request().unwrap();
-    bad.headers_mut().insert("authorization", "Bearer junk".parse().unwrap());
-    assert!(connect_async(bad).await.is_err(), "invalid header token is refused before upgrading");
+    bad.headers_mut()
+        .insert("authorization", "Bearer junk".parse().unwrap());
+    assert!(
+        connect_async(bad).await.is_err(),
+        "invalid header token is refused before upgrading"
+    );
 }
 
 #[tokio::test]
@@ -229,7 +273,11 @@ async fn reauthentication_extends_and_updates_permissions() {
 async fn reauthenticating_into_another_practice_closes_with_4009() {
     let (url, _) = server().await;
     let mut c = connect_and_auth(&url, token(Some(TENANT), &[])).await;
-    send(&mut c, serde_json::json!({"type": "auth", "token": token(Some(Uuid::from_u128(9)), &[])})).await;
+    send(
+        &mut c,
+        serde_json::json!({"type": "auth", "token": token(Some(Uuid::from_u128(9)), &[])}),
+    )
+    .await;
     assert_eq!(expect(&mut c).await["closed"], 4009);
 }
 
@@ -237,9 +285,14 @@ async fn reauthenticating_into_another_practice_closes_with_4009() {
 async fn expired_tokens_end_the_connection() {
     let (url, _) = server().await;
     // Valid for one second (within verification leeway), then the server closes.
-    let short = JwtKeys::new(SECRET.as_bytes(), ISSUER, 1).issue(USER, SESSION, Some(TENANT), &[]).unwrap().token;
+    let short = JwtKeys::new(SECRET.as_bytes(), ISSUER, 1)
+        .issue(USER, SESSION, Some(TENANT), &[])
+        .unwrap()
+        .token;
     let mut c = connect_and_auth(&url, short).await;
-    let closed = next(&mut c, Duration::from_secs(4)).await.expect("server should close");
+    let closed = next(&mut c, Duration::from_secs(4))
+        .await
+        .expect("server should close");
     assert_eq!(closed["closed"], 4001);
 }
 

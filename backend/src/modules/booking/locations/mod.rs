@@ -13,6 +13,9 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/locations", get(handler::list).post(handler::create))
         .route("/locations/{id}", axum::routing::put(handler::update))
-        .route("/locations/{location_id}/rooms", get(handler::list_rooms).post(handler::create_room))
+        .route(
+            "/locations/{location_id}/rooms",
+            get(handler::list_rooms).post(handler::create_room),
+        )
         .route("/rooms/{id}", axum::routing::put(handler::update_room))
 }

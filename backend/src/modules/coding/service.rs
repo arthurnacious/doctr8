@@ -52,7 +52,11 @@ impl CodingService {
         Ok(rows)
     }
 
-    pub async fn tariff_price(&self, actor: &TenantUser, q: TariffPriceQuery) -> AppResult<TariffPrice> {
+    pub async fn tariff_price(
+        &self,
+        actor: &TenantUser,
+        q: TariffPriceQuery,
+    ) -> AppResult<TariffPrice> {
         let l = q.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let price = repo::tariff_price(&mut tx, &l).await?;

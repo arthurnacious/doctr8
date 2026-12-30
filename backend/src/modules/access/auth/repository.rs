@@ -60,7 +60,11 @@ pub async fn set_session_tenant(
     Ok(())
 }
 
-pub async fn revoke_session(conn: &mut PgConnection, session_id: Uuid, reason: &str) -> Result<(), sqlx::Error> {
+pub async fn revoke_session(
+    conn: &mut PgConnection,
+    session_id: Uuid,
+    reason: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE auth_sessions SET revoked_at = now(), revoked_reason = $2
           WHERE id = $1 AND revoked_at IS NULL",
@@ -134,7 +138,11 @@ pub async fn consume_token(conn: &mut PgConnection, token_id: Uuid) -> Result<()
     Ok(())
 }
 
-pub async fn link_replacement(conn: &mut PgConnection, old_id: Uuid, new_id: Uuid) -> Result<(), sqlx::Error> {
+pub async fn link_replacement(
+    conn: &mut PgConnection,
+    old_id: Uuid,
+    new_id: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE refresh_tokens SET replaced_by = $2 WHERE id = $1")
         .bind(old_id)
         .bind(new_id)

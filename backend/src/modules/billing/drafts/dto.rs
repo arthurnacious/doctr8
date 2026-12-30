@@ -95,7 +95,8 @@ pub fn check_content(content: &Value) -> AppResult<String> {
 pub fn as_invoice_request(account_id: Uuid, content: &Value) -> AppResult<CreateInvoiceRequest> {
     let mut obj = content.as_object().cloned().unwrap_or_default();
     obj.insert("account_id".into(), Value::String(account_id.to_string()));
-    serde_json::from_value(Value::Object(obj)).map_err(|e| AppError::validation(incomplete(&e.to_string())))
+    serde_json::from_value(Value::Object(obj))
+        .map_err(|e| AppError::validation(incomplete(&e.to_string())))
 }
 
 /// "missing field `treating_provider_id`" → plain language.
@@ -136,13 +137,22 @@ mod tests {
             "ui": {"descriptions": {"0190": "Consultation"}}
         });
         let r = as_invoice_request(account, &content).unwrap();
-        assert_eq!(r.account_id, account, "the draft's account wins over anything in content");
+        assert_eq!(
+            r.account_id, account,
+            "the draft's account wins over anything in content"
+        );
         assert_eq!(r.lines.len(), 1);
     }
 
     #[test]
     fn incomplete_drafts_explain_what_is_missing() {
-        let e = as_invoice_request(Uuid::nil(), &json!({"patient_id": Uuid::nil(), "lines": []})).err().unwrap().to_string();
+        let e = as_invoice_request(
+            Uuid::nil(),
+            &json!({"patient_id": Uuid::nil(), "lines": []}),
+        )
+        .err()
+        .unwrap()
+        .to_string();
         assert!(e.contains("choose the treating doctor"), "{e}");
         let e = as_invoice_request(
             Uuid::nil(),

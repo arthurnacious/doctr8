@@ -47,7 +47,11 @@ impl CreateRoleRequest {
     pub fn validate(self) -> AppResult<NewRole> {
         Ok(NewRole {
             name: validation::text("name", &self.name, 64)?,
-            description: validation::optional_text("description", self.description.as_deref(), 500)?,
+            description: validation::optional_text(
+                "description",
+                self.description.as_deref(),
+                500,
+            )?,
             permissions: permission::parse_keys(&self.permissions)?,
         })
     }
@@ -70,7 +74,10 @@ pub struct RoleChanges {
 impl UpdateRoleRequest {
     pub fn validate(self) -> AppResult<RoleChanges> {
         Ok(RoleChanges {
-            name: self.name.map(|n| validation::text("name", &n, 64)).transpose()?,
+            name: self
+                .name
+                .map(|n| validation::text("name", &n, 64))
+                .transpose()?,
             description: match self.description {
                 None => None,
                 Some(d) => Some(validation::optional_text("description", d.as_deref(), 500)?),
@@ -92,7 +99,9 @@ mod tests {
     use super::*;
 
     fn create(v: serde_json::Value) -> AppResult<NewRole> {
-        serde_json::from_value::<CreateRoleRequest>(v).unwrap().validate()
+        serde_json::from_value::<CreateRoleRequest>(v)
+            .unwrap()
+            .validate()
     }
 
     #[test]
@@ -100,7 +109,10 @@ mod tests {
         let r = create(json!({"name": " Reception ", "description": " Front desk ", "permissions": ["roles.view", "members.view", "roles.view"]})).unwrap();
         assert_eq!(r.name, "Reception");
         assert_eq!(r.description.as_deref(), Some("Front desk"));
-        assert_eq!(r.permissions.into_iter().collect::<Vec<_>>(), vec![Permission::MembersView, Permission::RolesView]);
+        assert_eq!(
+            r.permissions.into_iter().collect::<Vec<_>>(),
+            vec![Permission::MembersView, Permission::RolesView]
+        );
     }
 
     #[test]
@@ -108,7 +120,12 @@ mod tests {
         let r = create(json!({"name": "Empty"})).unwrap();
         assert!(r.permissions.is_empty());
         assert_eq!(r.description, None);
-        assert_eq!(create(json!({"name": "A", "description": "  "})).unwrap().description, None);
+        assert_eq!(
+            create(json!({"name": "A", "description": "  "}))
+                .unwrap()
+                .description,
+            None
+        );
     }
 
     #[test]
@@ -121,11 +138,24 @@ mod tests {
 
     #[test]
     fn update_description_absent_null_value() {
-        let u = |v| serde_json::from_value::<UpdateRoleRequest>(v).unwrap().validate().unwrap();
+        let u = |v| {
+            serde_json::from_value::<UpdateRoleRequest>(v)
+                .unwrap()
+                .validate()
+                .unwrap()
+        };
         assert!(u(json!({})).description.is_none());
         assert_eq!(u(json!({"description": null})).description, Some(None));
-        assert_eq!(u(json!({"description": " x "})).description, Some(Some("x".into())));
+        assert_eq!(
+            u(json!({"description": " x "})).description,
+            Some(Some("x".into()))
+        );
         assert_eq!(u(json!({"name": " New "})).name.as_deref(), Some("New"));
-        assert!(serde_json::from_value::<UpdateRoleRequest>(json!({"name": ""})).unwrap().validate().is_err());
+        assert!(
+            serde_json::from_value::<UpdateRoleRequest>(json!({"name": ""}))
+                .unwrap()
+                .validate()
+                .is_err()
+        );
     }
 }

@@ -21,7 +21,12 @@ impl ConsentService {
         Self { pool, bus }
     }
 
-    pub async fn record(&self, actor: &TenantUser, person_id: Uuid, req: RecordConsentRequest) -> AppResult<ConsentResponse> {
+    pub async fn record(
+        &self,
+        actor: &TenantUser,
+        person_id: Uuid,
+        req: RecordConsentRequest,
+    ) -> AppResult<ConsentResponse> {
         let new = req.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         persons::service::ensure_exists(&mut tx, actor.tenant_id, person_id).await?;
@@ -39,13 +44,18 @@ impl ConsentService {
             serde_json::json!({ "consent_type": rec.consent_type, "status": rec.status }),
         )
         .await?;
-        let files = accounts::repository::involving_person(&mut tx, actor.tenant_id, person_id).await?;
+        let files =
+            accounts::repository::involving_person(&mut tx, actor.tenant_id, person_id).await?;
         accounts::service::announce_files(&mut tx, &self.bus, actor.tenant_id, files).await?;
         tx.commit().await?;
         Ok(rec)
     }
 
-    pub async fn list(&self, actor: &TenantUser, person_id: Uuid) -> AppResult<Vec<ConsentResponse>> {
+    pub async fn list(
+        &self,
+        actor: &TenantUser,
+        person_id: Uuid,
+    ) -> AppResult<Vec<ConsentResponse>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         persons::service::ensure_exists(&mut tx, actor.tenant_id, person_id).await?;
         let records = repo::list(&mut tx, actor.tenant_id, person_id).await?;

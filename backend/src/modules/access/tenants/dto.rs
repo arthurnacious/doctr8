@@ -73,8 +73,15 @@ pub struct PracticeDetails {
 impl PracticeDetails {
     /// Trim, normalise and check every field; blanks become `None`.
     pub fn validate(self) -> AppResult<Self> {
-        let digits = |field: &str, v: Option<String>, len: std::ops::RangeInclusive<usize>| -> AppResult<Option<String>> {
-            let Some(v) = v.map(|v| v.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>()) else {
+        let digits = |field: &str,
+                      v: Option<String>,
+                      len: std::ops::RangeInclusive<usize>|
+         -> AppResult<Option<String>> {
+            let Some(v) = v.map(|v| {
+                v.chars()
+                    .filter(|c| !c.is_whitespace() && *c != '-')
+                    .collect::<String>()
+            }) else {
                 return Ok(None);
             };
             if v.is_empty() {
@@ -82,22 +89,44 @@ impl PracticeDetails {
             }
             if !v.chars().all(|c| c.is_ascii_digit()) || !len.contains(&v.len()) {
                 let (lo, hi) = (len.start(), len.end());
-                let n = if lo == hi { format!("{lo}") } else { format!("{lo} to {hi}") };
+                let n = if lo == hi {
+                    format!("{lo}")
+                } else {
+                    format!("{lo} to {hi}")
+                };
                 return Err(AppError::validation(format!("{field} must be {n} digits")));
             }
             Ok(Some(v))
         };
         let blank = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
         Ok(Self {
-            address_line1: validation::optional_text("address_line1", self.address_line1.as_deref(), 200)?,
-            address_line2: validation::optional_text("address_line2", self.address_line2.as_deref(), 200)?,
+            address_line1: validation::optional_text(
+                "address_line1",
+                self.address_line1.as_deref(),
+                200,
+            )?,
+            address_line2: validation::optional_text(
+                "address_line2",
+                self.address_line2.as_deref(),
+                200,
+            )?,
             suburb: validation::optional_text("suburb", self.suburb.as_deref(), 100)?,
             city: validation::optional_text("city", self.city.as_deref(), 100)?,
-            postal_code: blank(self.postal_code).map(|v| validation::postal_code(&v)).transpose()?,
-            phone: blank(self.phone).map(|v| validation::phone("phone", &v)).transpose()?,
-            email: blank(self.email).map(|v| validation::email(&v)).transpose()?,
+            postal_code: blank(self.postal_code)
+                .map(|v| validation::postal_code(&v))
+                .transpose()?,
+            phone: blank(self.phone)
+                .map(|v| validation::phone("phone", &v))
+                .transpose()?,
+            email: blank(self.email)
+                .map(|v| validation::email(&v))
+                .transpose()?,
             bank_name: validation::optional_text("bank_name", self.bank_name.as_deref(), 100)?,
-            bank_account_name: validation::optional_text("bank_account_name", self.bank_account_name.as_deref(), 100)?,
+            bank_account_name: validation::optional_text(
+                "bank_account_name",
+                self.bank_account_name.as_deref(),
+                100,
+            )?,
             bank_account_number: digits("bank_account_number", self.bank_account_number, 6..=16)?,
             bank_branch_code: digits("bank_branch_code", self.bank_branch_code, 6..=6)?,
         })
@@ -175,11 +204,19 @@ pub struct TenantChanges {
 
 impl UpdateTenantRequest {
     pub fn validate(self) -> AppResult<TenantChanges> {
-        if self.small_balance_write_off_threshold_cents.is_some_and(|c| !(0..=100_000_000).contains(&c)) {
-            return Err(AppError::validation("The write-off threshold must be between R0 and R1,000,000"));
+        if self
+            .small_balance_write_off_threshold_cents
+            .is_some_and(|c| !(0..=100_000_000).contains(&c))
+        {
+            return Err(AppError::validation(
+                "The write-off threshold must be between R0 and R1,000,000",
+            ));
         }
         Ok(TenantChanges {
-            name: self.name.map(|n| validation::text("name", &n, 200)).transpose()?,
+            name: self
+                .name
+                .map(|n| validation::text("name", &n, 200))
+                .transpose()?,
             pcns_number: match self.pcns_number {
                 None => None,
                 Some(None) => Some(None),
@@ -198,7 +235,9 @@ mod tests {
     use serde_json::json;
 
     fn details(v: serde_json::Value) -> AppResult<PracticeDetails> {
-        serde_json::from_value::<PracticeDetails>(v).unwrap().validate()
+        serde_json::from_value::<PracticeDetails>(v)
+            .unwrap()
+            .validate()
     }
 
     #[test]
@@ -225,30 +264,50 @@ mod tests {
         assert!(details(json!({"bank_account_number": "12a456789"})).is_err());
         assert!(details(json!({"postal_code": "400"})).is_err());
         assert!(details(json!({"email": "nope"})).is_err());
-        let e = details(json!({"bank_branch_code": "1"})).unwrap_err().to_string();
+        let e = details(json!({"bank_branch_code": "1"}))
+            .unwrap_err()
+            .to_string();
         assert!(e.contains("6 digits"), "{e}");
     }
 
     use super::*;
 
     fn create(v: serde_json::Value) -> AppResult<NewTenant> {
-        serde_json::from_value::<CreateTenantRequest>(v).unwrap().validate()
+        serde_json::from_value::<CreateTenantRequest>(v)
+            .unwrap()
+            .validate()
     }
 
     fn update(v: serde_json::Value) -> AppResult<TenantChanges> {
-        serde_json::from_value::<UpdateTenantRequest>(v).unwrap().validate()
+        serde_json::from_value::<UpdateTenantRequest>(v)
+            .unwrap()
+            .validate()
     }
 
     #[test]
     fn create_normalises() {
-        let t = create(json!({"name": "  Dr A  ", "slug": "Dr-A", "pcns_number": "012 3456"})).unwrap();
-        assert_eq!((t.name.as_str(), t.slug.as_str(), t.pcns_number.as_deref()), ("Dr A", "dr-a", Some("0123456")));
+        let t =
+            create(json!({"name": "  Dr A  ", "slug": "Dr-A", "pcns_number": "012 3456"})).unwrap();
+        assert_eq!(
+            (t.name.as_str(), t.slug.as_str(), t.pcns_number.as_deref()),
+            ("Dr A", "dr-a", Some("0123456"))
+        );
     }
 
     #[test]
     fn create_blank_pcns_is_none() {
-        assert_eq!(create(json!({"name": "A", "slug": "abc", "pcns_number": "  "})).unwrap().pcns_number, None);
-        assert_eq!(create(json!({"name": "A", "slug": "abc"})).unwrap().pcns_number, None);
+        assert_eq!(
+            create(json!({"name": "A", "slug": "abc", "pcns_number": "  "}))
+                .unwrap()
+                .pcns_number,
+            None
+        );
+        assert_eq!(
+            create(json!({"name": "A", "slug": "abc"}))
+                .unwrap()
+                .pcns_number,
+            None
+        );
     }
 
     #[test]
@@ -262,21 +321,43 @@ mod tests {
     #[test]
     fn update_pcns_absent_null_blank_value() {
         assert!(update(json!({})).unwrap().pcns_number.is_none());
-        assert_eq!(update(json!({"pcns_number": null})).unwrap().pcns_number, Some(None));
-        assert_eq!(update(json!({"pcns_number": ""})).unwrap().pcns_number, Some(None));
-        assert_eq!(update(json!({"pcns_number": "7654321"})).unwrap().pcns_number, Some(Some("7654321".into())));
+        assert_eq!(
+            update(json!({"pcns_number": null})).unwrap().pcns_number,
+            Some(None)
+        );
+        assert_eq!(
+            update(json!({"pcns_number": ""})).unwrap().pcns_number,
+            Some(None)
+        );
+        assert_eq!(
+            update(json!({"pcns_number": "7654321"}))
+                .unwrap()
+                .pcns_number,
+            Some(Some("7654321".into()))
+        );
         assert!(update(json!({"pcns_number": "x"})).is_err());
     }
 
     #[test]
     fn update_file_mode() {
-        assert_eq!(update(json!({"file_mode": "family_per_file"})).unwrap().file_mode, Some(FileMode::FamilyPerFile));
-        assert!(serde_json::from_value::<UpdateTenantRequest>(json!({"file_mode": "chaos"})).is_err());
+        assert_eq!(
+            update(json!({"file_mode": "family_per_file"}))
+                .unwrap()
+                .file_mode,
+            Some(FileMode::FamilyPerFile)
+        );
+        assert!(
+            serde_json::from_value::<UpdateTenantRequest>(json!({"file_mode": "chaos"})).is_err()
+        );
     }
 
     #[test]
     fn file_mode_round_trips_through_db_and_json() {
-        for m in [FileMode::PatientPerFile, FileMode::FamilyPerFile, FileMode::DebtorPerVisit] {
+        for m in [
+            FileMode::PatientPerFile,
+            FileMode::FamilyPerFile,
+            FileMode::DebtorPerVisit,
+        ] {
             assert_eq!(FileMode::from_db(m.as_str()).unwrap(), m);
             assert_eq!(serde_json::to_value(m).unwrap(), json!(m.as_str()));
             assert!(!m.label().is_empty());

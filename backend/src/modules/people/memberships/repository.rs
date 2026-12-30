@@ -19,9 +19,11 @@ pub struct PlanRow {
 }
 
 pub async fn active_schemes(conn: &mut PgConnection) -> Result<Vec<SchemeRow>, sqlx::Error> {
-    sqlx::query_as("SELECT id, name, code FROM medical_schemes WHERE is_active ORDER BY lower(name)")
-        .fetch_all(conn)
-        .await
+    sqlx::query_as(
+        "SELECT id, name, code FROM medical_schemes WHERE is_active ORDER BY lower(name)",
+    )
+    .fetch_all(conn)
+    .await
 }
 
 pub async fn active_plans(conn: &mut PgConnection) -> Result<Vec<PlanRow>, sqlx::Error> {
@@ -33,7 +35,11 @@ pub async fn active_plans(conn: &mut PgConnection) -> Result<Vec<PlanRow>, sqlx:
 }
 
 /// True if the plan is active and belongs to the (active) scheme.
-pub async fn plan_is_offered(conn: &mut PgConnection, scheme_id: Uuid, plan_id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn plan_is_offered(
+    conn: &mut PgConnection,
+    scheme_id: Uuid,
+    plan_id: Uuid,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM medical_scheme_plans p
@@ -68,7 +74,11 @@ pub async fn insert(
     .await
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<MembershipResponse>, sqlx::Error> {
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<MembershipResponse>, sqlx::Error> {
     sqlx::query_as(
         "SELECT m.id, m.scheme_id, s.name AS scheme_name, m.plan_id, p.name AS plan_name,
                 m.membership_number, m.main_member_person_id, m.created_at, m.updated_at

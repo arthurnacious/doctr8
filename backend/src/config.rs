@@ -80,7 +80,10 @@ impl Config {
             },
             reminder_dispatch_tick_secs: parse(&get, "REMINDER_DISPATCH_TICK_SECS", 60)?,
         };
-        if config.access_token_ttl_secs <= 0 || config.refresh_token_ttl_secs <= 0 || config.session_ttl_secs <= 0 {
+        if config.access_token_ttl_secs <= 0
+            || config.refresh_token_ttl_secs <= 0
+            || config.session_ttl_secs <= 0
+        {
             bail!("token and session lifetimes must be positive");
         }
         Ok(config)
@@ -93,7 +96,9 @@ where
     T::Err: std::fmt::Display,
 {
     match get(key) {
-        Some(v) => v.parse().map_err(|e| anyhow::anyhow!("{key} is invalid: {e}")),
+        Some(v) => v
+            .parse()
+            .map_err(|e| anyhow::anyhow!("{key} is invalid: {e}")),
         None => Ok(default),
     }
 }
@@ -105,7 +110,10 @@ mod tests {
     use super::*;
 
     fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let map: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         move |k| map.get(k).cloned()
     }
 
@@ -129,7 +137,10 @@ mod tests {
         assert_eq!(c.access_token_ttl_secs, 600);
         assert_eq!(c.refresh_token_ttl_secs, 14 * 24 * 3600);
         assert_eq!(c.session_ttl_secs, 30 * 24 * 3600);
-        assert!(c.cookie_secure, "cookies must be Secure unless explicitly disabled");
+        assert!(
+            c.cookie_secure,
+            "cookies must be Secure unless explicitly disabled"
+        );
         assert_eq!(c.database_role, None);
         assert_eq!(c.s3.endpoint, "http://127.0.0.1:9000");
         assert_eq!(c.s3.bucket, "doctr8-documents");
@@ -139,7 +150,12 @@ mod tests {
 
     #[test]
     fn s3_overrides() {
-        let c = with(&[("S3_ENDPOINT", "http://minio.internal:9000"), ("S3_BUCKET", "docs"), ("S3_FORCE_PATH_STYLE", "false")]).unwrap();
+        let c = with(&[
+            ("S3_ENDPOINT", "http://minio.internal:9000"),
+            ("S3_BUCKET", "docs"),
+            ("S3_FORCE_PATH_STYLE", "false"),
+        ])
+        .unwrap();
         assert_eq!(c.s3.endpoint, "http://minio.internal:9000");
         assert_eq!(c.s3.bucket, "docs");
         assert!(!c.s3.force_path_style);
@@ -147,7 +163,12 @@ mod tests {
 
     #[test]
     fn overrides() {
-        let c = with(&[("BIND_ADDR", "127.0.0.1:9"), ("ACCESS_TOKEN_TTL_SECS", "60"), ("COOKIE_SECURE", "false")]).unwrap();
+        let c = with(&[
+            ("BIND_ADDR", "127.0.0.1:9"),
+            ("ACCESS_TOKEN_TTL_SECS", "60"),
+            ("COOKIE_SECURE", "false"),
+        ])
+        .unwrap();
         assert_eq!(c.bind_addr, "127.0.0.1:9");
         assert_eq!(c.access_token_ttl_secs, 60);
         assert!(!c.cookie_secure);
@@ -155,21 +176,37 @@ mod tests {
 
     #[test]
     fn database_role() {
-        assert_eq!(with(&[("DATABASE_ROLE", "doctr8_app")]).unwrap().database_role.as_deref(), Some("doctr8_app"));
-        assert_eq!(with(&[("DATABASE_ROLE", "  ")]).unwrap().database_role, None, "blank means unset");
+        assert_eq!(
+            with(&[("DATABASE_ROLE", "doctr8_app")])
+                .unwrap()
+                .database_role
+                .as_deref(),
+            Some("doctr8_app")
+        );
+        assert_eq!(
+            with(&[("DATABASE_ROLE", "  ")]).unwrap().database_role,
+            None,
+            "blank means unset"
+        );
     }
 
     #[test]
     fn requires_secret_and_database() {
-        let err = Config::from_lookup(lookup(&[("DATABASE_URL", "x")])).err().unwrap();
+        let err = Config::from_lookup(lookup(&[("DATABASE_URL", "x")]))
+            .err()
+            .unwrap();
         assert!(err.to_string().contains("JWT_SECRET"));
-        let err = Config::from_lookup(lookup(&[("JWT_SECRET", BASE[1].1)])).err().unwrap();
+        let err = Config::from_lookup(lookup(&[("JWT_SECRET", BASE[1].1)]))
+            .err()
+            .unwrap();
         assert!(err.to_string().contains("DATABASE_URL"));
     }
 
     #[test]
     fn rejects_short_secret() {
-        let err = Config::from_lookup(lookup(&[("DATABASE_URL", "x"), ("JWT_SECRET", "short")])).err().unwrap();
+        let err = Config::from_lookup(lookup(&[("DATABASE_URL", "x"), ("JWT_SECRET", "short")]))
+            .err()
+            .unwrap();
         assert!(err.to_string().contains("32 bytes"));
     }
 

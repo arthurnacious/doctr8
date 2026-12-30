@@ -12,12 +12,7 @@ use super::{
     },
     service::UsersService,
 };
-use crate::common::{
-    auth::AuthUser,
-    error::AppResult,
-    guard::Require,
-    permission::perm,
-};
+use crate::common::{auth::AuthUser, error::AppResult, guard::Require, permission::perm};
 
 pub async fn register(
     State(svc): State<UsersService>,

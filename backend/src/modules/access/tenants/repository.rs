@@ -42,7 +42,10 @@ pub async fn insert(
     .await
 }
 
-pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<TenantResponse>, sqlx::Error> {
+pub async fn find(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<Option<TenantResponse>, sqlx::Error> {
     sqlx::query_as(&format!("SELECT {COLUMNS} FROM tenants WHERE id = $1"))
         .bind(id)
         .fetch_optional(conn)

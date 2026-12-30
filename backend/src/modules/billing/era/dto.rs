@@ -37,7 +37,9 @@ impl EraLineFilter {
         match self.status.as_deref() {
             None => Ok(None),
             Some(s) if ["matched", "unmatched", "ignored"].contains(&s) => Ok(Some(s)),
-            Some(_) => Err(AppError::validation("status must be matched, unmatched or ignored")),
+            Some(_) => Err(AppError::validation(
+                "status must be matched, unmatched or ignored",
+            )),
         }
     }
 }
@@ -66,11 +68,22 @@ mod tests {
 
     #[test]
     fn status_filter_accepts_the_three_statuses_and_no_other() {
-        let f = |s: &str| EraLineFilter { status: Some(s.into()), limit: None };
+        let f = |s: &str| EraLineFilter {
+            status: Some(s.into()),
+            limit: None,
+        };
         assert_eq!(f("matched").status().unwrap(), Some("matched"));
         assert_eq!(f("unmatched").status().unwrap(), Some("unmatched"));
         assert_eq!(f("ignored").status().unwrap(), Some("ignored"));
         assert!(f("paid").status().is_err());
-        assert_eq!(EraLineFilter { status: None, limit: None }.status().unwrap(), None);
+        assert_eq!(
+            EraLineFilter {
+                status: None,
+                limit: None
+            }
+            .status()
+            .unwrap(),
+            None
+        );
     }
 }

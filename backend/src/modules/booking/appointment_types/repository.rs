@@ -12,7 +12,11 @@ const SELECT: &str = "
         ON att.tenant_id = at.tenant_id AND att.appointment_type_id = at.id
 ";
 
-pub async fn list(conn: &mut PgConnection, tenant_id: Uuid, include_inactive: bool) -> Result<Vec<AppointmentTypeResponse>, sqlx::Error> {
+pub async fn list(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    include_inactive: bool,
+) -> Result<Vec<AppointmentTypeResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "{SELECT} WHERE at.tenant_id = $1 AND ($2 OR at.is_active) GROUP BY at.id ORDER BY lower(at.name)"
     ))
@@ -22,20 +26,33 @@ pub async fn list(conn: &mut PgConnection, tenant_id: Uuid, include_inactive: bo
     .await
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<AppointmentTypeResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("{SELECT} WHERE at.tenant_id = $1 AND at.id = $2 GROUP BY at.id"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<AppointmentTypeResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{SELECT} WHERE at.tenant_id = $1 AND at.id = $2 GROUP BY at.id"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
-async fn set_tariffs(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid, tariff_code_ids: &[Uuid]) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM appointment_type_tariffs WHERE tenant_id = $1 AND appointment_type_id = $2")
-        .bind(tenant_id)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
+async fn set_tariffs(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    tariff_code_ids: &[Uuid],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM appointment_type_tariffs WHERE tenant_id = $1 AND appointment_type_id = $2",
+    )
+    .bind(tenant_id)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
     for (position, tariff_code_id) in tariff_code_ids.iter().enumerate() {
         sqlx::query(
             "INSERT INTO appointment_type_tariffs (tenant_id, appointment_type_id, tariff_code_id, position)

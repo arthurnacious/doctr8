@@ -29,7 +29,11 @@ pub async fn insert(
 
 /// Full consent history for a person, newest first. The current state for
 /// a consent type is simply its first (most recent) row here.
-pub async fn list(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid) -> Result<Vec<ConsentResponse>, sqlx::Error> {
+pub async fn list(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+) -> Result<Vec<ConsentResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM consent_records
           WHERE tenant_id = $1 AND person_id = $2

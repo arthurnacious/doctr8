@@ -8,9 +8,17 @@ use super::{
     provider::ReminderProvider,
     repository as repo,
 };
-use crate::common::{audit, auth::TenantUser, db, error::{AppError, AppResult}};
+use crate::common::{
+    audit,
+    auth::TenantUser,
+    db,
+    error::{AppError, AppResult},
+};
 
-const UNIQUES: &[(&str, &str)] = &[("reminder_settings_tenant_id_channel_lead_minutes_key", "That channel and lead time is already set up")];
+const UNIQUES: &[(&str, &str)] = &[(
+    "reminder_settings_tenant_id_channel_lead_minutes_key",
+    "That channel and lead time is already set up",
+)];
 
 #[derive(Clone)]
 pub struct ReminderSettingsService {
@@ -29,20 +37,50 @@ impl ReminderSettingsService {
         Ok(rows)
     }
 
-    pub async fn create(&self, actor: &TenantUser, input: ReminderSettingInput) -> AppResult<ReminderSettingResponse> {
+    pub async fn create(
+        &self,
+        actor: &TenantUser,
+        input: ReminderSettingInput,
+    ) -> AppResult<ReminderSettingResponse> {
         let new = input.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let row = repo::insert_setting(&mut tx, actor.tenant_id, &new, actor.user_id).await.map_err(crate::common::error::on_unique(UNIQUES))?;
-        audit::record(&mut tx, actor.tenant_id, actor.user_id, "reminder_setting.created", "reminder_setting", row.id, json!({"channel": row.channel, "lead_minutes": row.lead_minutes}))
-            .await?;
+        let row = repo::insert_setting(&mut tx, actor.tenant_id, &new, actor.user_id)
+            .await
+            .map_err(crate::common::error::on_unique(UNIQUES))?;
+        audit::record(
+            &mut tx,
+            actor.tenant_id,
+            actor.user_id,
+            "reminder_setting.created",
+            "reminder_setting",
+            row.id,
+            json!({"channel": row.channel, "lead_minutes": row.lead_minutes}),
+        )
+        .await?;
         tx.commit().await?;
         Ok(row)
     }
 
-    pub async fn set_active(&self, actor: &TenantUser, id: Uuid, input: UpdateReminderSettingRequest) -> AppResult<ReminderSettingResponse> {
+    pub async fn set_active(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        input: UpdateReminderSettingRequest,
+    ) -> AppResult<ReminderSettingResponse> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let row = repo::set_setting_active(&mut tx, actor.tenant_id, id, input.is_active).await?.ok_or(AppError::NotFound("reminder setting"))?;
-        audit::record(&mut tx, actor.tenant_id, actor.user_id, "reminder_setting.updated", "reminder_setting", row.id, json!({"is_active": row.is_active})).await?;
+        let row = repo::set_setting_active(&mut tx, actor.tenant_id, id, input.is_active)
+            .await?
+            .ok_or(AppError::NotFound("reminder setting"))?;
+        audit::record(
+            &mut tx,
+            actor.tenant_id,
+            actor.user_id,
+            "reminder_setting.updated",
+            "reminder_setting",
+            row.id,
+            json!({"is_active": row.is_active}),
+        )
+        .await?;
         tx.commit().await?;
         Ok(row)
     }
@@ -52,7 +90,16 @@ impl ReminderSettingsService {
         if !repo::delete_setting(&mut tx, actor.tenant_id, id).await? {
             return Err(AppError::NotFound("reminder setting"));
         }
-        audit::record(&mut tx, actor.tenant_id, actor.user_id, "reminder_setting.deleted", "reminder_setting", id, json!({})).await?;
+        audit::record(
+            &mut tx,
+            actor.tenant_id,
+            actor.user_id,
+            "reminder_setting.deleted",
+            "reminder_setting",
+            id,
+            json!({}),
+        )
+        .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -62,7 +109,12 @@ impl ReminderSettingsService {
 /// settings at this moment. Called on booking and on reschedule — any
 /// not-yet-sent reminders from a previous schedule are dropped first, so a
 /// moved appointment doesn't also fire its old reminder times.
-pub async fn schedule_reminders(conn: &mut PgConnection, tenant_id: Uuid, appointment_id: Uuid, starts_at: DateTime<Utc>) -> AppResult<()> {
+pub async fn schedule_reminders(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    appointment_id: Uuid,
+    starts_at: DateTime<Utc>,
+) -> AppResult<()> {
     repo::delete_pending(conn, tenant_id, appointment_id).await?;
     let settings = repo::active_settings(conn, tenant_id).await?;
     for setting in settings {
@@ -74,7 +126,12 @@ pub async fn schedule_reminders(conn: &mut PgConnection, tenant_id: Uuid, appoin
 
 /// Cancelling or no-showing an appointment withdraws any reminder not yet
 /// sent; a reminder already sent stays, as a record that it went out.
-pub async fn skip_reminders(conn: &mut PgConnection, tenant_id: Uuid, appointment_id: Uuid, reason: &str) -> AppResult<()> {
+pub async fn skip_reminders(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    appointment_id: Uuid,
+    reason: &str,
+) -> AppResult<()> {
     repo::skip_pending(conn, tenant_id, appointment_id, reason).await?;
     Ok(())
 }
@@ -85,7 +142,11 @@ pub async fn skip_reminders(conn: &mut PgConnection, tenant_id: Uuid, appointmen
 /// appointment and patient right before sending (see
 /// `repository::due_reminders`), so a cancellation or a patient recorded as
 /// deceased after it was scheduled still suppresses it.
-pub async fn run_reminder_dispatch_loop<P: ReminderProvider>(pool: PgPool, provider: P, tick: std::time::Duration) {
+pub async fn run_reminder_dispatch_loop<P: ReminderProvider>(
+    pool: PgPool,
+    provider: P,
+    tick: std::time::Duration,
+) {
     dispatch_due_reminders(&pool, &provider).await;
     loop {
         tokio::time::sleep(tick).await;
@@ -117,8 +178,19 @@ async fn dispatch_due_reminders<P: ReminderProvider>(pool: &PgPool, provider: &P
     }
 }
 
-async fn dispatch_due_reminders_for_tenant<P: ReminderProvider>(pool: &PgPool, tenant_id: Uuid, provider: &P) -> AppResult<()> {
-    let mut tx = db::begin(pool, db::Scope { user_id: None, tenant_id: Some(tenant_id) }).await?;
+async fn dispatch_due_reminders_for_tenant<P: ReminderProvider>(
+    pool: &PgPool,
+    tenant_id: Uuid,
+    provider: &P,
+) -> AppResult<()> {
+    let mut tx = db::begin(
+        pool,
+        db::Scope {
+            user_id: None,
+            tenant_id: Some(tenant_id),
+        },
+    )
+    .await?;
     let due = repo::due_reminders(&mut tx, tenant_id, Utc::now(), 100).await?;
     for reminder in due {
         let channel = Channel::from_db(&reminder.channel)?;

@@ -37,12 +37,18 @@ pub async fn list(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<RoleRo
     .await
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<RoleRow>, sqlx::Error> {
-    sqlx::query_as(&format!("{ROLE_SELECT} WHERE r.tenant_id = $1 AND r.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<RoleRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "{ROLE_SELECT} WHERE r.tenant_id = $1 AND r.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn insert_role(
@@ -86,7 +92,11 @@ pub async fn update_role(
     Ok(result.rows_affected() == 1)
 }
 
-pub async fn delete_role(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn delete_role(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
     let result = sqlx::query("DELETE FROM roles WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)

@@ -57,13 +57,17 @@ async fn run(mut socket: WebSocket, bus: EventBus, keys: JwtKeys, preauth: Optio
     };
 
     let mut events = bus.subscribe(session.tenant_id);
-    let ready = ServerMessage::Ready { tenant_id: session.tenant_id, expires_at: session.expires_at };
+    let ready = ServerMessage::Ready {
+        tenant_id: session.tenant_id,
+        expires_at: session.expires_at,
+    };
     if send(&mut socket, &ready).await.is_err() {
         return;
     }
 
     loop {
-        let until_expiry = Duration::from_secs((session.expires_at - Utc::now().timestamp()).max(0) as u64);
+        let until_expiry =
+            Duration::from_secs((session.expires_at - Utc::now().timestamp()).max(0) as u64);
         tokio::select! {
             incoming = socket.recv() => {
                 let text = match incoming {
@@ -120,7 +124,9 @@ async fn first_auth(socket: &mut WebSocket, keys: &JwtKeys) -> Result<Claims, Cl
         match socket.recv().await {
             Some(Ok(Message::Text(text))) => {
                 return match serde_json::from_str::<ClientMessage>(&text) {
-                    Ok(ClientMessage::Auth { token }) => keys.verify(&token).map_err(|_| CloseReason::AuthFailed),
+                    Ok(ClientMessage::Auth { token }) => {
+                        keys.verify(&token).map_err(|_| CloseReason::AuthFailed)
+                    }
                     _ => Err(CloseReason::AuthFailed),
                 };
             }
@@ -136,6 +142,9 @@ async fn send(socket: &mut WebSocket, message: &ServerMessage) -> Result<(), axu
 }
 
 async fn close(mut socket: WebSocket, reason: CloseReason) {
-    let frame = CloseFrame { code: reason.code(), reason: reason.reason().into() };
+    let frame = CloseFrame {
+        code: reason.code(),
+        reason: reason.reason().into(),
+    };
     let _ = socket.send(Message::Close(Some(frame))).await;
 }

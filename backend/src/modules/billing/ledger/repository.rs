@@ -2,7 +2,9 @@ use chrono::NaiveDate;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{AccountDiscrepancy, AdjustmentRow, CollectionsRow, JournalEntryRow, KindTotal, LedgerClose};
+use super::dto::{
+    AccountDiscrepancy, AdjustmentRow, CollectionsRow, JournalEntryRow, KindTotal, LedgerClose,
+};
 use crate::modules::billing::transactions::repository as txn_repo;
 
 /// Every account with any posted entries, and what those entries sum to per
@@ -27,11 +29,15 @@ pub async fn computed_account_totals(
     .await
 }
 
-pub async fn balance_check(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<AccountDiscrepancy>, sqlx::Error> {
+pub async fn balance_check(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<AccountDiscrepancy>, sqlx::Error> {
     let rows = computed_account_totals(conn, tenant_id).await?;
     let mut discrepancies = Vec::new();
     for (account_id, account_no, ledger_ma, ledger_pt) in rows {
-        let (balance_ma, balance_pt, _unallocated) = txn_repo::account_totals(conn, tenant_id, account_id).await?;
+        let (balance_ma, balance_pt, _unallocated) =
+            txn_repo::account_totals(conn, tenant_id, account_id).await?;
         if ledger_ma != balance_ma || ledger_pt != balance_pt {
             discrepancies.push(AccountDiscrepancy {
                 account_id,
@@ -46,7 +52,10 @@ pub async fn balance_check(conn: &mut PgConnection, tenant_id: Uuid) -> Result<V
     Ok(discrepancies)
 }
 
-pub async fn count_accounts_with_entries(conn: &mut PgConnection, tenant_id: Uuid) -> Result<i64, sqlx::Error> {
+pub async fn count_accounts_with_entries(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT count(DISTINCT account_id) FROM transaction_entries WHERE tenant_id = $1",
     )
@@ -92,13 +101,14 @@ pub async fn journal_page(
     page: i64,
     page_size: i64,
 ) -> Result<(Vec<JournalEntryRow>, i64), sqlx::Error> {
-    let total: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM transactions WHERE tenant_id = $1 AND txn_date BETWEEN $2 AND $3")
-            .bind(tenant_id)
-            .bind(from)
-            .bind(to)
-            .fetch_one(&mut *conn)
-            .await?;
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM transactions WHERE tenant_id = $1 AND txn_date BETWEEN $2 AND $3",
+    )
+    .bind(tenant_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?;
     let items = sqlx::query_as(&format!(
         "{JOURNAL_SELECT} ORDER BY t.txn_date DESC, t.posted_at DESC LIMIT $4 OFFSET $5"
     ))
@@ -209,7 +219,10 @@ pub async fn adjustments(
 
 // --- month-end close -----------------------------------------------------------------
 
-pub async fn closed_through(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Option<NaiveDate>, sqlx::Error> {
+pub async fn closed_through(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Option<NaiveDate>, sqlx::Error> {
     sqlx::query_scalar("SELECT max(period_end) FROM ledger_closes WHERE tenant_id = $1")
         .bind(tenant_id)
         .fetch_one(conn)
@@ -248,7 +261,10 @@ pub async fn insert_close(
     .await
 }
 
-pub async fn list_closes(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<LedgerClose>, sqlx::Error> {
+pub async fn list_closes(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<LedgerClose>, sqlx::Error> {
     sqlx::query_as(
         "SELECT id, period_end, invoiced_cents, collected_cents, written_off_cents,
                 outstanding_medical_aid_cents, outstanding_patient_cents, closed_at

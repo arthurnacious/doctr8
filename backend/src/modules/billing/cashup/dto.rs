@@ -118,7 +118,9 @@ impl BankLineFilter {
         match self.status.as_deref() {
             None => Ok(None),
             Some(s) if ["matched", "unmatched", "ignored"].contains(&s) => Ok(Some(s)),
-            Some(_) => Err(AppError::validation("status must be matched, unmatched or ignored")),
+            Some(_) => Err(AppError::validation(
+                "status must be matched, unmatched or ignored",
+            )),
         }
     }
 }
@@ -185,7 +187,9 @@ mod tests {
 
     #[test]
     fn status_filter_accepts_the_three_statuses_and_no_other() {
-        let f = |s: &str| BankLineFilter { status: Some(s.into()) };
+        let f = |s: &str| BankLineFilter {
+            status: Some(s.into()),
+        };
         assert_eq!(f("matched").status().unwrap(), Some("matched"));
         assert_eq!(f("unmatched").status().unwrap(), Some("unmatched"));
         assert_eq!(f("ignored").status().unwrap(), Some("ignored"));

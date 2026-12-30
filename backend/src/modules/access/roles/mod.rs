@@ -16,6 +16,11 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/permissions", get(handler::catalogue))
         .route("/roles", get(handler::list).post(handler::create))
-        .route("/roles/{id}", get(handler::get).patch(handler::update).delete(handler::delete))
+        .route(
+            "/roles/{id}",
+            get(handler::get)
+                .patch(handler::update)
+                .delete(handler::delete),
+        )
         .route("/roles/{id}/permissions", put(handler::set_permissions))
 }

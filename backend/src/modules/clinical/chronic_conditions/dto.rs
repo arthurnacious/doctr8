@@ -52,7 +52,10 @@ pub struct ConditionChanges {
 impl UpdateConditionRequest {
     pub fn validate(self) -> AppResult<ConditionChanges> {
         Ok(ConditionChanges {
-            condition: self.condition.map(|c| validation::text("condition", &c, 200)).transpose()?,
+            condition: self
+                .condition
+                .map(|c| validation::text("condition", &c, 200))
+                .transpose()?,
             severity: self.severity,
             onset_date: self.onset_date,
             is_active: self.is_active,

@@ -1,9 +1,14 @@
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc,
+};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::{
-    dto::{AppointmentFilter, AppointmentResponse, AppointmentStatus, FreeSlot, FreeSlotsFilter, NewAppointment, NewWalkIn, Reschedule},
+    dto::{
+        AppointmentFilter, AppointmentResponse, AppointmentStatus, FreeSlot, FreeSlotsFilter,
+        NewAppointment, NewWalkIn, Reschedule,
+    },
     repository as repo,
 };
 use crate::{
@@ -36,13 +41,24 @@ impl AppointmentsService {
         Self { pool, bus }
     }
 
-    pub async fn book(&self, actor: &TenantUser, input: NewAppointment) -> AppResult<AppointmentResponse> {
+    pub async fn book(
+        &self,
+        actor: &TenantUser,
+        input: NewAppointment,
+    ) -> AppResult<AppointmentResponse> {
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
 
         authorize_overbook(actor, input.overbook)?;
         patient_exists(&mut tx, t, input.patient_id).await?;
-        providers::service::usable(&mut tx, t, input.practitioner_id, Some(ProviderKind::Practice), "practitioner").await?;
+        providers::service::usable(
+            &mut tx,
+            t,
+            input.practitioner_id,
+            Some(ProviderKind::Practice),
+            "practitioner",
+        )
+        .await?;
         locations::service::usable(&mut tx, t, input.location_id).await?;
         if let Some(room_id) = input.room_id {
             locations::service::usable_room(&mut tx, t, room_id, Some(input.location_id)).await?;
@@ -53,13 +69,24 @@ impl AppointmentsService {
         if !at.is_active {
             return Err(AppError::validation("That appointment type is inactive"));
         }
-        let ends_at = input.ends_at.unwrap_or(input.starts_at + Duration::minutes(i64::from(at.default_duration_mins)));
+        let ends_at = input
+            .ends_at
+            .unwrap_or(input.starts_at + Duration::minutes(i64::from(at.default_duration_mins)));
         if ends_at <= input.starts_at {
             return Err(AppError::validation("ends_at must be after starts_at"));
         }
 
         if !input.overbook {
-            check_no_conflict(&mut tx, t, input.practitioner_id, input.room_id, input.starts_at, ends_at, None).await?;
+            check_no_conflict(
+                &mut tx,
+                t,
+                input.practitioner_id,
+                input.room_id,
+                input.starts_at,
+                ends_at,
+                None,
+            )
+            .await?;
         }
 
         let id = repo::insert(
@@ -77,21 +104,40 @@ impl AppointmentsService {
             input.overbook,
             actor.user_id,
         )
-        .await
-?;
+        .await?;
 
-        let response = self.finish_mutation(&mut tx, t, id, actor.user_id, "appointment.booked", input.overbook).await?;
+        let response = self
+            .finish_mutation(
+                &mut tx,
+                t,
+                id,
+                actor.user_id,
+                "appointment.booked",
+                input.overbook,
+            )
+            .await?;
         tx.commit().await?;
         Ok(response)
     }
 
-    pub async fn walk_in(&self, actor: &TenantUser, input: NewWalkIn) -> AppResult<AppointmentResponse> {
+    pub async fn walk_in(
+        &self,
+        actor: &TenantUser,
+        input: NewWalkIn,
+    ) -> AppResult<AppointmentResponse> {
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
 
         authorize_overbook(actor, input.overbook)?;
         patient_exists(&mut tx, t, input.patient_id).await?;
-        providers::service::usable(&mut tx, t, input.practitioner_id, Some(ProviderKind::Practice), "practitioner").await?;
+        providers::service::usable(
+            &mut tx,
+            t,
+            input.practitioner_id,
+            Some(ProviderKind::Practice),
+            "practitioner",
+        )
+        .await?;
         locations::service::usable(&mut tx, t, input.location_id).await?;
         if let Some(room_id) = input.room_id {
             locations::service::usable_room(&mut tx, t, room_id, Some(input.location_id)).await?;
@@ -106,7 +152,16 @@ impl AppointmentsService {
         let ends_at = starts_at + Duration::minutes(i64::from(at.default_duration_mins));
 
         if !input.overbook {
-            check_no_conflict(&mut tx, t, input.practitioner_id, input.room_id, starts_at, ends_at, None).await?;
+            check_no_conflict(
+                &mut tx,
+                t,
+                input.practitioner_id,
+                input.room_id,
+                starts_at,
+                ends_at,
+                None,
+            )
+            .await?;
         }
 
         let id = repo::insert(
@@ -124,10 +179,18 @@ impl AppointmentsService {
             input.overbook,
             actor.user_id,
         )
-        .await
-?;
+        .await?;
 
-        let response = self.finish_mutation(&mut tx, t, id, actor.user_id, "appointment.walk_in", input.overbook).await?;
+        let response = self
+            .finish_mutation(
+                &mut tx,
+                t,
+                id,
+                actor.user_id,
+                "appointment.walk_in",
+                input.overbook,
+            )
+            .await?;
         tx.commit().await?;
         Ok(response)
     }
@@ -139,27 +202,51 @@ impl AppointmentsService {
         Ok(row)
     }
 
-    pub async fn list(&self, actor: &TenantUser, filter: &AppointmentFilter) -> AppResult<Vec<AppointmentResponse>> {
+    pub async fn list(
+        &self,
+        actor: &TenantUser,
+        filter: &AppointmentFilter,
+    ) -> AppResult<Vec<AppointmentResponse>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let rows = repo::list(&mut tx, actor.tenant_id, filter).await?;
         tx.commit().await?;
         Ok(rows)
     }
 
-    pub async fn reschedule(&self, actor: &TenantUser, id: Uuid, input: Reschedule) -> AppResult<AppointmentResponse> {
+    pub async fn reschedule(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        input: Reschedule,
+    ) -> AppResult<AppointmentResponse> {
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
 
-        let core = repo::find_core(&mut tx, t, id).await?.ok_or(AppError::NotFound("appointment"))?;
+        let core = repo::find_core(&mut tx, t, id)
+            .await?
+            .ok_or(AppError::NotFound("appointment"))?;
         authorize_mutation(actor, core.created_by)?;
-        if AppointmentStatus::from_db(&core.status).map_err(AppError::Internal)?.is_final() {
-            return Err(AppError::Conflict(format!("This appointment is already {}", core.status)));
+        if AppointmentStatus::from_db(&core.status)
+            .map_err(AppError::Internal)?
+            .is_final()
+        {
+            return Err(AppError::Conflict(format!(
+                "This appointment is already {}",
+                core.status
+            )));
         }
         authorize_overbook(actor, input.overbook)?;
 
         let practitioner_id = input.practitioner_id.unwrap_or(core.practitioner_id);
         if input.practitioner_id.is_some() {
-            providers::service::usable(&mut tx, t, practitioner_id, Some(ProviderKind::Practice), "practitioner").await?;
+            providers::service::usable(
+                &mut tx,
+                t,
+                practitioner_id,
+                Some(ProviderKind::Practice),
+                "practitioner",
+            )
+            .await?;
         }
         let room_id = input.room_id.unwrap_or(core.room_id);
         if let Some(room_id) = room_id
@@ -169,45 +256,115 @@ impl AppointmentsService {
         }
 
         if !input.overbook {
-            check_no_conflict(&mut tx, t, practitioner_id, room_id, input.starts_at, input.ends_at, Some(id)).await?;
+            check_no_conflict(
+                &mut tx,
+                t,
+                practitioner_id,
+                room_id,
+                input.starts_at,
+                input.ends_at,
+                Some(id),
+            )
+            .await?;
         }
 
-        repo::reschedule(&mut tx, t, id, practitioner_id, room_id, input.starts_at, input.ends_at, input.overbook).await?;
+        repo::reschedule(
+            &mut tx,
+            t,
+            id,
+            practitioner_id,
+            room_id,
+            input.starts_at,
+            input.ends_at,
+            input.overbook,
+        )
+        .await?;
 
-        let response = self.finish_mutation(&mut tx, t, id, actor.user_id, "appointment.rescheduled", input.overbook).await?;
+        let response = self
+            .finish_mutation(
+                &mut tx,
+                t,
+                id,
+                actor.user_id,
+                "appointment.rescheduled",
+                input.overbook,
+            )
+            .await?;
         tx.commit().await?;
         Ok(response)
     }
 
-    pub async fn set_status(&self, actor: &TenantUser, id: Uuid, status: AppointmentStatus, reason: Option<String>) -> AppResult<AppointmentResponse> {
+    pub async fn set_status(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        status: AppointmentStatus,
+        reason: Option<String>,
+    ) -> AppResult<AppointmentResponse> {
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
 
-        let core = repo::find_core(&mut tx, t, id).await?.ok_or(AppError::NotFound("appointment"))?;
+        let core = repo::find_core(&mut tx, t, id)
+            .await?
+            .ok_or(AppError::NotFound("appointment"))?;
         authorize_mutation(actor, core.created_by)?;
-        if AppointmentStatus::from_db(&core.status).map_err(AppError::Internal)?.is_final() {
-            return Err(AppError::Conflict(format!("This appointment is already {}", core.status)));
+        if AppointmentStatus::from_db(&core.status)
+            .map_err(AppError::Internal)?
+            .is_final()
+        {
+            return Err(AppError::Conflict(format!(
+                "This appointment is already {}",
+                core.status
+            )));
         }
 
         let cancel_reason = if status == AppointmentStatus::Cancelled {
-            Some(validation::text("reason", reason.as_deref().unwrap_or(""), 500)?)
+            Some(validation::text(
+                "reason",
+                reason.as_deref().unwrap_or(""),
+                500,
+            )?)
         } else {
             None
         };
 
-        repo::set_status(&mut tx, t, id, status.as_str(), cancel_reason.as_deref(), actor.user_id, Utc::now()).await?;
+        repo::set_status(
+            &mut tx,
+            t,
+            id,
+            status.as_str(),
+            cancel_reason.as_deref(),
+            actor.user_id,
+            Utc::now(),
+        )
+        .await?;
 
-        let response = self.finish_mutation(&mut tx, t, id, actor.user_id, "appointment.status_changed", false).await?;
+        let response = self
+            .finish_mutation(
+                &mut tx,
+                t,
+                id,
+                actor.user_id,
+                "appointment.status_changed",
+                false,
+            )
+            .await?;
         tx.commit().await?;
         Ok(response)
     }
 
-    pub async fn free_slots(&self, actor: &TenantUser, f: FreeSlotsFilter) -> AppResult<Vec<FreeSlot>> {
+    pub async fn free_slots(
+        &self,
+        actor: &TenantUser,
+        f: FreeSlotsFilter,
+    ) -> AppResult<Vec<FreeSlot>> {
         if f.to < f.from {
             return Err(AppError::validation("to must not be before from"));
         }
         if (f.to - f.from).num_days() > 62 {
-            return Err(AppError::validation("The free-slots range is limited to 62 days"));
+            return Err(AppError::validation(
+                "The free-slots range is limited to 62 days",
+            ));
         }
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
@@ -221,12 +378,17 @@ impl AppointmentsService {
         let duration_mins = i64::from(at.default_duration_mins);
 
         let tz_name = repo::tenant_time_zone(&mut tx, t).await?;
-        let tz: chrono_tz::Tz = tz_name.parse().map_err(|_| AppError::Internal(anyhow::anyhow!("invalid tenant time zone")))?;
+        let tz: chrono_tz::Tz = tz_name
+            .parse()
+            .map_err(|_| AppError::Internal(anyhow::anyhow!("invalid tenant time zone")))?;
 
         let hours = repo::working_hours_for(&mut tx, t, f.practitioner_id, f.location_id).await?;
         let exceptions = repo::exceptions_for(&mut tx, t, f.practitioner_id, f.from, f.to).await?;
 
-        let window_start = tz.from_local_datetime(&NaiveDateTime::new(f.from, NaiveTime::MIN)).single().map(|d| d.with_timezone(&Utc));
+        let window_start = tz
+            .from_local_datetime(&NaiveDateTime::new(f.from, NaiveTime::MIN))
+            .single()
+            .map(|d| d.with_timezone(&Utc));
         let window_end = tz
             .from_local_datetime(&NaiveDateTime::new(f.to, NaiveTime::MIN))
             .single()
@@ -237,7 +399,17 @@ impl AppointmentsService {
         };
         tx.commit().await?;
 
-        Ok(compute_free_slots(&hours, &exceptions, f.from, f.to, f.practitioner_id, f.location_id, duration_mins, &tz, &booked))
+        Ok(compute_free_slots(
+            &hours,
+            &exceptions,
+            f.from,
+            f.to,
+            f.practitioner_id,
+            f.location_id,
+            duration_mins,
+            &tz,
+            &booked,
+        ))
     }
 
     async fn finish_mutation(
@@ -253,46 +425,113 @@ impl AppointmentsService {
 
         match action {
             "appointment.booked" | "appointment.walk_in" | "appointment.rescheduled" => {
-                reminders::service::schedule_reminders(tx, tenant_id, id, response.starts_at).await?;
+                reminders::service::schedule_reminders(tx, tenant_id, id, response.starts_at)
+                    .await?;
             }
-            "appointment.status_changed" if matches!(response.status.as_str(), "cancelled" | "no_show") => {
-                reminders::service::skip_reminders(tx, tenant_id, id, &format!("appointment {}", response.status)).await?;
+            "appointment.status_changed"
+                if matches!(response.status.as_str(), "cancelled" | "no_show") =>
+            {
+                reminders::service::skip_reminders(
+                    tx,
+                    tenant_id,
+                    id,
+                    &format!("appointment {}", response.status),
+                )
+                .await?;
             }
             _ => {}
         }
 
         self.bus
-            .publish(tx, &Event::new(tenant_id, EventKind::AppointmentChanged, id).status(&response.status))
+            .publish(
+                tx,
+                &Event::new(tenant_id, EventKind::AppointmentChanged, id).status(&response.status),
+            )
             .await?;
-        audit::record(tx, tenant_id, by, action, "appointment", id, serde_json::json!({ "status": response.status, "overbooked": overbooked })).await?;
+        audit::record(
+            tx,
+            tenant_id,
+            by,
+            action,
+            "appointment",
+            id,
+            serde_json::json!({ "status": response.status, "overbooked": overbooked }),
+        )
+        .await?;
         Ok(response)
     }
 }
 
 /// Starting a consultation from this appointment: moves it to
 /// `in_consultation` if it's in a state that can still start one.
-pub async fn mark_in_consultation(conn: &mut PgConnection, tenant_id: Uuid, appointment_id: Uuid, by: Uuid) -> AppResult<()> {
-    let core = repo::find_core(conn, tenant_id, appointment_id).await?.ok_or(AppError::NotFound("appointment"))?;
+pub async fn mark_in_consultation(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    appointment_id: Uuid,
+    by: Uuid,
+) -> AppResult<()> {
+    let core = repo::find_core(conn, tenant_id, appointment_id)
+        .await?
+        .ok_or(AppError::NotFound("appointment"))?;
     let status = AppointmentStatus::from_db(&core.status).map_err(AppError::Internal)?;
     if status.is_final() {
-        return Err(AppError::Conflict(format!("This appointment is already {}", core.status)));
+        return Err(AppError::Conflict(format!(
+            "This appointment is already {}",
+            core.status
+        )));
     }
-    repo::set_status(conn, tenant_id, appointment_id, AppointmentStatus::InConsultation.as_str(), None, by, Utc::now()).await?;
+    repo::set_status(
+        conn,
+        tenant_id,
+        appointment_id,
+        AppointmentStatus::InConsultation.as_str(),
+        None,
+        by,
+        Utc::now(),
+    )
+    .await?;
     Ok(())
 }
 
 /// Completing the encounter: the linked appointment is done too.
-pub async fn mark_completed(conn: &mut PgConnection, tenant_id: Uuid, appointment_id: Uuid, by: Uuid) -> AppResult<()> {
-    repo::set_status(conn, tenant_id, appointment_id, AppointmentStatus::Completed.as_str(), None, by, Utc::now()).await?;
+pub async fn mark_completed(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    appointment_id: Uuid,
+    by: Uuid,
+) -> AppResult<()> {
+    repo::set_status(
+        conn,
+        tenant_id,
+        appointment_id,
+        AppointmentStatus::Completed.as_str(),
+        None,
+        by,
+        Utc::now(),
+    )
+    .await?;
     Ok(())
 }
 
-async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> AppResult<AppointmentResponse> {
-    repo::find(conn, tenant_id, id).await?.ok_or(AppError::NotFound("appointment"))
+async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> AppResult<AppointmentResponse> {
+    repo::find(conn, tenant_id, id)
+        .await?
+        .ok_or(AppError::NotFound("appointment"))
 }
 
-async fn patient_exists(conn: &mut PgConnection, tenant_id: Uuid, patient_id: Uuid) -> AppResult<()> {
-    if crate::modules::people::patients::repository::find(conn, tenant_id, patient_id).await?.is_none() {
+async fn patient_exists(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    patient_id: Uuid,
+) -> AppResult<()> {
+    if crate::modules::people::patients::repository::find(conn, tenant_id, patient_id)
+        .await?
+        .is_none()
+    {
         return Err(AppError::NotFound("patient"));
     }
     Ok(())
@@ -325,13 +564,26 @@ async fn check_no_conflict(
     ends_at: DateTime<Utc>,
     exclude_id: Option<Uuid>,
 ) -> AppResult<()> {
-    if repo::practitioner_conflict(conn, tenant_id, practitioner_id, starts_at, ends_at, exclude_id).await? {
-        return Err(AppError::Conflict("That practitioner already has an appointment then".into()));
+    if repo::practitioner_conflict(
+        conn,
+        tenant_id,
+        practitioner_id,
+        starts_at,
+        ends_at,
+        exclude_id,
+    )
+    .await?
+    {
+        return Err(AppError::Conflict(
+            "That practitioner already has an appointment then".into(),
+        ));
     }
     if let Some(room_id) = room_id
         && repo::room_conflict(conn, tenant_id, room_id, starts_at, ends_at, exclude_id).await?
     {
-        return Err(AppError::Conflict("That room is already booked then".into()));
+        return Err(AppError::Conflict(
+            "That room is already booked then".into(),
+        ));
     }
     Ok(())
 }
@@ -359,7 +611,10 @@ fn compute_free_slots(
             {
                 continue;
             }
-            let Some((day_start, day_end)) = day_window(shift, exceptions, date, practitioner_id) else { continue };
+            let Some((day_start, day_end)) = day_window(shift, exceptions, date, practitioner_id)
+            else {
+                continue;
+            };
 
             let mut cur = mins_since_midnight(day_start);
             let day_end_m = mins_since_midnight(day_end);
@@ -368,12 +623,20 @@ fn compute_free_slots(
                 let start_naive = NaiveDateTime::new(date, time_from_mins(cur));
                 let end_naive = NaiveDateTime::new(date, time_from_mins(seg_end));
                 if let (Some(s), Some(e)) = (
-                    tz.from_local_datetime(&start_naive).single().map(|d| d.with_timezone(&Utc)),
-                    tz.from_local_datetime(&end_naive).single().map(|d| d.with_timezone(&Utc)),
+                    tz.from_local_datetime(&start_naive)
+                        .single()
+                        .map(|d| d.with_timezone(&Utc)),
+                    tz.from_local_datetime(&end_naive)
+                        .single()
+                        .map(|d| d.with_timezone(&Utc)),
                 ) && s >= now
                     && !booked.iter().any(|(bs, be)| *bs < e && *be > s)
                 {
-                    slots.push(FreeSlot { location_id: shift.location_id, starts_at: s, ends_at: e });
+                    slots.push(FreeSlot {
+                        location_id: shift.location_id,
+                        starts_at: s,
+                        ends_at: e,
+                    });
                 }
                 cur = seg_end;
             }
@@ -389,12 +652,27 @@ fn compute_free_slots(
 /// The hours a shift runs on this date, after exceptions: `None` when the
 /// day is off (leave or a public holiday). A provider-specific exception
 /// wins over a location-wide one when both give hours.
-fn day_window(shift: &repo::WorkingHourRow, exceptions: &[repo::ExceptionRow], date: NaiveDate, practitioner_id: Uuid) -> Option<(NaiveTime, NaiveTime)> {
-    let matching: Vec<&repo::ExceptionRow> = exceptions.iter().filter(|e| e.location_id == shift.location_id && e.date == date).collect();
-    if matching.iter().any(|e| matches!(e.kind.as_str(), "leave" | "public_holiday")) {
+fn day_window(
+    shift: &repo::WorkingHourRow,
+    exceptions: &[repo::ExceptionRow],
+    date: NaiveDate,
+    practitioner_id: Uuid,
+) -> Option<(NaiveTime, NaiveTime)> {
+    let matching: Vec<&repo::ExceptionRow> = exceptions
+        .iter()
+        .filter(|e| e.location_id == shift.location_id && e.date == date)
+        .collect();
+    if matching
+        .iter()
+        .any(|e| matches!(e.kind.as_str(), "leave" | "public_holiday"))
+    {
         return None;
     }
-    if let Some(e) = matching.iter().find(|e| e.provider_id == Some(practitioner_id)).or_else(|| matching.first()) {
+    if let Some(e) = matching
+        .iter()
+        .find(|e| e.provider_id == Some(practitioner_id))
+        .or_else(|| matching.first())
+    {
         return Some((e.starts_at?, e.ends_at?));
     }
     Some((shift.starts_at, shift.ends_at))
@@ -412,7 +690,12 @@ fn time_from_mins(m: i64) -> NaiveTime {
 mod tests {
     use super::*;
 
-    fn wh(location_id: Uuid, weekday: i16, start: (u32, u32), end: (u32, u32)) -> repo::WorkingHourRow {
+    fn wh(
+        location_id: Uuid,
+        weekday: i16,
+        start: (u32, u32),
+        end: (u32, u32),
+    ) -> repo::WorkingHourRow {
         repo::WorkingHourRow {
             location_id,
             weekday,
@@ -427,7 +710,13 @@ mod tests {
         let shift = wh(loc, 0, (8, 0), (12, 0));
         let date = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(); // a Monday
         let got = day_window(&shift, &[], date, Uuid::from_u128(9));
-        assert_eq!(got, Some((NaiveTime::from_hms_opt(8, 0, 0).unwrap(), NaiveTime::from_hms_opt(12, 0, 0).unwrap())));
+        assert_eq!(
+            got,
+            Some((
+                NaiveTime::from_hms_opt(8, 0, 0).unwrap(),
+                NaiveTime::from_hms_opt(12, 0, 0).unwrap()
+            ))
+        );
     }
 
     #[test]
@@ -437,7 +726,14 @@ mod tests {
         let shift = wh(loc, 0, (8, 0), (12, 0));
         let date = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
         let exceptions = vec![
-            repo::ExceptionRow { location_id: loc, provider_id: Some(prac), date, kind: "leave".into(), starts_at: None, ends_at: None },
+            repo::ExceptionRow {
+                location_id: loc,
+                provider_id: Some(prac),
+                date,
+                kind: "leave".into(),
+                starts_at: None,
+                ends_at: None,
+            },
             repo::ExceptionRow {
                 location_id: loc,
                 provider_id: None,
@@ -475,7 +771,13 @@ mod tests {
             },
         ];
         let got = day_window(&shift, &exceptions, date, prac).unwrap();
-        assert_eq!(got, (NaiveTime::from_hms_opt(8, 0, 0).unwrap(), NaiveTime::from_hms_opt(12, 0, 0).unwrap()));
+        assert_eq!(
+            got,
+            (
+                NaiveTime::from_hms_opt(8, 0, 0).unwrap(),
+                NaiveTime::from_hms_opt(12, 0, 0).unwrap()
+            )
+        );
     }
 
     #[test]
@@ -485,9 +787,25 @@ mod tests {
         let hours = vec![wh(loc, 0, (8, 0), (9, 0))]; // Monday 08:00-09:00, 30 min slots
         let date = NaiveDate::from_ymd_opt(2030, 1, 7).unwrap(); // a Monday, well in the future
         let tz: chrono_tz::Tz = "Africa/Johannesburg".parse().unwrap();
-        let booked_start = tz.from_local_datetime(&NaiveDateTime::new(date, NaiveTime::from_hms_opt(8, 30, 0).unwrap())).unwrap().with_timezone(&Utc);
+        let booked_start = tz
+            .from_local_datetime(&NaiveDateTime::new(
+                date,
+                NaiveTime::from_hms_opt(8, 30, 0).unwrap(),
+            ))
+            .unwrap()
+            .with_timezone(&Utc);
         let booked_end = booked_start + Duration::minutes(30);
-        let slots = compute_free_slots(&hours, &[], date, date, prac, None, 30, &tz, &[(booked_start, booked_end)]);
+        let slots = compute_free_slots(
+            &hours,
+            &[],
+            date,
+            date,
+            prac,
+            None,
+            30,
+            &tz,
+            &[(booked_start, booked_end)],
+        );
         assert_eq!(slots.len(), 1, "the 08:30 slot is already booked");
         assert_eq!(slots[0].location_id, loc);
     }

@@ -21,22 +21,49 @@ pub struct SaveVitalsRequest {
 /// hits the database's own (wider) check constraints.
 impl SaveVitalsRequest {
     pub fn validate(self) -> AppResult<Self> {
-        fn bounded<T: PartialOrd + std::fmt::Display>(field: &str, v: Option<T>, lo: T, hi: T) -> AppResult<()> {
+        fn bounded<T: PartialOrd + std::fmt::Display>(
+            field: &str,
+            v: Option<T>,
+            lo: T,
+            hi: T,
+        ) -> AppResult<()> {
             if let Some(v) = &v
                 && (*v < lo || *v > hi)
             {
-                return Err(AppError::validation(format!("{field} must be between {lo} and {hi}")));
+                return Err(AppError::validation(format!(
+                    "{field} must be between {lo} and {hi}"
+                )));
             }
             Ok(())
         }
         bounded("systolic_bp", self.systolic_bp, 40, 300)?;
         bounded("diastolic_bp", self.diastolic_bp, 20, 200)?;
         bounded("pulse_bpm", self.pulse_bpm, 20, 250)?;
-        bounded("temperature_celsius", self.temperature_celsius, Decimal::new(300, 1), Decimal::new(450, 1))?;
-        bounded("weight_kg", self.weight_kg, Decimal::new(5, 1), Decimal::new(5000, 1))?;
-        bounded("height_cm", self.height_cm, Decimal::new(300, 1), Decimal::new(2500, 1))?;
+        bounded(
+            "temperature_celsius",
+            self.temperature_celsius,
+            Decimal::new(300, 1),
+            Decimal::new(450, 1),
+        )?;
+        bounded(
+            "weight_kg",
+            self.weight_kg,
+            Decimal::new(5, 1),
+            Decimal::new(5000, 1),
+        )?;
+        bounded(
+            "height_cm",
+            self.height_cm,
+            Decimal::new(300, 1),
+            Decimal::new(2500, 1),
+        )?;
         bounded("oxygen_saturation_pct", self.oxygen_saturation_pct, 50, 100)?;
-        bounded("glucose_mmol_l", self.glucose_mmol_l, Decimal::new(10, 1), Decimal::new(400, 1))?;
+        bounded(
+            "glucose_mmol_l",
+            self.glucose_mmol_l,
+            Decimal::new(10, 1),
+            Decimal::new(400, 1),
+        )?;
         Ok(self)
     }
 }
@@ -103,7 +130,11 @@ pub fn flags(row: &VitalsRow, bmi: Option<Decimal>) -> Vec<&'static str> {
     if out_of_range(row.pulse_bpm, 60, 100) {
         f.push("pulse_bpm");
     }
-    if out_of_range(row.temperature_celsius, Decimal::new(361, 1), Decimal::new(372, 1)) {
+    if out_of_range(
+        row.temperature_celsius,
+        Decimal::new(361, 1),
+        Decimal::new(372, 1),
+    ) {
         f.push("temperature_celsius");
     }
     if out_of_range(row.oxygen_saturation_pct, 95, 100) {
@@ -162,7 +193,10 @@ mod tests {
         assert_eq!(bmi(Some(Decimal::new(700, 1)), None), None);
         assert_eq!(bmi(None, Some(Decimal::new(1700, 1))), None);
         // 70kg at 1.70m -> 24.2
-        assert_eq!(bmi(Some(Decimal::new(700, 1)), Some(Decimal::new(1700, 1))), Some(Decimal::new(242, 1)));
+        assert_eq!(
+            bmi(Some(Decimal::new(700, 1)), Some(Decimal::new(1700, 1))),
+            Some(Decimal::new(242, 1))
+        );
     }
 
     #[test]

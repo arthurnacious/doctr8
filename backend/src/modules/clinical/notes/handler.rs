@@ -6,7 +6,10 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{AddAddendumRequest, AddendumResponse, NoteResponse, SaveNoteRequest, TemplateFilter, TemplateInput, TemplateResponse, UpdateTemplateRequest},
+    dto::{
+        AddAddendumRequest, AddendumResponse, NoteResponse, SaveNoteRequest, TemplateFilter,
+        TemplateInput, TemplateResponse, UpdateTemplateRequest,
+    },
     service::NotesService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -50,7 +53,10 @@ pub async fn add_addendum(
     Path(encounter_id): Path<Uuid>,
     Json(req): Json<AddAddendumRequest>,
 ) -> AppResult<(StatusCode, Json<AddendumResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.add_addendum(&auth, encounter_id, req.body).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.add_addendum(&auth, encounter_id, req.body).await?),
+    ))
 }
 
 pub async fn list_templates(
@@ -66,7 +72,10 @@ pub async fn create_template(
     auth: Require<perm::ClinicalNotesWrite>,
     Json(input): Json<TemplateInput>,
 ) -> AppResult<(StatusCode, Json<TemplateResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create_template(&auth, input).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create_template(&auth, input).await?),
+    ))
 }
 
 pub async fn update_template(

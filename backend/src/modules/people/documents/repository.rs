@@ -38,7 +38,11 @@ pub async fn insert(
 }
 
 /// Active documents for a person, newest first.
-pub async fn list(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid) -> Result<Vec<DocumentResponse>, sqlx::Error> {
+pub async fn list(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+) -> Result<Vec<DocumentResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM documents
           WHERE tenant_id = $1 AND person_id = $2 AND status = 'active'
@@ -51,7 +55,11 @@ pub async fn list(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid) -> 
 }
 
 /// Active documents attached to one visit, newest first.
-pub async fn list_for_encounter(conn: &mut PgConnection, tenant_id: Uuid, encounter_id: Uuid) -> Result<Vec<DocumentResponse>, sqlx::Error> {
+pub async fn list_for_encounter(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    encounter_id: Uuid,
+) -> Result<Vec<DocumentResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM documents
           WHERE tenant_id = $1 AND encounter_id = $2 AND status = 'active'
@@ -64,7 +72,11 @@ pub async fn list_for_encounter(conn: &mut PgConnection, tenant_id: Uuid, encoun
 }
 
 /// The object key of an active document, scoped to the tenant.
-pub async fn find_active(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<(Uuid, String, String)>, sqlx::Error> {
+pub async fn find_active(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<(Uuid, String, String)>, sqlx::Error> {
     sqlx::query_as(
         "SELECT person_id, object_key, original_filename FROM documents
           WHERE tenant_id = $1 AND id = $2 AND status = 'active'",
@@ -76,7 +88,11 @@ pub async fn find_active(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> 
 }
 
 /// `None` if it isn't active (already deleted, or doesn't exist here).
-pub async fn soft_delete(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<Uuid>, sqlx::Error> {
+pub async fn soft_delete(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<Uuid>, sqlx::Error> {
     sqlx::query_scalar(
         "UPDATE documents SET status = 'deleted', deleted_at = $3
           WHERE tenant_id = $1 AND id = $2 AND status = 'active'

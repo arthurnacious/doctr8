@@ -71,7 +71,10 @@ impl ClaimStatus {
 
 /// After a remittance or payment lands on the invoice and
 /// `medical_aid_due_after` is what the scheme still owes.
-pub fn claim_status_after_payment(current: ClaimStatus, medical_aid_due_after: i64) -> Option<ClaimStatus> {
+pub fn claim_status_after_payment(
+    current: ClaimStatus,
+    medical_aid_due_after: i64,
+) -> Option<ClaimStatus> {
     use ClaimStatus::*;
     if !matches!(current, Accepted | PartlyPaid) {
         return None;
@@ -99,11 +102,19 @@ pub struct ValidationIssue {
 
 impl ValidationIssue {
     pub fn new(code: &str, message: impl Into<String>) -> Self {
-        Self { code: code.into(), message: message.into(), line_no: None }
+        Self {
+            code: code.into(),
+            message: message.into(),
+            line_no: None,
+        }
     }
 
     pub fn on_line(code: &str, message: impl Into<String>, line_no: i16) -> Self {
-        Self { code: code.into(), message: message.into(), line_no: Some(line_no) }
+        Self {
+            code: code.into(),
+            message: message.into(),
+            line_no: Some(line_no),
+        }
     }
 }
 
@@ -215,10 +226,14 @@ pub struct ClaimDetail {
 pub(super) fn validate_reversal(req: ReverseClaimRequest) -> AppResult<String> {
     let reason = req.reason.trim();
     if reason.is_empty() {
-        return Err(crate::common::error::AppError::validation("reason is required"));
+        return Err(crate::common::error::AppError::validation(
+            "reason is required",
+        ));
     }
     if reason.chars().count() > 500 {
-        return Err(crate::common::error::AppError::validation("reason can be at most 500 characters"));
+        return Err(crate::common::error::AppError::validation(
+            "reason can be at most 500 characters",
+        ));
     }
     Ok(reason.to_string())
 }
@@ -230,7 +245,17 @@ mod tests {
     #[test]
     fn claim_transitions_match_the_database() {
         use ClaimStatus::*;
-        let all = [Draft, Ready, Submitted, Acknowledged, Accepted, PartlyPaid, Paid, Rejected, Reversed];
+        let all = [
+            Draft,
+            Ready,
+            Submitted,
+            Acknowledged,
+            Accepted,
+            PartlyPaid,
+            Paid,
+            Rejected,
+            Reversed,
+        ];
         let allowed = [
             (Draft, Ready),
             (Draft, Reversed),
@@ -252,7 +277,11 @@ mod tests {
         ];
         for from in all {
             for to in all {
-                assert_eq!(from.can_become(to), allowed.contains(&(from, to)), "{from:?} -> {to:?}");
+                assert_eq!(
+                    from.can_become(to),
+                    allowed.contains(&(from, to)),
+                    "{from:?} -> {to:?}"
+                );
             }
             assert_eq!(ClaimStatus::from_db(from.as_str()).unwrap(), from);
         }
@@ -267,14 +296,32 @@ mod tests {
         assert_eq!(claim_status_after_payment(Accepted, 1500), Some(PartlyPaid));
         assert_eq!(claim_status_after_payment(PartlyPaid, 1500), None);
         assert_eq!(claim_status_after_payment(PartlyPaid, -10), Some(Paid));
-        assert_eq!(claim_status_after_payment(Rejected, 0), None, "closed claims are left alone");
+        assert_eq!(
+            claim_status_after_payment(Rejected, 0),
+            None,
+            "closed claims are left alone"
+        );
         assert_eq!(claim_status_after_payment(Paid, 0), None);
-        assert_eq!(claim_status_after_payment(Submitted, 0), None, "not with the scheme yet");
+        assert_eq!(
+            claim_status_after_payment(Submitted, 0),
+            None,
+            "not with the scheme yet"
+        );
     }
 
     #[test]
     fn reversal_needs_a_reason() {
-        assert!(validate_reversal(ReverseClaimRequest { reason: "  ".into() }).is_err());
-        assert!(validate_reversal(ReverseClaimRequest { reason: "duplicate".into() }).is_ok());
+        assert!(
+            validate_reversal(ReverseClaimRequest {
+                reason: "  ".into()
+            })
+            .is_err()
+        );
+        assert!(
+            validate_reversal(ReverseClaimRequest {
+                reason: "duplicate".into()
+            })
+            .is_ok()
+        );
     }
 }

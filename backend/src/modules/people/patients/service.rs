@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        CreatePatientFileRequest, DeceasedRequest, FileSettings, MainMemberRef, MedicalAidSource, MovePatientRequest,
-        MoveTarget, Party, PatientListItem, PatientPage, PatientResponse, PatientSearchRequest, PersonSource,
-        SetStatusRequest, UpdatePatientRequest, mask_id_number,
+        CreatePatientFileRequest, DeceasedRequest, FileSettings, MainMemberRef, MedicalAidSource,
+        MovePatientRequest, MoveTarget, Party, PatientListItem, PatientPage, PatientResponse,
+        PatientSearchRequest, PersonSource, SetStatusRequest, UpdatePatientRequest, mask_id_number,
     },
     repository as repo,
 };
@@ -35,8 +35,14 @@ use crate::{
 };
 
 const PATIENT_UNIQUES: &[(&str, &str)] = &[
-    ("patients_dependant_code_uq", "Another patient on this account already has that dependant code"),
-    ("patients_person_uq", "This person is already a patient on this account"),
+    (
+        "patients_dependant_code_uq",
+        "Another patient on this account already has that dependant code",
+    ),
+    (
+        "patients_person_uq",
+        "This person is already a patient on this account",
+    ),
 ];
 
 #[derive(Clone)]
@@ -51,19 +57,40 @@ impl PatientsService {
     }
 
     /// The patient list: one search box, paged on the server, ID numbers masked.
-    pub async fn search(&self, actor: &TenantUser, req: PatientSearchRequest) -> AppResult<PatientPage> {
+    pub async fn search(
+        &self,
+        actor: &TenantUser,
+        req: PatientSearchRequest,
+    ) -> AppResult<PatientPage> {
         let s = req.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let total = repo::search_count(&mut tx, actor.tenant_id, &s).await?;
-        let rows = if total == 0 { Vec::new() } else { repo::search_page(&mut tx, actor.tenant_id, &s).await? };
+        let rows = if total == 0 {
+            Vec::new()
+        } else {
+            repo::search_page(&mut tx, actor.tenant_id, &s).await?
+        };
         tx.commit().await?;
         Ok(PatientPage {
             items: rows
                 .into_iter()
                 .map(|r| PatientListItem {
-                    id_number_masked: r.id_number.as_deref().map(|n| mask_id_number(r.id_type.as_deref(), n)),
-                    main_member: match (r.main_member_person_id, r.main_member_first_name, r.main_member_last_name) {
-                        (Some(person_id), Some(first_name), Some(last_name)) => Some(MainMemberRef { person_id, first_name, last_name }),
+                    id_number_masked: r
+                        .id_number
+                        .as_deref()
+                        .map(|n| mask_id_number(r.id_type.as_deref(), n)),
+                    main_member: match (
+                        r.main_member_person_id,
+                        r.main_member_first_name,
+                        r.main_member_last_name,
+                    ) {
+                        (Some(person_id), Some(first_name), Some(last_name)) => {
+                            Some(MainMemberRef {
+                                person_id,
+                                first_name,
+                                last_name,
+                            })
+                        }
                         _ => None,
                     },
                     patient_id: r.patient_id,
@@ -88,7 +115,12 @@ impl PatientsService {
     }
 
     /// Mark a patient active or inactive. Nothing is removed from the file.
-    pub async fn set_status(&self, actor: &TenantUser, id: Uuid, req: SetStatusRequest) -> AppResult<PatientResponse> {
+    pub async fn set_status(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        req: SetStatusRequest,
+    ) -> AppResult<PatientResponse> {
         let set = req.validate()?;
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
@@ -116,21 +148,33 @@ impl PatientsService {
     /// (they can appear on more than one file) is marked inactive with
     /// reason "deceased", and the date is recorded against the person
     /// itself, since it's true everywhere they appear.
-    pub async fn mark_deceased(&self, actor: &TenantUser, id: Uuid, req: DeceasedRequest) -> AppResult<PatientResponse> {
+    pub async fn mark_deceased(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        req: DeceasedRequest,
+    ) -> AppResult<PatientResponse> {
         let date_of_death = req.validate()?;
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let patient = find(&mut tx, t, id).await?;
 
-        let person = persons::repository::find(&mut tx, t, patient.person_id).await?.ok_or(AppError::NotFound("person"))?;
+        let person = persons::repository::find(&mut tx, t, patient.person_id)
+            .await?
+            .ok_or(AppError::NotFound("person"))?;
         if let Some(dob) = person.date_of_birth
             && date_of_death < dob
         {
-            return Err(AppError::validation("Date of death can't be before date of birth"));
+            return Err(AppError::validation(
+                "Date of death can't be before date of birth",
+            ));
         }
-        persons::repository::set_date_of_death(&mut tx, t, patient.person_id, date_of_death).await?;
+        persons::repository::set_date_of_death(&mut tx, t, patient.person_id, date_of_death)
+            .await?;
 
-        let affected = persons::repository::active_patient_ids_for_person(&mut tx, t, patient.person_id).await?;
+        let affected =
+            persons::repository::active_patient_ids_for_person(&mut tx, t, patient.person_id)
+                .await?;
         let mut account_ids = std::collections::BTreeSet::new();
         for patient_id in &affected {
             repo::set_status(&mut tx, t, *patient_id, "inactive", Some("deceased")).await?;
@@ -161,7 +205,12 @@ impl PatientsService {
     /// past invoices stay on the account they were billed to, because
     /// invoices aren't touched — only the `patients` row moves. The old row
     /// is marked inactive, never removed.
-    pub async fn move_patient(&self, actor: &TenantUser, id: Uuid, req: MovePatientRequest) -> AppResult<PatientResponse> {
+    pub async fn move_patient(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        req: MovePatientRequest,
+    ) -> AppResult<PatientResponse> {
         let move_ = req.validate()?;
         let t = actor.tenant_id;
         let by = actor.user_id;
@@ -181,22 +230,45 @@ impl PatientsService {
                 }
                 let target = accounts::service::find_locked(&mut tx, t, target_account_id).await?;
                 if target.status != "open" {
-                    return Err(AppError::Conflict("Patients can't be added to a closed account".into()));
+                    return Err(AppError::Conflict(
+                        "Patients can't be added to a closed account".into(),
+                    ));
                 }
-                let mut slots = accounts::service::current_slots(&mut tx, t, target_account_id).await?;
+                let mut slots =
+                    accounts::service::current_slots(&mut tx, t, target_account_id).await?;
                 let principal = target.principal();
                 let code = match move_.dependant_code {
                     Some(c) => c,
-                    None => default_dependant_code(patient.person_id, principal, target.membership_id.is_some(), &slots)?,
+                    None => default_dependant_code(
+                        patient.person_id,
+                        principal,
+                        target.membership_id.is_some(),
+                        &slots,
+                    )?,
                 };
-                slots.push(Slot { person_id: patient.person_id, dependant_code: code.clone() });
-                check_file_rules(FileMode::from_db(&target.file_mode)?, principal, &slots, true)?;
+                slots.push(Slot {
+                    person_id: patient.person_id,
+                    dependant_code: code.clone(),
+                });
+                check_file_rules(
+                    FileMode::from_db(&target.file_mode)?,
+                    principal,
+                    &slots,
+                    true,
+                )?;
                 (target_account_id, code)
             }
             MoveTarget::NewFile => {
                 let account_no = accounts::repository::next_account_no(&mut tx, t).await?;
-                let (new_account_id, _mode) =
-                    accounts::repository::insert(&mut tx, t, account_no, patient.person_id, None, by).await?;
+                let (new_account_id, _mode) = accounts::repository::insert(
+                    &mut tx,
+                    t,
+                    account_no,
+                    patient.person_id,
+                    None,
+                    by,
+                )
+                .await?;
                 (new_account_id, MAIN_MEMBER.to_string())
             }
         };
@@ -221,7 +293,13 @@ impl PatientsService {
         )
         .await?;
 
-        accounts::service::announce_files(&mut tx, &self.bus, t, [patient.account_id, target_account_id]).await?;
+        accounts::service::announce_files(
+            &mut tx,
+            &self.bus,
+            t,
+            [patient.account_id, target_account_id],
+        )
+        .await?;
         let moved = find(&mut tx, t, new_id).await?;
         tx.commit().await?;
         Ok(moved)
@@ -233,10 +311,16 @@ impl PatientsService {
             .await?
             .ok_or(AppError::NotFound("practice"))?;
         tx.commit().await?;
-        Ok(FileSettings { file_mode: practice.file_mode })
+        Ok(FileSettings {
+            file_mode: practice.file_mode,
+        })
     }
 
-    pub async fn get_file(&self, actor: &TenantUser, account_id: Uuid) -> AppResult<AccountResponse> {
+    pub async fn get_file(
+        &self,
+        actor: &TenantUser,
+        account_id: Uuid,
+    ) -> AppResult<AccountResponse> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let file = accounts::service::load_account(&mut tx, actor.tenant_id, account_id).await?;
         tx.commit().await?;
@@ -250,7 +334,12 @@ impl PatientsService {
         Ok(patient)
     }
 
-    pub async fn update(&self, actor: &TenantUser, id: Uuid, req: UpdatePatientRequest) -> AppResult<PatientResponse> {
+    pub async fn update(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        req: UpdatePatientRequest,
+    ) -> AppResult<PatientResponse> {
         let code = validation::dependant_code(&req.dependant_code)?;
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
@@ -267,9 +356,16 @@ impl PatientsService {
                 s
             })
             .collect();
-        check_file_rules(FileMode::from_db(&account.file_mode)?, account.principal(), &slots, false)?;
+        check_file_rules(
+            FileMode::from_db(&account.file_mode)?,
+            account.principal(),
+            &slots,
+            false,
+        )?;
 
-        repo::update_code(&mut tx, t, id, &code).await.map_err(on_unique(PATIENT_UNIQUES))?;
+        repo::update_code(&mut tx, t, id, &code)
+            .await
+            .map_err(on_unique(PATIENT_UNIQUES))?;
         accounts::service::announce_files(&mut tx, &self.bus, t, [patient.account_id]).await?;
         let patient = find(&mut tx, t, id).await?;
         tx.commit().await?;
@@ -282,7 +378,11 @@ impl PatientsService {
     ///
     /// Under new-debtor-per-visit this is also how a returning patient's
     /// visit gets its new account: pass `{"existing": person_id}`.
-    pub async fn create_file(&self, actor: &TenantUser, req: CreatePatientFileRequest) -> AppResult<AccountResponse> {
+    pub async fn create_file(
+        &self,
+        actor: &TenantUser,
+        req: CreatePatientFileRequest,
+    ) -> AppResult<AccountResponse> {
         let file = req.validate(Utc::now().date_naive())?;
         let t = actor.tenant_id;
         let by = actor.user_id;
@@ -296,7 +396,11 @@ impl PatientsService {
                     persons::service::ensure_exists(&mut tx, t, *id).await?;
                     *id
                 }
-                PersonSource::New(new) => persons::service::insert_person(&mut tx, t, new, by).await?.id,
+                PersonSource::New(new) => {
+                    persons::service::insert_person(&mut tx, t, new, by)
+                        .await?
+                        .id
+                }
             };
             patient_ids.push(id);
         }
@@ -310,24 +414,37 @@ impl PatientsService {
                 (Some(m.id), m.main_member_person_id)
             }
             Some(MedicalAidSource::New(m)) => {
-                let main = resolve_party(&mut tx, t, by, &m.main_member, &patient_ids, Some(guarantor)).await?;
+                let main = resolve_party(
+                    &mut tx,
+                    t,
+                    by,
+                    &m.main_member,
+                    &patient_ids,
+                    Some(guarantor),
+                )
+                .await?;
                 let new = NewMembership {
                     scheme_id: m.scheme_id,
                     plan_id: m.plan_id,
                     membership_number: m.membership_number.clone(),
                     main_member_person_id: main,
                 };
-                (Some(memberships::service::create_membership(&mut tx, t, &new, by).await?), main)
+                (
+                    Some(memberships::service::create_membership(&mut tx, t, &new, by).await?),
+                    main,
+                )
             }
         };
 
         // 3. Account — the database stamps the practice's current file mode.
         let account_no = accounts::repository::next_account_no(&mut tx, t).await?;
         let (account_id, mode) =
-            accounts::repository::insert(&mut tx, t, account_no, guarantor, membership_id, by).await?;
+            accounts::repository::insert(&mut tx, t, account_no, guarantor, membership_id, by)
+                .await?;
         let mode = FileMode::from_db(&mode)?;
         if let Some(mid) = membership_id {
-            accounts::service::open_initial_membership_period(&mut tx, t, by, account_id, mid).await?;
+            accounts::service::open_initial_membership_period(&mut tx, t, by, account_id, mid)
+                .await?;
         }
 
         // 4. Patients, checked against the file-mode rules first.
@@ -335,9 +452,14 @@ impl PatientsService {
         for (p, person_id) in file.patients.iter().zip(&patient_ids) {
             let code = match &p.dependant_code {
                 Some(c) => c.clone(),
-                None => default_dependant_code(*person_id, principal, membership_id.is_some(), &slots)?,
+                None => {
+                    default_dependant_code(*person_id, principal, membership_id.is_some(), &slots)?
+                }
             };
-            slots.push(Slot { person_id: *person_id, dependant_code: code });
+            slots.push(Slot {
+                person_id: *person_id,
+                dependant_code: code,
+            });
         }
         check_file_rules(mode, principal, &slots, false)?;
         for s in &slots {
@@ -356,7 +478,9 @@ impl PatientsService {
 }
 
 async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> AppResult<PatientResponse> {
-    repo::find(conn, tenant_id, id).await?.ok_or(AppError::NotFound("patient"))
+    repo::find(conn, tenant_id, id)
+        .await?
+        .ok_or(AppError::NotFound("patient"))
 }
 
 async fn resolve_party(
@@ -369,11 +493,15 @@ async fn resolve_party(
 ) -> AppResult<Uuid> {
     match party {
         Party::Patient(i) => Ok(patient_ids[*i]),
-        Party::Guarantor => guarantor.ok_or_else(|| AppError::validation("guarantor is not known yet")),
+        Party::Guarantor => {
+            guarantor.ok_or_else(|| AppError::validation("guarantor is not known yet"))
+        }
         Party::Existing(id) => {
             persons::service::ensure_exists(conn, tenant_id, *id).await?;
             Ok(*id)
         }
-        Party::New(new) => Ok(persons::service::insert_person(conn, tenant_id, new, by).await?.id),
+        Party::New(new) => Ok(persons::service::insert_person(conn, tenant_id, new, by)
+            .await?
+            .id),
     }
 }

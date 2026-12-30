@@ -6,7 +6,10 @@
 use uuid::Uuid;
 
 pub trait StatementSender: Send + Sync + 'static {
-    fn send(&self, account_id: Uuid) -> impl std::future::Future<Output = anyhow::Result<()>> + Send;
+    fn send(
+        &self,
+        account_id: Uuid,
+    ) -> impl std::future::Future<Output = anyhow::Result<()>> + Send;
 }
 
 #[derive(Clone)]

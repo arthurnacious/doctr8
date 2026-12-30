@@ -4,7 +4,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{
-    dto::{BillingState, BillingStatus, EncounterPatient, EncounterResponse, EncounterStatus, StartEncounterRequest},
+    dto::{
+        BillingState, BillingStatus, EncounterPatient, EncounterResponse, EncounterStatus,
+        StartEncounterRequest,
+    },
     repository as repo,
 };
 use crate::{
@@ -13,7 +16,10 @@ use crate::{
         auth::TenantUser,
         db,
         error::{AppError, AppResult, on_unique},
-        ws::{bus::EventBus, event::{Event, EventKind}},
+        ws::{
+            bus::EventBus,
+            event::{Event, EventKind},
+        },
     },
     modules::{
         access::tenants::dto::FileMode,
@@ -23,7 +29,10 @@ use crate::{
     },
 };
 
-const ENCOUNTER_UNIQUES: &[(&str, &str)] = &[("encounters_open_per_patient_uq", "This patient already has an open consultation")];
+const ENCOUNTER_UNIQUES: &[(&str, &str)] = &[(
+    "encounters_open_per_patient_uq",
+    "This patient already has an open consultation",
+)];
 
 #[derive(Clone)]
 pub struct EncountersService {
@@ -39,27 +48,47 @@ impl EncountersService {
     /// Starts a consultation for an existing patient. In a debtor-per-visit
     /// practice this opens a fresh account for the visit first (same person,
     /// new file) since that mode never reuses an account across visits.
-    pub async fn start(&self, actor: &TenantUser, given_patient_id: Uuid, req: StartEncounterRequest) -> AppResult<EncounterResponse> {
+    pub async fn start(
+        &self,
+        actor: &TenantUser,
+        given_patient_id: Uuid,
+        req: StartEncounterRequest,
+    ) -> AppResult<EncounterResponse> {
         let t = actor.tenant_id;
         let by = actor.user_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
 
-        let lookup = repo::patient_lookup(&mut tx, t, given_patient_id).await?.ok_or(AppError::NotFound("patient"))?;
+        let lookup = repo::patient_lookup(&mut tx, t, given_patient_id)
+            .await?
+            .ok_or(AppError::NotFound("patient"))?;
         let mode = FileMode::from_db(&lookup.file_mode).map_err(AppError::Internal)?;
 
-        providers::service::usable(&mut tx, t, req.practitioner_id, Some(ProviderKind::Practice), "practitioner").await?;
+        providers::service::usable(
+            &mut tx,
+            t,
+            req.practitioner_id,
+            Some(ProviderKind::Practice),
+            "practitioner",
+        )
+        .await?;
         locations::service::usable(&mut tx, t, req.location_id).await?;
         if let Some(at_id) = req.appointment_type_id {
-            let at = appointment_types::repository::find(&mut tx, t, at_id).await?.ok_or(AppError::NotFound("appointment type"))?;
+            let at = appointment_types::repository::find(&mut tx, t, at_id)
+                .await?
+                .ok_or(AppError::NotFound("appointment type"))?;
             if !at.is_active {
                 return Err(AppError::validation("That appointment type is inactive"));
             }
         }
 
-        let patient_id = if mode == FileMode::DebtorPerVisit && repo::patient_has_encounter(&mut tx, t, given_patient_id).await? {
+        let patient_id = if mode == FileMode::DebtorPerVisit
+            && repo::patient_has_encounter(&mut tx, t, given_patient_id).await?
+        {
             // This account already hosted a visit: a fresh one for this one.
             let account_no = accounts::repository::next_account_no(&mut tx, t).await?;
-            let (account_id, _) = accounts::repository::insert(&mut tx, t, account_no, lookup.person_id, None, by).await?;
+            let (account_id, _) =
+                accounts::repository::insert(&mut tx, t, account_no, lookup.person_id, None, by)
+                    .await?;
             patients_repo::insert(&mut tx, t, lookup.person_id, account_id, "00", by).await?
         } else {
             // A patient-per-file/family-per-file account, or a debtor-per-visit
@@ -72,19 +101,49 @@ impl EncountersService {
             appointments::service::mark_in_consultation(&mut tx, t, appointment_id, by).await?;
         }
 
-        let id = repo::insert(&mut tx, t, patient_id, req.practitioner_id, req.location_id, req.appointment_type_id, req.appointment_id, by)
-            .await
-            .map_err(on_unique(ENCOUNTER_UNIQUES))?;
-        let row = repo::find(&mut tx, t, id).await?.ok_or_else(|| AppError::Internal(anyhow::anyhow!("encounter vanished right after insert")))?;
+        let id = repo::insert(
+            &mut tx,
+            t,
+            patient_id,
+            req.practitioner_id,
+            req.location_id,
+            req.appointment_type_id,
+            req.appointment_id,
+            by,
+        )
+        .await
+        .map_err(on_unique(ENCOUNTER_UNIQUES))?;
+        let row = repo::find(&mut tx, t, id).await?.ok_or_else(|| {
+            AppError::Internal(anyhow::anyhow!("encounter vanished right after insert"))
+        })?;
 
         if let Some(appointment_id) = req.appointment_id {
-            self.bus.publish(&mut tx, &Event::new(t, EventKind::AppointmentChanged, appointment_id).status("in_consultation")).await?;
+            self.bus
+                .publish(
+                    &mut tx,
+                    &Event::new(t, EventKind::AppointmentChanged, appointment_id)
+                        .status("in_consultation"),
+                )
+                .await?;
         }
         self.bus
-            .publish(&mut tx, &Event::new(t, EventKind::EncounterStatusChanged, id).account(row.account_id).status(EncounterStatus::Open.as_str()))
+            .publish(
+                &mut tx,
+                &Event::new(t, EventKind::EncounterStatusChanged, id)
+                    .account(row.account_id)
+                    .status(EncounterStatus::Open.as_str()),
+            )
             .await?;
-        audit::record(&mut tx, t, by, "encounter.started", "encounter", id, json!({"practitioner_id": req.practitioner_id, "location_id": req.location_id}))
-            .await?;
+        audit::record(
+            &mut tx,
+            t,
+            by,
+            "encounter.started",
+            "encounter",
+            id,
+            json!({"practitioner_id": req.practitioner_id, "location_id": req.location_id}),
+        )
+        .await?;
 
         let response = to_response(row, Vec::new());
         tx.commit().await?;
@@ -103,11 +162,18 @@ impl EncountersService {
         Ok(to_response(row, tariffs))
     }
 
-    pub async fn list_for_person(&self, actor: &TenantUser, person_id: Uuid) -> AppResult<Vec<EncounterResponse>> {
+    pub async fn list_for_person(
+        &self,
+        actor: &TenantUser,
+        person_id: Uuid,
+    ) -> AppResult<Vec<EncounterResponse>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let rows = repo::list_for_person(&mut tx, actor.tenant_id, person_id).await?;
         tx.commit().await?;
-        Ok(rows.into_iter().map(|r| to_response(r, Vec::new())).collect())
+        Ok(rows
+            .into_iter()
+            .map(|r| to_response(r, Vec::new()))
+            .collect())
     }
 
     pub async fn complete(&self, actor: &TenantUser, id: Uuid) -> AppResult<EncounterResponse> {
@@ -118,13 +184,34 @@ impl EncountersService {
 
         repo::complete(&mut tx, t, id, Utc::now()).await?;
         if let Some(appointment_id) = row.appointment_id {
-            appointments::service::mark_completed(&mut tx, t, appointment_id, actor.user_id).await?;
-            self.bus.publish(&mut tx, &Event::new(t, EventKind::AppointmentChanged, appointment_id).status("completed")).await?;
+            appointments::service::mark_completed(&mut tx, t, appointment_id, actor.user_id)
+                .await?;
+            self.bus
+                .publish(
+                    &mut tx,
+                    &Event::new(t, EventKind::AppointmentChanged, appointment_id)
+                        .status("completed"),
+                )
+                .await?;
         }
         self.bus
-            .publish(&mut tx, &Event::new(t, EventKind::EncounterStatusChanged, id).account(row.account_id).status(EncounterStatus::Completed.as_str()))
+            .publish(
+                &mut tx,
+                &Event::new(t, EventKind::EncounterStatusChanged, id)
+                    .account(row.account_id)
+                    .status(EncounterStatus::Completed.as_str()),
+            )
             .await?;
-        audit::record(&mut tx, t, actor.user_id, "encounter.completed", "encounter", id, json!({})).await?;
+        audit::record(
+            &mut tx,
+            t,
+            actor.user_id,
+            "encounter.completed",
+            "encounter",
+            id,
+            json!({}),
+        )
+        .await?;
 
         let out = find(&mut tx, t, id).await?;
         let response = to_response(out, Vec::new());
@@ -140,9 +227,23 @@ impl EncountersService {
 
         repo::cancel(&mut tx, t, id).await?;
         self.bus
-            .publish(&mut tx, &Event::new(t, EventKind::EncounterStatusChanged, id).account(row.account_id).status(EncounterStatus::Cancelled.as_str()))
+            .publish(
+                &mut tx,
+                &Event::new(t, EventKind::EncounterStatusChanged, id)
+                    .account(row.account_id)
+                    .status(EncounterStatus::Cancelled.as_str()),
+            )
             .await?;
-        audit::record(&mut tx, t, actor.user_id, "encounter.cancelled", "encounter", id, json!({})).await?;
+        audit::record(
+            &mut tx,
+            t,
+            actor.user_id,
+            "encounter.cancelled",
+            "encounter",
+            id,
+            json!({}),
+        )
+        .await?;
 
         let out = find(&mut tx, t, id).await?;
         let response = to_response(out, Vec::new());
@@ -151,19 +252,31 @@ impl EncountersService {
     }
 }
 
-async fn find(conn: &mut sqlx::PgConnection, tenant_id: Uuid, id: Uuid) -> AppResult<repo::EncounterRow> {
-    repo::find(conn, tenant_id, id).await?.ok_or(AppError::NotFound("encounter"))
+async fn find(
+    conn: &mut sqlx::PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> AppResult<repo::EncounterRow> {
+    repo::find(conn, tenant_id, id)
+        .await?
+        .ok_or(AppError::NotFound("encounter"))
 }
 
 fn require_open(row: &repo::EncounterRow) -> AppResult<()> {
     let status = EncounterStatus::from_db(&row.status).map_err(AppError::Internal)?;
     if status != EncounterStatus::Open {
-        return Err(AppError::Conflict(format!("This consultation is already {}", row.status)));
+        return Err(AppError::Conflict(format!(
+            "This consultation is already {}",
+            row.status
+        )));
     }
     Ok(())
 }
 
-fn to_response(r: repo::EncounterRow, default_tariff_codes: Vec<super::dto::TariffRef>) -> EncounterResponse {
+fn to_response(
+    r: repo::EncounterRow,
+    default_tariff_codes: Vec<super::dto::TariffRef>,
+) -> EncounterResponse {
     let (status, billing_id) = BillingState::from_db(r.draft_id, r.invoice_id);
     EncounterResponse {
         id: r.id,
@@ -179,13 +292,20 @@ fn to_response(r: repo::EncounterRow, default_tariff_codes: Vec<super::dto::Tari
             last_name: r.last_name,
         },
         practitioner_id: r.practitioner_id,
-        practitioner: providers::dto::display_name(r.practitioner_title.as_deref(), r.practitioner_first_name.as_deref(), &r.practitioner_last_name),
+        practitioner: providers::dto::display_name(
+            r.practitioner_title.as_deref(),
+            r.practitioner_first_name.as_deref(),
+            &r.practitioner_last_name,
+        ),
         location_id: r.location_id,
         location: r.location_name,
         appointment_type_id: r.appointment_type_id,
         appointment_id: r.appointment_id,
         default_tariff_codes,
-        billing: BillingStatus { status, id: billing_id },
+        billing: BillingStatus {
+            status,
+            id: billing_id,
+        },
         created_at: r.created_at,
     }
 }

@@ -23,9 +23,21 @@ pub fn router() -> Router<AppState> {
         .route("/reports/registrations", get(handler::registrations))
         .route("/reports/debtors-ageing", get(handler::debtors_ageing))
         .route("/reports/claims-funnel", get(handler::claims_funnel))
-        .route("/reports/claims-funnel/rejection-reasons", get(handler::rejection_reasons))
-        .route("/reports/revenue/practitioners", get(handler::revenue_by_practitioner))
-        .route("/reports/revenue/medical-aids", get(handler::revenue_by_medical_aid))
+        .route(
+            "/reports/claims-funnel/rejection-reasons",
+            get(handler::rejection_reasons),
+        )
+        .route(
+            "/reports/revenue/practitioners",
+            get(handler::revenue_by_practitioner),
+        )
+        .route(
+            "/reports/revenue/medical-aids",
+            get(handler::revenue_by_medical_aid),
+        )
         .route("/reports/revenue/tariffs", get(handler::revenue_by_tariff))
-        .route("/reports/revenue/icd10-chapters", get(handler::revenue_by_icd10_chapter))
+        .route(
+            "/reports/revenue/icd10-chapters",
+            get(handler::revenue_by_icd10_chapter),
+        )
 }

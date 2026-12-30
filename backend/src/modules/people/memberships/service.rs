@@ -49,7 +49,11 @@ impl MembershipsService {
             by_scheme
                 .entry(p.scheme_id)
                 .or_default()
-                .push(PlanResponse { id: p.id, name: p.name, code: p.code });
+                .push(PlanResponse {
+                    id: p.id,
+                    name: p.name,
+                    code: p.code,
+                });
         }
         Ok(schemes
             .into_iter()
@@ -62,7 +66,11 @@ impl MembershipsService {
             .collect())
     }
 
-    pub async fn create(&self, actor: &TenantUser, req: CreateMembershipRequest) -> AppResult<MembershipResponse> {
+    pub async fn create(
+        &self,
+        actor: &TenantUser,
+        req: CreateMembershipRequest,
+    ) -> AppResult<MembershipResponse> {
         let new = req.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let id = create_membership(&mut tx, actor.tenant_id, &new, actor.user_id).await?;
@@ -80,7 +88,12 @@ impl MembershipsService {
 
     /// Changing the main member re-validates every account using this
     /// membership at commit (dependant code 00 must follow the main member).
-    pub async fn update(&self, actor: &TenantUser, id: Uuid, req: UpdateMembershipRequest) -> AppResult<MembershipResponse> {
+    pub async fn update(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        req: UpdateMembershipRequest,
+    ) -> AppResult<MembershipResponse> {
         let changes = req.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let existing = load(&mut tx, actor.tenant_id, id).await?;
@@ -88,7 +101,9 @@ impl MembershipsService {
         if let Some(plan_id) = changes.plan_id
             && !repo::plan_is_offered(&mut tx, existing.scheme_id, plan_id).await?
         {
-            return Err(AppError::validation("plan_id is not an active plan of this scheme"));
+            return Err(AppError::validation(
+                "plan_id is not an active plan of this scheme",
+            ));
         }
         if let Some(person_id) = changes.main_member_person_id {
             persons::service::ensure_exists(&mut tx, actor.tenant_id, person_id).await?;
@@ -128,7 +143,9 @@ pub async fn create_membership(
     created_by: Uuid,
 ) -> AppResult<Uuid> {
     if !repo::plan_is_offered(conn, new.scheme_id, new.plan_id).await? {
-        return Err(AppError::validation("plan_id is not an active plan of scheme_id"));
+        return Err(AppError::validation(
+            "plan_id is not an active plan of scheme_id",
+        ));
     }
     persons::service::ensure_exists(conn, tenant_id, new.main_member_person_id).await?;
     repo::insert(conn, tenant_id, new, created_by)
@@ -136,7 +153,11 @@ pub async fn create_membership(
         .map_err(on_unique(MEMBERSHIP_UNIQUES))
 }
 
-pub async fn load(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> AppResult<MembershipResponse> {
+pub async fn load(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> AppResult<MembershipResponse> {
     repo::find(conn, tenant_id, id)
         .await?
         .ok_or(AppError::NotFound("medical aid membership"))

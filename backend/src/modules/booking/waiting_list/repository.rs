@@ -16,7 +16,12 @@ const ROW_JOINS: &str = "
     JOIN providers              pr  ON pr.tenant_id = w.tenant_id  AND pr.id = w.practitioner_id
     LEFT JOIN appointment_types at  ON at.tenant_id = w.tenant_id  AND at.id = w.appointment_type_id";
 
-pub async fn insert(conn: &mut PgConnection, tenant_id: Uuid, new: &NewWaitingListEntry, by: Uuid) -> Result<WaitingListEntryResponse, sqlx::Error> {
+pub async fn insert(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    new: &NewWaitingListEntry,
+    by: Uuid,
+) -> Result<WaitingListEntryResponse, sqlx::Error> {
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO waiting_list_entries (tenant_id, patient_id, practitioner_id, appointment_type_id, notes, created_by)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
@@ -29,23 +34,35 @@ pub async fn insert(conn: &mut PgConnection, tenant_id: Uuid, new: &NewWaitingLi
     .bind(by)
     .fetch_one(&mut *conn)
     .await?;
-    sqlx::query_as(&format!("SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE w.tenant_id = $1 AND w.id = $2"))
-        .bind(tenant_id)
-        .bind(id)
-        .fetch_one(conn)
-        .await
+    sqlx::query_as(&format!(
+        "SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE w.tenant_id = $1 AND w.id = $2"
+    ))
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_one(conn)
+    .await
 }
 
-pub async fn list(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Vec<WaitingListEntryResponse>, sqlx::Error> {
-    sqlx::query_as(&format!("SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE w.tenant_id = $1 ORDER BY w.created_at"))
-        .bind(tenant_id)
-        .fetch_all(conn)
-        .await
+pub async fn list(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Vec<WaitingListEntryResponse>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE w.tenant_id = $1 ORDER BY w.created_at"
+    ))
+    .bind(tenant_id)
+    .fetch_all(conn)
+    .await
 }
 
 /// Entries wanting an earlier slot with this practitioner: either for any
 /// appointment type, or for the one just freed up.
-pub async fn matches(conn: &mut PgConnection, tenant_id: Uuid, practitioner_id: Uuid, appointment_type_id: Option<Uuid>) -> Result<Vec<WaitingListEntryResponse>, sqlx::Error> {
+pub async fn matches(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    practitioner_id: Uuid,
+    appointment_type_id: Option<Uuid>,
+) -> Result<Vec<WaitingListEntryResponse>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {ROW_COLUMNS} {ROW_JOINS}
          WHERE w.tenant_id = $1 AND w.practitioner_id = $2
@@ -59,7 +76,15 @@ pub async fn matches(conn: &mut PgConnection, tenant_id: Uuid, practitioner_id: 
     .await
 }
 
-pub async fn delete(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("DELETE FROM waiting_list_entries WHERE tenant_id = $1 AND id = $2").bind(tenant_id).bind(id).execute(conn).await?;
+pub async fn delete(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("DELETE FROM waiting_list_entries WHERE tenant_id = $1 AND id = $2")
+        .bind(tenant_id)
+        .bind(id)
+        .execute(conn)
+        .await?;
     Ok(result.rows_affected() > 0)
 }

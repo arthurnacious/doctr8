@@ -6,7 +6,10 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{DuplicateGroup, MergePeopleRequest, PersonFile, PersonInput, PersonResponse, PersonSummary, SearchPersonsRequest},
+    dto::{
+        DuplicateGroup, MergePeopleRequest, PersonFile, PersonInput, PersonResponse, PersonSummary,
+        SearchPersonsRequest,
+    },
     service::PersonsService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};

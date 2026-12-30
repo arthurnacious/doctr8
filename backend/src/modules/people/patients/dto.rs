@@ -7,7 +7,9 @@ use crate::{
         error::{AppError, AppResult},
         validation,
     },
-    modules::people::persons::dto::{MAX_QUERY_CHARS, NewPerson, PersonInput, SearchTerms, parse_query},
+    modules::people::persons::dto::{
+        MAX_QUERY_CHARS, NewPerson, PersonInput, SearchTerms, parse_query,
+    },
 };
 
 pub const MAX_PATIENTS_PER_REQUEST: usize = 20;
@@ -68,16 +70,29 @@ impl PatientSearch {
 
 impl PatientSearchRequest {
     pub fn validate(self) -> AppResult<PatientSearch> {
-        let page_size = self.page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
+        let page_size = self
+            .page_size
+            .unwrap_or(DEFAULT_PAGE_SIZE)
+            .clamp(1, MAX_PAGE_SIZE);
         let page = self.page.unwrap_or(1).clamp(1, 100_000);
-        let terms = match self.query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+        let terms = match self
+            .query
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+        {
             None => None,
             Some(q) if q.chars().count() > MAX_QUERY_CHARS => {
                 return Err(AppError::validation("query is too long"));
             }
             Some(q) => Some(parse_query(q, page_size)),
         };
-        Ok(PatientSearch { terms, status: self.status, page, page_size })
+        Ok(PatientSearch {
+            terms,
+            status: self.status,
+            page,
+            page_size,
+        })
     }
 }
 
@@ -192,9 +207,14 @@ pub struct SetStatus {
 impl SetStatusRequest {
     pub fn validate(self) -> AppResult<SetStatus> {
         if self.status == PatientStatus::Active && self.reason.is_some() {
-            return Err(AppError::validation("reason can only be given when marking a patient inactive"));
+            return Err(AppError::validation(
+                "reason can only be given when marking a patient inactive",
+            ));
         }
-        Ok(SetStatus { status: self.status, reason: self.reason })
+        Ok(SetStatus {
+            status: self.status,
+            reason: self.reason,
+        })
     }
 }
 
@@ -274,11 +294,24 @@ impl MovePatientRequest {
         let target = match (self.target_account_id, self.new_file) {
             (Some(id), false) => MoveTarget::Existing(id),
             (None, true) => MoveTarget::NewFile,
-            (None, false) => return Err(AppError::validation("Send target_account_id or new_file")),
-            (Some(_), true) => return Err(AppError::validation("Send target_account_id or new_file, not both")),
+            (None, false) => {
+                return Err(AppError::validation("Send target_account_id or new_file"));
+            }
+            (Some(_), true) => {
+                return Err(AppError::validation(
+                    "Send target_account_id or new_file, not both",
+                ));
+            }
         };
-        let dependant_code = self.dependant_code.as_deref().map(validation::dependant_code).transpose()?;
-        Ok(MovePatient { target, dependant_code })
+        let dependant_code = self
+            .dependant_code
+            .as_deref()
+            .map(validation::dependant_code)
+            .transpose()?;
+        Ok(MovePatient {
+            target,
+            dependant_code,
+        })
     }
 }
 
@@ -387,7 +420,9 @@ impl CreatePatientFileRequest {
     pub fn validate(self, today: NaiveDate) -> AppResult<PatientFile> {
         let n = self.patients.len();
         if n == 0 {
-            return Err(AppError::validation("patients must contain at least one patient"));
+            return Err(AppError::validation(
+                "patients must contain at least one patient",
+            ));
         }
         if n > MAX_PATIENTS_PER_REQUEST {
             return Err(AppError::validation(format!(
@@ -404,7 +439,9 @@ impl CreatePatientFileRequest {
                 Ok(FilePatient {
                     person: match p.person {
                         PersonSourceInput::Existing(id) => PersonSource::Existing(id),
-                        PersonSourceInput::New(input) => PersonSource::New(Box::new(input.validate(today).map_err(at)?)),
+                        PersonSourceInput::New(input) => {
+                            PersonSource::New(Box::new(input.validate(today).map_err(at)?))
+                        }
                     },
                     dependant_code: p
                         .dependant_code
@@ -420,29 +457,49 @@ impl CreatePatientFileRequest {
         let medical_aid = match self.medical_aid {
             None => None,
             Some(MedicalAidInput::Existing(id)) => Some(MedicalAidSource::Existing(id)),
-            Some(MedicalAidInput::New(m)) => Some(MedicalAidSource::New(Box::new(NewMembershipSource {
-                scheme_id: m.scheme_id,
-                plan_id: m.plan_id,
-                membership_number: validation::membership_number(&m.membership_number)
-                    .map_err(|e| prefixed("medical_aid", e))?,
-                main_member: party(m.main_member, "medical_aid.main_member", n, true, today)?,
-            }))),
+            Some(MedicalAidInput::New(m)) => {
+                Some(MedicalAidSource::New(Box::new(NewMembershipSource {
+                    scheme_id: m.scheme_id,
+                    plan_id: m.plan_id,
+                    membership_number: validation::membership_number(&m.membership_number)
+                        .map_err(|e| prefixed("medical_aid", e))?,
+                    main_member: party(m.main_member, "medical_aid.main_member", n, true, today)?,
+                })))
+            }
         };
 
-        Ok(PatientFile { patients, guarantor, medical_aid })
+        Ok(PatientFile {
+            patients,
+            guarantor,
+            medical_aid,
+        })
     }
 }
 
-fn party(input: PartyInput, field: &str, patients: usize, allow_guarantor: bool, today: NaiveDate) -> AppResult<Party> {
+fn party(
+    input: PartyInput,
+    field: &str,
+    patients: usize,
+    allow_guarantor: bool,
+    today: NaiveDate,
+) -> AppResult<Party> {
     Ok(match input {
         PartyInput::Patient(i) if i < patients => Party::Patient(i),
         PartyInput::Patient(_) => {
-            return Err(AppError::validation(format!("{field} refers to a patient that isn't in the request")));
+            return Err(AppError::validation(format!(
+                "{field} refers to a patient that isn't in the request"
+            )));
         }
         PartyInput::Guarantor if allow_guarantor => Party::Guarantor,
-        PartyInput::Guarantor => return Err(AppError::validation(format!("{field} can't be \"guarantor\""))),
+        PartyInput::Guarantor => {
+            return Err(AppError::validation(format!(
+                "{field} can't be \"guarantor\""
+            )));
+        }
         PartyInput::Existing(id) => Party::Existing(id),
-        PartyInput::New(p) => Party::New(Box::new(p.validate(today).map_err(|e| prefixed(field, e))?)),
+        PartyInput::New(p) => {
+            Party::New(Box::new(p.validate(today).map_err(|e| prefixed(field, e))?))
+        }
     })
 }
 
@@ -466,22 +523,33 @@ mod tests {
     }
 
     fn validate(v: Value) -> AppResult<PatientFile> {
-        serde_json::from_value::<CreatePatientFileRequest>(v).unwrap().validate(today())
+        serde_json::from_value::<CreatePatientFileRequest>(v)
+            .unwrap()
+            .validate(today())
     }
 
     fn err(v: Value) -> String {
-        validate(v).err().expect("expected a validation error").to_string()
+        validate(v)
+            .err()
+            .expect("expected a validation error")
+            .to_string()
     }
 
     fn search(v: Value) -> PatientSearch {
-        serde_json::from_value::<PatientSearchRequest>(v).unwrap().validate().unwrap()
+        serde_json::from_value::<PatientSearchRequest>(v)
+            .unwrap()
+            .validate()
+            .unwrap()
     }
 
     #[test]
     fn search_defaults() {
         let s = search(json!({}));
         assert!(s.terms.is_none(), "empty query lists everyone");
-        assert_eq!((s.status, s.page, s.page_size, s.offset()), (StatusFilter::Active, 1, DEFAULT_PAGE_SIZE, 0));
+        assert_eq!(
+            (s.status, s.page, s.page_size, s.offset()),
+            (StatusFilter::Active, 1, DEFAULT_PAGE_SIZE, 0)
+        );
         assert!(search(json!({"query": "   "})).terms.is_none());
     }
 
@@ -491,14 +559,24 @@ mod tests {
         assert_eq!(s.offset(), 20);
         let s = search(json!({"page": 0, "page_size": 10_000}));
         assert_eq!((s.page, s.page_size), (1, MAX_PAGE_SIZE));
-        assert!(serde_json::from_value::<PatientSearchRequest>(json!({"query": "x".repeat(101)})).unwrap().validate().is_err());
+        assert!(
+            serde_json::from_value::<PatientSearchRequest>(json!({"query": "x".repeat(101)}))
+                .unwrap()
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]
     fn search_status_filter() {
-        assert_eq!(search(json!({"status": "inactive"})).status.as_db(), Some("inactive"));
+        assert_eq!(
+            search(json!({"status": "inactive"})).status.as_db(),
+            Some("inactive")
+        );
         assert_eq!(search(json!({"status": "all"})).status.as_db(), None);
-        assert!(serde_json::from_value::<PatientSearchRequest>(json!({"status": "deleted"})).is_err());
+        assert!(
+            serde_json::from_value::<PatientSearchRequest>(json!({"status": "deleted"})).is_err()
+        );
     }
 
     #[test]
@@ -512,16 +590,26 @@ mod tests {
 
     #[test]
     fn id_masking() {
-        assert_eq!(mask_id_number(Some("sa_id"), "7903025009081"), "790302******1");
+        assert_eq!(
+            mask_id_number(Some("sa_id"), "7903025009081"),
+            "790302******1"
+        );
         assert_eq!(mask_id_number(Some("passport"), "AB1234567"), "AB*****67");
         assert_eq!(mask_id_number(Some("other"), "1234"), "****");
-        assert_eq!(mask_id_number(Some("sa_id"), "123"), "***", "malformed SA ID never leaks");
+        assert_eq!(
+            mask_id_number(Some("sa_id"), "123"),
+            "***",
+            "malformed SA ID never leaks"
+        );
         assert_eq!(mask_id_number(None, ""), "");
     }
 
     #[test]
     fn minimal_private_file() {
-        let f = validate(json!({"patients": [{"person": new_person("A")}], "guarantor": {"patient": 0}})).unwrap();
+        let f = validate(
+            json!({"patients": [{"person": new_person("A")}], "guarantor": {"patient": 0}}),
+        )
+        .unwrap();
         assert_eq!(f.patients.len(), 1);
         assert!(matches!(f.patients[0].person, PersonSource::New(_)));
         assert!(f.patients[0].dependant_code.is_none());
@@ -561,21 +649,33 @@ mod tests {
 
     #[test]
     fn needs_one_to_twenty_patients() {
-        assert!(err(json!({"patients": [], "guarantor": new_person("G")})).contains("at least one"));
-        let many: Vec<Value> = (0..=MAX_PATIENTS_PER_REQUEST).map(|i| json!({"person": new_person(&format!("P{i}"))})).collect();
+        assert!(
+            err(json!({"patients": [], "guarantor": new_person("G")})).contains("at least one")
+        );
+        let many: Vec<Value> = (0..=MAX_PATIENTS_PER_REQUEST)
+            .map(|i| json!({"person": new_person(&format!("P{i}"))}))
+            .collect();
         assert!(err(json!({"patients": many, "guarantor": {"patient": 0}})).contains("at most"));
-        let max: Vec<Value> = (0..MAX_PATIENTS_PER_REQUEST).map(|i| json!({"person": new_person(&format!("P{i}"))})).collect();
+        let max: Vec<Value> = (0..MAX_PATIENTS_PER_REQUEST)
+            .map(|i| json!({"person": new_person(&format!("P{i}"))}))
+            .collect();
         assert!(validate(json!({"patients": max, "guarantor": {"patient": 0}})).is_ok());
     }
 
     #[test]
     fn guarantor_cannot_be_guarantor() {
-        assert!(err(json!({"patients": [{"person": new_person("A")}], "guarantor": "guarantor"})).contains("guarantor"));
+        assert!(
+            err(json!({"patients": [{"person": new_person("A")}], "guarantor": "guarantor"}))
+                .contains("guarantor")
+        );
     }
 
     #[test]
     fn patient_indexes_must_exist() {
-        assert!(err(json!({"patients": [{"person": new_person("A")}], "guarantor": {"patient": 1}})).contains("guarantor"));
+        assert!(
+            err(json!({"patients": [{"person": new_person("A")}], "guarantor": {"patient": 1}}))
+                .contains("guarantor")
+        );
         let e = err(json!({
             "patients": [{"person": new_person("A")}], "guarantor": {"patient": 0},
             "medical_aid": {"new": {"scheme_id": Uuid::nil(), "plan_id": Uuid::nil(), "membership_number": "1", "main_member": {"patient": 5}}}
@@ -585,11 +685,17 @@ mod tests {
 
     #[test]
     fn errors_say_where_they_came_from() {
-        let e = err(json!({"patients": [{"person": new_person("A")}, {"person": new_person(" ")}], "guarantor": {"patient": 0}}));
+        let e = err(
+            json!({"patients": [{"person": new_person("A")}, {"person": new_person(" ")}], "guarantor": {"patient": 0}}),
+        );
         assert!(e.starts_with("patients[1]: first_name"), "{e}");
-        let e = err(json!({"patients": [{"person": new_person("A"), "dependant_code": "1"}], "guarantor": {"patient": 0}}));
+        let e = err(
+            json!({"patients": [{"person": new_person("A"), "dependant_code": "1"}], "guarantor": {"patient": 0}}),
+        );
         assert!(e.starts_with("patients[0]: dependant_code"), "{e}");
-        let e = err(json!({"patients": [{"person": new_person("A")}], "guarantor": {"new": {"first_name": "G", "last_name": "", "mobile": "x"}}}));
+        let e = err(
+            json!({"patients": [{"person": new_person("A")}], "guarantor": {"new": {"first_name": "G", "last_name": "", "mobile": "x"}}}),
+        );
         assert!(e.starts_with("guarantor: "), "{e}");
         let e = err(json!({
             "patients": [{"person": new_person("A")}], "guarantor": {"patient": 0},
@@ -600,22 +706,39 @@ mod tests {
 
     #[test]
     fn move_needs_exactly_one_target() {
-        let v = |v| serde_json::from_value::<MovePatientRequest>(v).unwrap().validate();
+        let v = |v| {
+            serde_json::from_value::<MovePatientRequest>(v)
+                .unwrap()
+                .validate()
+        };
         assert!(v(json!({})).is_err(), "neither");
-        assert!(v(json!({"target_account_id": Uuid::nil(), "new_file": true})).is_err(), "both");
+        assert!(
+            v(json!({"target_account_id": Uuid::nil(), "new_file": true})).is_err(),
+            "both"
+        );
         assert!(matches!(
             v(json!({"target_account_id": Uuid::from_u128(1)})).unwrap().target,
             MoveTarget::Existing(id) if id == Uuid::from_u128(1)
         ));
-        assert!(matches!(v(json!({"new_file": true})).unwrap().target, MoveTarget::NewFile));
+        assert!(matches!(
+            v(json!({"new_file": true})).unwrap().target,
+            MoveTarget::NewFile
+        ));
     }
 
     #[test]
     fn move_validates_dependant_code() {
-        let v = |v| serde_json::from_value::<MovePatientRequest>(v).unwrap().validate();
+        let v = |v| {
+            serde_json::from_value::<MovePatientRequest>(v)
+                .unwrap()
+                .validate()
+        };
         assert!(v(json!({"target_account_id": Uuid::nil(), "dependant_code": "1"})).is_err());
         assert_eq!(
-            v(json!({"target_account_id": Uuid::nil(), "dependant_code": "03"})).unwrap().dependant_code.as_deref(),
+            v(json!({"target_account_id": Uuid::nil(), "dependant_code": "03"}))
+                .unwrap()
+                .dependant_code
+                .as_deref(),
             Some("03")
         );
     }
@@ -623,8 +746,15 @@ mod tests {
     #[test]
     fn unknown_shapes_are_rejected_by_serde() {
         let parse = |v| serde_json::from_value::<CreatePatientFileRequest>(v).is_err();
-        assert!(parse(json!({"patients": [{"person": {"maybe": 1}}], "guarantor": {"patient": 0}})));
-        assert!(parse(json!({"patients": [{"person": new_person("A")}], "guarantor": "patient"})));
-        assert!(parse(json!({"patients": [{"person": new_person("A")}]})), "guarantor is required");
+        assert!(parse(
+            json!({"patients": [{"person": {"maybe": 1}}], "guarantor": {"patient": 0}})
+        ));
+        assert!(parse(
+            json!({"patients": [{"person": new_person("A")}], "guarantor": "patient"})
+        ));
+        assert!(
+            parse(json!({"patients": [{"person": new_person("A")}]})),
+            "guarantor is required"
+        );
     }
 }

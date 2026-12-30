@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        CreatePatientFileRequest, DeceasedRequest, FileSettings, MovePatientRequest, PatientPage, PatientResponse,
-        PatientSearchRequest, SetStatusRequest, UpdatePatientRequest,
+        CreatePatientFileRequest, DeceasedRequest, FileSettings, MovePatientRequest, PatientPage,
+        PatientResponse, PatientSearchRequest, SetStatusRequest, UpdatePatientRequest,
     },
     service::PatientsService,
 };
@@ -22,7 +22,10 @@ pub async fn create_file(
     auth: Require<perm::PatientsManage>,
     Json(req): Json<CreatePatientFileRequest>,
 ) -> AppResult<(StatusCode, Json<AccountResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create_file(&auth, req).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create_file(&auth, req).await?),
+    ))
 }
 
 pub async fn get(

@@ -17,7 +17,10 @@ pub async fn list_for_person(
     Path(person_id): Path<Uuid>,
     Query(f): Query<ConditionFilter>,
 ) -> AppResult<Json<Vec<ConditionResponse>>> {
-    Ok(Json(svc.list_for_person(&auth, person_id, f.include_inactive).await?))
+    Ok(Json(
+        svc.list_for_person(&auth, person_id, f.include_inactive)
+            .await?,
+    ))
 }
 
 pub async fn create(
@@ -26,7 +29,10 @@ pub async fn create(
     Path(person_id): Path<Uuid>,
     Json(input): Json<ConditionInput>,
 ) -> AppResult<(StatusCode, Json<ConditionResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create(&auth, person_id, input).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create(&auth, person_id, input).await?),
+    ))
 }
 
 pub async fn update(

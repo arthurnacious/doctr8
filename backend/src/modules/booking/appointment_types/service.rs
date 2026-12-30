@@ -3,7 +3,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{
-    dto::{AppointmentTypeChanges, AppointmentTypeFilter, AppointmentTypeInput, AppointmentTypeResponse, UpdateAppointmentTypeRequest},
+    dto::{
+        AppointmentTypeChanges, AppointmentTypeFilter, AppointmentTypeInput,
+        AppointmentTypeResponse, UpdateAppointmentTypeRequest,
+    },
     repository as repo,
 };
 use crate::common::{
@@ -13,7 +16,10 @@ use crate::common::{
     error::{AppError, AppResult, on_unique},
 };
 
-const UNIQUES: &[(&str, &str)] = &[("appointment_types_name_uq", "An appointment type with this name already exists")];
+const UNIQUES: &[(&str, &str)] = &[(
+    "appointment_types_name_uq",
+    "An appointment type with this name already exists",
+)];
 
 #[derive(Clone)]
 pub struct AppointmentTypesService {
@@ -25,24 +31,48 @@ impl AppointmentTypesService {
         Self { pool }
     }
 
-    pub async fn list(&self, actor: &TenantUser, f: AppointmentTypeFilter) -> AppResult<Vec<AppointmentTypeResponse>> {
+    pub async fn list(
+        &self,
+        actor: &TenantUser,
+        f: AppointmentTypeFilter,
+    ) -> AppResult<Vec<AppointmentTypeResponse>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let rows = repo::list(&mut tx, actor.tenant_id, f.include_inactive).await?;
         tx.commit().await?;
         Ok(rows)
     }
 
-    pub async fn create(&self, actor: &TenantUser, input: AppointmentTypeInput) -> AppResult<AppointmentTypeResponse> {
+    pub async fn create(
+        &self,
+        actor: &TenantUser,
+        input: AppointmentTypeInput,
+    ) -> AppResult<AppointmentTypeResponse> {
         let new = input.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         check_tariffs(&mut tx, &new.tariff_code_ids).await?;
-        let row = repo::insert(&mut tx, actor.tenant_id, &new, actor.user_id).await.map_err(on_unique(UNIQUES))?;
-        audit::record(&mut tx, actor.tenant_id, actor.user_id, "appointment_type.created", "appointment_type", row.id, json!({})).await?;
+        let row = repo::insert(&mut tx, actor.tenant_id, &new, actor.user_id)
+            .await
+            .map_err(on_unique(UNIQUES))?;
+        audit::record(
+            &mut tx,
+            actor.tenant_id,
+            actor.user_id,
+            "appointment_type.created",
+            "appointment_type",
+            row.id,
+            json!({}),
+        )
+        .await?;
         tx.commit().await?;
         Ok(row)
     }
 
-    pub async fn update(&self, actor: &TenantUser, id: Uuid, input: UpdateAppointmentTypeRequest) -> AppResult<AppointmentTypeResponse> {
+    pub async fn update(
+        &self,
+        actor: &TenantUser,
+        id: Uuid,
+        input: UpdateAppointmentTypeRequest,
+    ) -> AppResult<AppointmentTypeResponse> {
         let changes = input.validate()?;
         let fields = changed_fields(&changes);
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
@@ -53,7 +83,16 @@ impl AppointmentTypesService {
             .await
             .map_err(on_unique(UNIQUES))?
             .ok_or(AppError::NotFound("appointment type"))?;
-        audit::record(&mut tx, actor.tenant_id, actor.user_id, "appointment_type.updated", "appointment_type", row.id, json!({"fields": fields})).await?;
+        audit::record(
+            &mut tx,
+            actor.tenant_id,
+            actor.user_id,
+            "appointment_type.updated",
+            "appointment_type",
+            row.id,
+            json!({"fields": fields}),
+        )
+        .await?;
         tx.commit().await?;
         Ok(row)
     }

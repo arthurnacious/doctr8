@@ -26,7 +26,9 @@ pub struct NewWorkingHour {
 impl WorkingHourInput {
     pub fn validate(self) -> AppResult<NewWorkingHour> {
         if !(0..=6).contains(&self.weekday) {
-            return Err(AppError::validation("weekday must be between 0 (Monday) and 6 (Sunday)"));
+            return Err(AppError::validation(
+                "weekday must be between 0 (Monday) and 6 (Sunday)",
+            ));
         }
         if self.ends_at <= self.starts_at {
             return Err(AppError::validation("ends_at must be after starts_at"));
@@ -160,7 +162,11 @@ mod tests {
 
     #[test]
     fn working_hour_weekday_bounds() {
-        let v = |v| serde_json::from_value::<WorkingHourInput>(v).unwrap().validate();
+        let v = |v| {
+            serde_json::from_value::<WorkingHourInput>(v)
+                .unwrap()
+                .validate()
+        };
         assert!(v(json!({"location_id": Uuid::nil(), "weekday": 7, "starts_at": "08:00:00", "ends_at": "17:00:00"})).is_err());
         assert!(v(json!({"location_id": Uuid::nil(), "weekday": -1, "starts_at": "08:00:00", "ends_at": "17:00:00"})).is_err());
         assert!(v(json!({"location_id": Uuid::nil(), "weekday": 0, "starts_at": "08:00:00", "ends_at": "17:00:00"})).is_ok());
@@ -168,14 +174,22 @@ mod tests {
 
     #[test]
     fn working_hour_ends_after_starts() {
-        let v = |v| serde_json::from_value::<WorkingHourInput>(v).unwrap().validate();
+        let v = |v| {
+            serde_json::from_value::<WorkingHourInput>(v)
+                .unwrap()
+                .validate()
+        };
         assert!(v(json!({"location_id": Uuid::nil(), "weekday": 0, "starts_at": "17:00:00", "ends_at": "08:00:00"})).is_err());
         assert!(v(json!({"location_id": Uuid::nil(), "weekday": 0, "starts_at": "08:00:00", "ends_at": "08:00:00"})).is_err());
     }
 
     #[test]
     fn exception_hours_match_kind() {
-        let v = |v| serde_json::from_value::<WorkingHourExceptionInput>(v).unwrap().validate();
+        let v = |v| {
+            serde_json::from_value::<WorkingHourExceptionInput>(v)
+                .unwrap()
+                .validate()
+        };
         assert!(
             v(json!({"date": "2026-01-01", "kind": "half_day", "starts_at": "08:00:00", "ends_at": "12:00:00"})).is_ok(),
             "half_day needs hours and has them"

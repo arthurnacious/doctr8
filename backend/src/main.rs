@@ -73,7 +73,13 @@ async fn main() -> anyhow::Result<()> {
 
     match Cli::parse().command {
         Some(Command::Migrate) => return migrate().await,
-        Some(Command::Seed { patients, staff, days, no_documents, no_backdate }) => {
+        Some(Command::Seed {
+            patients,
+            staff,
+            days,
+            no_documents,
+            no_backdate,
+        }) => {
             return seed(patients, staff, days, !no_documents, !no_backdate).await;
         }
         None => {}
@@ -89,7 +95,10 @@ async fn main() -> anyhow::Result<()> {
             Box::pin(async move {
                 if let Some(role) = role {
                     // Equivalent to SET ROLE, but parameterised.
-                    sqlx::query("SELECT set_config('role', $1, false)").bind(role).execute(conn).await?;
+                    sqlx::query("SELECT set_config('role', $1, false)")
+                        .bind(role)
+                        .execute(conn)
+                        .await?;
                 }
                 Ok(())
             })
@@ -122,16 +131,20 @@ async fn main() -> anyhow::Result<()> {
 
     // Rolls up yesterday's dashboard numbers for every tenant once now (in
     // case the last run was missed) and again after every local midnight.
-    tokio::spawn(modules::reporting::service::run_nightly_rollup_loop(pool.clone()));
+    tokio::spawn(modules::reporting::service::run_nightly_rollup_loop(
+        pool.clone(),
+    ));
 
     // Sends due appointment reminders for every tenant, checking every
     // minute. The provider is a logging stub for now (see
     // modules::booking::reminders::provider).
-    tokio::spawn(modules::booking::reminders::service::run_reminder_dispatch_loop(
-        pool.clone(),
-        modules::booking::reminders::provider::LoggingReminderProvider,
-        std::time::Duration::from_secs(config.reminder_dispatch_tick_secs),
-    ));
+    tokio::spawn(
+        modules::booking::reminders::service::run_reminder_dispatch_loop(
+            pool.clone(),
+            modules::booking::reminders::provider::LoggingReminderProvider,
+            std::time::Duration::from_secs(config.reminder_dispatch_tick_secs),
+        ),
+    );
 
     let bind_addr = config.bind_addr.clone();
     // Spans record method + path only. Query strings and headers are never
@@ -158,14 +171,18 @@ async fn main() -> anyhow::Result<()> {
 /// Tracks state in `_sqlx_migrations`, so it's interchangeable with
 /// `sqlx migrate run`.
 async fn migrate() -> anyhow::Result<()> {
-    let url = std::env::var("MIGRATION_DATABASE_URL")
-        .context("MIGRATION_DATABASE_URL must be set (a superuser, or a role with BYPASSRLS and CREATEROLE)")?;
+    let url = std::env::var("MIGRATION_DATABASE_URL").context(
+        "MIGRATION_DATABASE_URL must be set (a superuser, or a role with BYPASSRLS and CREATEROLE)",
+    )?;
     let pool = PgPoolOptions::new()
         .max_connections(1)
         .connect(&url)
         .await
         .context("connecting as migration user")?;
-    sqlx::migrate!("./migrations").run(&pool).await.context("applying migrations")?;
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .context("applying migrations")?;
     tracing::info!("migrations up to date");
     Ok(())
 }
@@ -182,7 +199,13 @@ async fn migrate() -> anyhow::Result<()> {
 ///
 /// Refuses unless APP_ENV=development: this must never run against a real
 /// deployment.
-async fn seed(patient_count: u32, staff_count: u32, history_days: u32, with_document: bool, backdate: bool) -> anyhow::Result<()> {
+async fn seed(
+    patient_count: u32,
+    staff_count: u32,
+    history_days: u32,
+    with_document: bool,
+    backdate: bool,
+) -> anyhow::Result<()> {
     if std::env::var("APP_ENV").as_deref() != Ok("development") {
         anyhow::bail!(
             "refusing to seed: set APP_ENV=development (this must never run against a real deployment)"
@@ -197,7 +220,10 @@ async fn seed(patient_count: u32, staff_count: u32, history_days: u32, with_docu
             let role = role.clone();
             Box::pin(async move {
                 if let Some(role) = role {
-                    sqlx::query("SELECT set_config('role', $1, false)").bind(role).execute(conn).await?;
+                    sqlx::query("SELECT set_config('role', $1, false)")
+                        .bind(role)
+                        .execute(conn)
+                        .await?;
                 }
                 Ok(())
             })
@@ -207,7 +233,8 @@ async fn seed(patient_count: u32, staff_count: u32, history_days: u32, with_docu
         .context("connecting to database")?;
 
     let email = std::env::var("SEED_EMAIL").unwrap_or_else(|_| "owner@doctr8.local".to_owned());
-    let password = std::env::var("SEED_PASSWORD").unwrap_or_else(|_| "correct horse battery".to_owned());
+    let password =
+        std::env::var("SEED_PASSWORD").unwrap_or_else(|_| "correct horse battery".to_owned());
     let practice = std::env::var("SEED_PRACTICE").unwrap_or_else(|_| "Demo Practice".to_owned());
     let slug = std::env::var("SEED_SLUG").unwrap_or_else(|_| "demo-practice".to_owned());
 
@@ -239,7 +266,9 @@ async fn seed(patient_count: u32, staff_count: u32, history_days: u32, with_docu
         )
         .await?;
 
-    println!("Seeded a dev user and practice:\n  email:    {email}\n  password: {password}\n  practice: {practice}");
+    println!(
+        "Seeded a dev user and practice:\n  email:    {email}\n  password: {password}\n  practice: {practice}"
+    );
 
     let now = Utc::now();
     let mut rng = rand::thread_rng();
@@ -250,12 +279,35 @@ async fn seed(patient_count: u32, staff_count: u32, history_days: u32, with_docu
 
     if patient_count > 0 {
         println!("Seeding {patient_count} patients...");
-        seed_patients(pool.clone(), &config, tenant.id, user.id, patient_count, with_document, now, history_days, &mut rng, &mut bd)
-            .await?;
+        seed_patients(
+            pool.clone(),
+            &config,
+            tenant.id,
+            user.id,
+            patient_count,
+            with_document,
+            now,
+            history_days,
+            &mut rng,
+            &mut bd,
+        )
+        .await?;
     }
     if staff_count > 0 {
         println!("Seeding {staff_count} staff members...");
-        seed_staff(pool, tenant.id, user.id, staff_count, &slug, &password, now, history_days, &mut rng, &mut bd).await?;
+        seed_staff(
+            pool,
+            tenant.id,
+            user.id,
+            staff_count,
+            &slug,
+            &password,
+            now,
+            history_days,
+            &mut rng,
+            &mut bd,
+        )
+        .await?;
     }
 
     if backdate {
@@ -272,16 +324,100 @@ async fn seed(patient_count: u32, staff_count: u32, history_days: u32, with_docu
 // comfortably covers a seed in the thousands. Beyond that, repeats happen —
 // which is realistic; real populations have same-name people too.
 const FIRST_NAMES: &[&str] = &[
-    "Thabo", "Lerato", "Naledi", "Sipho", "Zanele", "Nomvula", "Palesa", "Thandiwe", "Boitumelo", "Karabo", "Lindiwe", "Nkosana",
-    "Ayanda", "Kagiso", "Tshepo", "Refilwe", "Mpho", "Itumeleng", "Katlego", "Lesedi", "Tumi", "Bongani", "Nomsa", "Sibusiso",
-    "Precious", "Vusi", "Zodwa", "Phumzile", "Nonhlanhla", "Siyabonga", "Thulani", "Nolwazi", "Andile", "Mandla", "Busisiwe",
-    "Khanyisile", "Sindiswa", "Nokuthula", "Mbali", "Lungile", "Thabang", "Omphile", "Rethabile", "Keabetswe", "Amogelang",
+    "Thabo",
+    "Lerato",
+    "Naledi",
+    "Sipho",
+    "Zanele",
+    "Nomvula",
+    "Palesa",
+    "Thandiwe",
+    "Boitumelo",
+    "Karabo",
+    "Lindiwe",
+    "Nkosana",
+    "Ayanda",
+    "Kagiso",
+    "Tshepo",
+    "Refilwe",
+    "Mpho",
+    "Itumeleng",
+    "Katlego",
+    "Lesedi",
+    "Tumi",
+    "Bongani",
+    "Nomsa",
+    "Sibusiso",
+    "Precious",
+    "Vusi",
+    "Zodwa",
+    "Phumzile",
+    "Nonhlanhla",
+    "Siyabonga",
+    "Thulani",
+    "Nolwazi",
+    "Andile",
+    "Mandla",
+    "Busisiwe",
+    "Khanyisile",
+    "Sindiswa",
+    "Nokuthula",
+    "Mbali",
+    "Lungile",
+    "Thabang",
+    "Omphile",
+    "Rethabile",
+    "Keabetswe",
+    "Amogelang",
 ];
 const LAST_NAMES: &[&str] = &[
-    "Nkosi", "Dlamini", "Mokoena", "Khumalo", "Mthembu", "Ndlovu", "Sithole", "Zulu", "Mahlangu", "Mabaso", "Cele", "Buthelezi",
-    "Shabalala", "Mkhize", "Zungu", "Hlongwane", "Radebe", "Masondo", "Mnguni", "Gumede", "Mahlalela", "Mazibuko", "Qwabe", "Dube",
-    "Majola", "Ngubane", "Khoza", "Tshabalala", "Sibiya", "Mahlobo", "Vilakazi", "Ntuli", "Mavuso", "Gumbi", "Jali", "Luthuli",
-    "Mthiyane", "Nxumalo", "Moloi", "Sebake", "Modise", "Motaung", "Nthoba", "Mahlase", "Tau", "Pheko", "Setlhare",
+    "Nkosi",
+    "Dlamini",
+    "Mokoena",
+    "Khumalo",
+    "Mthembu",
+    "Ndlovu",
+    "Sithole",
+    "Zulu",
+    "Mahlangu",
+    "Mabaso",
+    "Cele",
+    "Buthelezi",
+    "Shabalala",
+    "Mkhize",
+    "Zungu",
+    "Hlongwane",
+    "Radebe",
+    "Masondo",
+    "Mnguni",
+    "Gumede",
+    "Mahlalela",
+    "Mazibuko",
+    "Qwabe",
+    "Dube",
+    "Majola",
+    "Ngubane",
+    "Khoza",
+    "Tshabalala",
+    "Sibiya",
+    "Mahlobo",
+    "Vilakazi",
+    "Ntuli",
+    "Mavuso",
+    "Gumbi",
+    "Jali",
+    "Luthuli",
+    "Mthiyane",
+    "Nxumalo",
+    "Moloi",
+    "Sebake",
+    "Modise",
+    "Motaung",
+    "Nthoba",
+    "Mahlase",
+    "Tau",
+    "Pheko",
+    "Setlhare",
 ];
 
 fn sample_name(i: u32) -> (&'static str, &'static str) {
@@ -292,8 +428,16 @@ fn sample_name(i: u32) -> (&'static str, &'static str) {
 
 const DOC_SAMPLES: &[(&str, &str, &str)] = &[
     ("id_document", "sa-id.pdf", "Certified copy of ID"),
-    ("proof_of_address", "proof-of-address.pdf", "Municipal account"),
-    ("medical_aid_card", "medical-aid-card.pdf", "Front and back of card"),
+    (
+        "proof_of_address",
+        "proof-of-address.pdf",
+        "Municipal account",
+    ),
+    (
+        "medical_aid_card",
+        "medical-aid-card.pdf",
+        "Front and back of card",
+    ),
     ("referral_letter", "referral.pdf", "GP referral"),
     ("report", "report.pdf", "Specialist report"),
     ("consent_form", "consent.pdf", "Signed consent form"),
@@ -320,11 +464,18 @@ async fn seed_patients(
         user_id,
         session_id: Uuid::new_v4(),
         tenant_id,
-        permissions: common::permission::Permission::ALL.iter().copied().collect(),
+        permissions: common::permission::Permission::ALL
+            .iter()
+            .copied()
+            .collect(),
     };
     let events = common::ws::EventBus::new();
     let patients_svc = patients::service::PatientsService::new(pool.clone(), events.clone());
-    let documents_svc = documents::service::DocumentsService::new(pool, events, common::storage::ObjectStore::new(&config.s3));
+    let documents_svc = documents::service::DocumentsService::new(
+        pool,
+        events,
+        common::storage::ObjectStore::new(&config.s3),
+    );
 
     for i in 0..count {
         let (first, last) = sample_name(i);
@@ -347,15 +498,26 @@ async fn seed_patients(
             if roll < 20 {
                 let date_of_death = touched_after(rng, created_at, now).date_naive();
                 patients_svc
-                    .mark_deceased(&actor, patient.patient_id, patients::dto::DeceasedRequest { date_of_death })
+                    .mark_deceased(
+                        &actor,
+                        patient.patient_id,
+                        patients::dto::DeceasedRequest { date_of_death },
+                    )
                     .await?;
             } else {
-                let reason = if roll < 60 { patients::dto::InactiveReason::Moved } else { patients::dto::InactiveReason::Other };
+                let reason = if roll < 60 {
+                    patients::dto::InactiveReason::Moved
+                } else {
+                    patients::dto::InactiveReason::Other
+                };
                 patients_svc
                     .set_status(
                         &actor,
                         patient.patient_id,
-                        patients::dto::SetStatusRequest { status: patients::dto::PatientStatus::Inactive, reason: Some(reason) },
+                        patients::dto::SetStatusRequest {
+                            status: patients::dto::PatientStatus::Inactive,
+                            reason: Some(reason),
+                        },
                     )
                     .await?;
             }
@@ -363,7 +525,8 @@ async fn seed_patients(
         } else {
             None
         };
-        bd.patients.push((patient.patient_id, created_at, updated_at, inactive_at));
+        bd.patients
+            .push((patient.patient_id, created_at, updated_at, inactive_at));
 
         // ~15% of patients have a document on file.
         if with_document && rng.gen_range(0..100) < 15 {
@@ -375,15 +538,19 @@ async fn seed_patients(
                 bytes: b"%PDF-1.4\n%seeded sample document\n".to_vec(),
                 encounter_id: None,
             };
-            let doc = documents_svc.upload(&actor, patient.person_id, upload).await?;
+            let doc = documents_svc
+                .upload(&actor, patient.person_id, upload)
+                .await?;
             let doc_created = touched_after(rng, created_at, now);
             // ~15% of those documents have since been removed again.
-            let deleted_at = (rng.gen_range(0..100) < 15).then(|| touched_after(rng, doc_created, now));
+            let deleted_at =
+                (rng.gen_range(0..100) < 15).then(|| touched_after(rng, doc_created, now));
             if deleted_at.is_some() {
                 documents_svc.delete(&actor, doc.id).await?;
             }
             let doc_updated = deleted_at.unwrap_or_else(|| touched_after(rng, doc_created, now));
-            bd.documents.push((doc.id, doc_created, doc_updated, deleted_at));
+            bd.documents
+                .push((doc.id, doc_created, doc_updated, deleted_at));
         }
 
         if (i + 1) % 100 == 0 || i + 1 == count {
@@ -396,10 +563,43 @@ async fn seed_patients(
 /// A handful of realistic practice roles, plus `count` staff members spread
 /// across them with a realistic mix of membership statuses.
 const ROLE_DEFS: &[(&str, &[&str])] = &[
-    ("Reception", &["patients.view", "patients.manage", "accounts.view", "documents.view"]),
-    ("Billing clerk", &["patients.view", "billing.view", "billing.manage", "payments.manage", "journals.manage"]),
-    ("Clinician", &["patients.view", "patients.manage", "documents.view", "documents.manage"]),
-    ("Office manager", &["practice.view", "members.view", "members.invite", "roles.view"]),
+    (
+        "Reception",
+        &[
+            "patients.view",
+            "patients.manage",
+            "accounts.view",
+            "documents.view",
+        ],
+    ),
+    (
+        "Billing clerk",
+        &[
+            "patients.view",
+            "billing.view",
+            "billing.manage",
+            "payments.manage",
+            "journals.manage",
+        ],
+    ),
+    (
+        "Clinician",
+        &[
+            "patients.view",
+            "patients.manage",
+            "documents.view",
+            "documents.manage",
+        ],
+    ),
+    (
+        "Office manager",
+        &[
+            "practice.view",
+            "members.view",
+            "members.invite",
+            "roles.view",
+        ],
+    ),
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -421,7 +621,10 @@ async fn seed_staff(
         user_id: owner_id,
         session_id: Uuid::new_v4(),
         tenant_id,
-        permissions: common::permission::Permission::ALL.iter().copied().collect(),
+        permissions: common::permission::Permission::ALL
+            .iter()
+            .copied()
+            .collect(),
     };
     let roles_svc = roles::service::RolesService::new(pool.clone());
     let users_svc = users::service::UsersService::new(pool.clone());
@@ -467,8 +670,8 @@ async fn seed_staff(
             "removed"
         };
         let joined_at = (status != "invited").then(|| touched_after(rng, created_at, now));
-        let last_login_at =
-            (status == "active" && rng.gen_bool(0.7)).then(|| touched_after(rng, joined_at.unwrap_or(created_at), now));
+        let last_login_at = (status == "active" && rng.gen_bool(0.7))
+            .then(|| touched_after(rng, joined_at.unwrap_or(created_at), now));
 
         let role_id = role_ids[rng.gen_range(0..role_ids.len())];
         let mut tx = common::db::begin(&pool, actor.scope()).await?;
@@ -477,8 +680,10 @@ async fn seed_staff(
         tx.commit().await?;
 
         let updated_at = touched_after(rng, created_at, now);
-        bd.users.push((user.id, created_at, updated_at, last_login_at));
-        bd.memberships.push((user.id, created_at, updated_at, joined_at));
+        bd.users
+            .push((user.id, created_at, updated_at, last_login_at));
+        bd.memberships
+            .push((user.id, created_at, updated_at, joined_at));
         bd.membership_roles.push((user.id, role_id, created_at));
 
         if (i + 1) % 100 == 0 || i + 1 == count {
@@ -537,12 +742,27 @@ struct Backdater {
 async fn apply_backdate(tenant_id: Uuid, bd: Backdater) -> anyhow::Result<()> {
     let url = std::env::var("MIGRATION_DATABASE_URL")
         .context("MIGRATION_DATABASE_URL must be set to backdate seed data (same superuser connection `migrate` uses)")?;
-    let pool = PgPoolOptions::new().max_connections(1).connect(&url).await.context("connecting as migration user")?;
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .context("connecting as migration user")?;
     let mut tx = pool.begin().await?;
 
-    const TOUCHED_TABLES: &[&str] = &["tenants", "users", "persons", "accounts", "patients", "documents", "memberships", "roles"];
+    const TOUCHED_TABLES: &[&str] = &[
+        "tenants",
+        "users",
+        "persons",
+        "accounts",
+        "patients",
+        "documents",
+        "memberships",
+        "roles",
+    ];
     for table in TOUCHED_TABLES {
-        sqlx::query(&format!("ALTER TABLE {table} DISABLE TRIGGER USER")).execute(&mut *tx).await?;
+        sqlx::query(&format!("ALTER TABLE {table} DISABLE TRIGGER USER"))
+            .execute(&mut *tx)
+            .await?;
     }
 
     if !bd.tenants.is_empty() {
@@ -727,7 +947,9 @@ async fn apply_backdate(tenant_id: Uuid, bd: Backdater) -> anyhow::Result<()> {
     }
 
     for table in TOUCHED_TABLES {
-        sqlx::query(&format!("ALTER TABLE {table} ENABLE TRIGGER USER")).execute(&mut *tx).await?;
+        sqlx::query(&format!("ALTER TABLE {table} ENABLE TRIGGER USER"))
+            .execute(&mut *tx)
+            .await?;
     }
 
     tx.commit().await?;

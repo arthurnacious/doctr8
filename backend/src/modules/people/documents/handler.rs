@@ -40,8 +40,17 @@ pub async fn upload(
         }
     }
 
-    let upload = DocumentUpload { doc_type, note, filename, bytes, encounter_id };
-    Ok((StatusCode::CREATED, Json(svc.upload(&auth, person_id, upload).await?)))
+    let upload = DocumentUpload {
+        doc_type,
+        note,
+        filename,
+        bytes,
+        encounter_id,
+    };
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.upload(&auth, person_id, upload).await?),
+    ))
 }
 
 pub async fn list(

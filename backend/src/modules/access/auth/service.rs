@@ -15,8 +15,7 @@ use crate::{
         db::{self, Scope},
         error::{AppError, AppResult},
         jwt::JwtKeys,
-        password,
-        permission,
+        password, permission,
     },
     config::Config,
     modules::access::{tenants, tenants::dto::PracticeSummary, users},
@@ -46,7 +45,11 @@ impl AuthService {
         Self { pool, jwt, config }
     }
 
-    pub async fn login(&self, req: LoginRequest, user_agent: Option<String>) -> AppResult<SessionTokens> {
+    pub async fn login(
+        &self,
+        req: LoginRequest,
+        user_agent: Option<String>,
+    ) -> AppResult<SessionTokens> {
         let email = req.email.trim().to_lowercase();
 
         // Verify the password outside any transaction; argon2 is slow by design.
@@ -66,11 +69,18 @@ impl AuthService {
 
         let mut tx = db::begin(&self.pool, Scope::user(creds.id)).await?;
         repo::touch_last_login(&mut tx, creds.id).await?;
-        let session_id =
-            repo::create_session(&mut tx, creds.id, user_agent.as_deref(), self.config.session_ttl_secs).await?;
+        let session_id = repo::create_session(
+            &mut tx,
+            creds.id,
+            user_agent.as_deref(),
+            self.config.session_ttl_secs,
+        )
+        .await?;
 
         let target = req.tenant_id.map_or(Target::AutoSingle, Target::Exact);
-        let tokens = self.establish(&mut tx, creds.id, session_id, target, None).await?;
+        let tokens = self
+            .establish(&mut tx, creds.id, session_id, target, None)
+            .await?;
         tx.commit().await?;
         Ok(tokens)
     }
@@ -81,7 +91,11 @@ impl AuthService {
     }
 
     /// Rotate the refresh token and move the session to another practice.
-    pub async fn switch_practice(&self, raw_token: &str, tenant_id: Uuid) -> AppResult<SessionTokens> {
+    pub async fn switch_practice(
+        &self,
+        raw_token: &str,
+        tenant_id: Uuid,
+    ) -> AppResult<SessionTokens> {
         self.rotate(raw_token, Some(tenant_id)).await
     }
 
@@ -129,7 +143,13 @@ impl AuthService {
             (None, None) => Target::Unselected,
         };
         let tokens = self
-            .establish(&mut tx, token.user_id, token.session_id, target, Some(token.id))
+            .establish(
+                &mut tx,
+                token.user_id,
+                token.session_id,
+                target,
+                Some(token.id),
+            )
             .await?;
         tx.commit().await?;
         Ok(tokens)
@@ -173,9 +193,12 @@ impl AuthService {
             repo::link_replacement(conn, old_id, new_id).await?;
         }
 
-        let access = self
-            .jwt
-            .issue(user_id, session_id, practice.as_ref().map(|p| p.id), &permissions)?;
+        let access = self.jwt.issue(
+            user_id,
+            session_id,
+            practice.as_ref().map(|p| p.id),
+            &permissions,
+        )?;
 
         Ok(SessionTokens {
             body: AuthResponse {
@@ -195,7 +218,10 @@ impl AuthService {
 
 /// Decide which practice the new token is for, given the practices the user
 /// is an active member of.
-fn choose_practice(target: Target, practices: &[PracticeSummary]) -> AppResult<Option<PracticeSummary>> {
+fn choose_practice(
+    target: Target,
+    practices: &[PracticeSummary],
+) -> AppResult<Option<PracticeSummary>> {
     let find = |id: Uuid| practices.iter().find(|p| p.id == id).cloned();
     Ok(match target {
         Target::Exact(id) => Some(find(id).ok_or(AppError::Forbidden(
@@ -225,7 +251,11 @@ mod tests {
     use super::*;
 
     fn practice(n: u128) -> PracticeSummary {
-        PracticeSummary { id: Uuid::from_u128(n), slug: format!("p{n}"), name: format!("Practice {n}") }
+        PracticeSummary {
+            id: Uuid::from_u128(n),
+            slug: format!("p{n}"),
+            name: format!("Practice {n}"),
+        }
     }
 
     fn chosen(target: Target, practices: &[PracticeSummary]) -> Option<Uuid> {
@@ -234,19 +264,28 @@ mod tests {
 
     #[test]
     fn auto_single_picks_the_only_practice() {
-        assert_eq!(chosen(Target::AutoSingle, &[practice(1)]), Some(Uuid::from_u128(1)));
+        assert_eq!(
+            chosen(Target::AutoSingle, &[practice(1)]),
+            Some(Uuid::from_u128(1))
+        );
     }
 
     #[test]
     fn auto_single_leaves_choice_to_user_when_zero_or_many() {
         assert_eq!(chosen(Target::AutoSingle, &[]), None);
-        assert_eq!(chosen(Target::AutoSingle, &[practice(1), practice(2)]), None);
+        assert_eq!(
+            chosen(Target::AutoSingle, &[practice(1), practice(2)]),
+            None
+        );
     }
 
     #[test]
     fn exact_requires_active_membership() {
         let ps = [practice(1), practice(2)];
-        assert_eq!(chosen(Target::Exact(Uuid::from_u128(2)), &ps), Some(Uuid::from_u128(2)));
+        assert_eq!(
+            chosen(Target::Exact(Uuid::from_u128(2)), &ps),
+            Some(Uuid::from_u128(2))
+        );
         let err = choose_practice(Target::Exact(Uuid::from_u128(3)), &ps).unwrap_err();
         assert!(matches!(err, AppError::Forbidden(_)));
     }
@@ -254,7 +293,10 @@ mod tests {
     #[test]
     fn keep_if_member_drops_practice_silently_after_removal() {
         let ps = [practice(1)];
-        assert_eq!(chosen(Target::KeepIfMember(Uuid::from_u128(1)), &ps), Some(Uuid::from_u128(1)));
+        assert_eq!(
+            chosen(Target::KeepIfMember(Uuid::from_u128(1)), &ps),
+            Some(Uuid::from_u128(1))
+        );
         assert_eq!(chosen(Target::KeepIfMember(Uuid::from_u128(9)), &ps), None);
     }
 
@@ -267,16 +309,24 @@ mod tests {
     fn refresh_tokens_are_256_bit_url_safe_and_hashed() {
         let (raw, hash) = new_refresh_token();
         assert_eq!(raw.len(), 43, "32 bytes base64url without padding");
-        assert!(raw.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+        assert!(
+            raw.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        );
         assert_eq!(URL_SAFE_NO_PAD.decode(&raw).unwrap().len(), 32);
         assert_eq!(hash.len(), 32, "SHA-256");
-        assert_eq!(hash, hash_token(&raw), "stored hash must match a re-hash of the presented token");
+        assert_eq!(
+            hash,
+            hash_token(&raw),
+            "stored hash must match a re-hash of the presented token"
+        );
         assert_ne!(hash, raw.as_bytes(), "raw token is never what we store");
     }
 
     #[test]
     fn refresh_tokens_are_unique() {
-        let tokens: std::collections::HashSet<String> = (0..200).map(|_| new_refresh_token().0).collect();
+        let tokens: std::collections::HashSet<String> =
+            (0..200).map(|_| new_refresh_token().0).collect();
         assert_eq!(tokens.len(), 200);
     }
 

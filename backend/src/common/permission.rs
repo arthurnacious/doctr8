@@ -161,8 +161,16 @@ mod tests {
             let segments: Vec<_> = p.key().split('.').collect();
             assert!(segments.len() >= 2, "{}", p.key());
             for s in segments {
-                assert!(s.starts_with(|c: char| c.is_ascii_lowercase()), "{}", p.key());
-                assert!(s.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{}", p.key());
+                assert!(
+                    s.starts_with(|c: char| c.is_ascii_lowercase()),
+                    "{}",
+                    p.key()
+                );
+                assert!(
+                    s.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+                    "{}",
+                    p.key()
+                );
             }
         }
     }
@@ -171,7 +179,10 @@ mod tests {
     /// enum/database drift check run without a database.
     fn keys_seeded_by_migrations() -> BTreeSet<String> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
         files.sort();
         let mut keys = BTreeSet::new();
         for file in files {
@@ -195,8 +206,13 @@ mod tests {
 
     #[test]
     fn enum_matches_permissions_seeded_by_migrations() {
-        let in_code: BTreeSet<String> = Permission::ALL.iter().map(|p| p.key().to_owned()).collect();
-        assert_eq!(in_code, keys_seeded_by_migrations(), "add a migration (and grant it to Owner roles)");
+        let in_code: BTreeSet<String> =
+            Permission::ALL.iter().map(|p| p.key().to_owned()).collect();
+        assert_eq!(
+            in_code,
+            keys_seeded_by_migrations(),
+            "add a migration (and grant it to Owner roles)"
+        );
     }
 
     #[test]
@@ -208,25 +224,44 @@ mod tests {
 
     #[test]
     fn markers_carry_their_permission() {
-        assert_eq!(<perm::RolesManage as PermissionMarker>::PERMISSION, Permission::RolesManage);
-        assert_eq!(<perm::PatientsView as PermissionMarker>::PERMISSION, Permission::PatientsView);
+        assert_eq!(
+            <perm::RolesManage as PermissionMarker>::PERMISSION,
+            Permission::RolesManage
+        );
+        assert_eq!(
+            <perm::PatientsView as PermissionMarker>::PERMISSION,
+            Permission::PatientsView
+        );
     }
 
     #[test]
     fn serializes_as_key() {
-        assert_eq!(serde_json::to_string(&Permission::AccountsManage).unwrap(), "\"accounts.manage\"");
+        assert_eq!(
+            serde_json::to_string(&Permission::AccountsManage).unwrap(),
+            "\"accounts.manage\""
+        );
     }
 
     #[test]
     fn parse_keys_dedupes_and_sorts() {
-        let parsed = parse_keys(&["roles.view".into(), "practice.view".into(), "roles.view".into()]).unwrap();
-        assert_eq!(parsed.into_iter().collect::<Vec<_>>(), vec![Permission::PracticeView, Permission::RolesView]);
+        let parsed = parse_keys(&[
+            "roles.view".into(),
+            "practice.view".into(),
+            "roles.view".into(),
+        ])
+        .unwrap();
+        assert_eq!(
+            parsed.into_iter().collect::<Vec<_>>(),
+            vec![Permission::PracticeView, Permission::RolesView]
+        );
         assert!(parse_keys(&[]).unwrap().is_empty());
     }
 
     #[test]
     fn parse_keys_lists_all_unknown_keys() {
-        let err = parse_keys(&["a.b".into(), "roles.view".into(), "c.d".into()]).unwrap_err().to_string();
+        let err = parse_keys(&["a.b".into(), "roles.view".into(), "c.d".into()])
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("a.b") && err.contains("c.d") && !err.contains("roles.view"));
     }
 

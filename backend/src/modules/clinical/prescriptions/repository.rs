@@ -10,15 +10,25 @@ pub struct PrescriptionRow {
     pub created_at: DateTime<Utc>,
 }
 
-pub async fn find_by_encounter(conn: &mut PgConnection, tenant_id: Uuid, encounter_id: Uuid) -> Result<Option<PrescriptionRow>, sqlx::Error> {
-    sqlx::query_as("SELECT id, created_at FROM prescriptions WHERE tenant_id = $1 AND encounter_id = $2")
-        .bind(tenant_id)
-        .bind(encounter_id)
-        .fetch_optional(conn)
-        .await
+pub async fn find_by_encounter(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    encounter_id: Uuid,
+) -> Result<Option<PrescriptionRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, created_at FROM prescriptions WHERE tenant_id = $1 AND encounter_id = $2",
+    )
+    .bind(tenant_id)
+    .bind(encounter_id)
+    .fetch_optional(conn)
+    .await
 }
 
-pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<Option<PrescriptionRow>, sqlx::Error> {
+pub async fn find(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<Option<PrescriptionRow>, sqlx::Error> {
     sqlx::query_as("SELECT id, created_at FROM prescriptions WHERE tenant_id = $1 AND id = $2")
         .bind(tenant_id)
         .bind(id)
@@ -26,7 +36,12 @@ pub async fn find(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<
         .await
 }
 
-pub async fn insert(conn: &mut PgConnection, tenant_id: Uuid, encounter_id: Uuid, created_by: Uuid) -> Result<Uuid, sqlx::Error> {
+pub async fn insert(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    encounter_id: Uuid,
+    created_by: Uuid,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar("INSERT INTO prescriptions (tenant_id, encounter_id, created_by) VALUES ($1, $2, $3) RETURNING id")
         .bind(tenant_id)
         .bind(encounter_id)
@@ -40,7 +55,11 @@ const ITEM_COLUMNS: &str = "
     pi.quantity, pi.repeats, pi.is_chronic, pi.created_at";
 const ITEM_FROM: &str = "FROM prescription_items pi JOIN nappi_codes n ON n.code = pi.nappi_code";
 
-pub async fn list_items(conn: &mut PgConnection, tenant_id: Uuid, prescription_id: Uuid) -> Result<Vec<ItemRow>, sqlx::Error> {
+pub async fn list_items(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    prescription_id: Uuid,
+) -> Result<Vec<ItemRow>, sqlx::Error> {
     sqlx::query_as(&format!("SELECT {ITEM_COLUMNS} {ITEM_FROM} WHERE pi.tenant_id = $1 AND pi.prescription_id = $2 ORDER BY pi.created_at"))
         .bind(tenant_id)
         .bind(prescription_id)
@@ -48,8 +67,13 @@ pub async fn list_items(conn: &mut PgConnection, tenant_id: Uuid, prescription_i
         .await
 }
 
-
-pub async fn insert_item(conn: &mut PgConnection, tenant_id: Uuid, prescription_id: Uuid, n: &NewItem, created_by: Uuid) -> Result<Uuid, sqlx::Error> {
+pub async fn insert_item(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    prescription_id: Uuid,
+    n: &NewItem,
+    created_by: Uuid,
+) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO prescription_items (tenant_id, prescription_id, nappi_code, dose, frequency, duration, quantity, repeats, is_chronic, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -69,18 +93,29 @@ pub async fn insert_item(conn: &mut PgConnection, tenant_id: Uuid, prescription_
     .await
 }
 
-pub async fn delete_item(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> Result<u64, sqlx::Error> {
-    Ok(sqlx::query("DELETE FROM prescription_items WHERE tenant_id = $1 AND id = $2")
-        .bind(tenant_id)
-        .bind(id)
-        .execute(conn)
-        .await?
-        .rows_affected())
+pub async fn delete_item(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    Ok(
+        sqlx::query("DELETE FROM prescription_items WHERE tenant_id = $1 AND id = $2")
+            .bind(tenant_id)
+            .bind(id)
+            .execute(conn)
+            .await?
+            .rows_affected(),
+    )
 }
 
 /// The chronic items from this person's most recent *other* prescription —
 /// "repeat chronic medicines" copies these onto a new script.
-pub async fn last_chronic_items_for_person(conn: &mut PgConnection, tenant_id: Uuid, person_id: Uuid, excluding_encounter_id: Uuid) -> Result<Vec<ItemRow>, sqlx::Error> {
+pub async fn last_chronic_items_for_person(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    person_id: Uuid,
+    excluding_encounter_id: Uuid,
+) -> Result<Vec<ItemRow>, sqlx::Error> {
     sqlx::query_as(&format!(
         "SELECT {ITEM_COLUMNS}
            FROM prescription_items pi

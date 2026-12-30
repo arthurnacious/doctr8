@@ -6,7 +6,10 @@ use axum::{
 use uuid::Uuid;
 
 use super::{
-    dto::{CreateLetterRequest, LetterResponse, TemplateFilter, TemplateInput, TemplateResponse, UpdateTemplateRequest},
+    dto::{
+        CreateLetterRequest, LetterResponse, TemplateFilter, TemplateInput, TemplateResponse,
+        UpdateTemplateRequest,
+    },
     service::LettersService,
 };
 use crate::common::{error::AppResult, guard::Require, permission::perm};
@@ -17,7 +20,9 @@ pub async fn list_templates(
     Query(f): Query<TemplateFilter>,
 ) -> AppResult<Json<Vec<TemplateResponse>>> {
     let kind = f.kind.map(|k| k.as_str());
-    Ok(Json(svc.list_templates(&auth, kind, f.include_inactive).await?))
+    Ok(Json(
+        svc.list_templates(&auth, kind, f.include_inactive).await?,
+    ))
 }
 
 pub async fn create_template(
@@ -25,7 +30,10 @@ pub async fn create_template(
     auth: Require<perm::ClinicalNotesWrite>,
     Json(input): Json<TemplateInput>,
 ) -> AppResult<(StatusCode, Json<TemplateResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create_template(&auth, input).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create_template(&auth, input).await?),
+    ))
 }
 
 pub async fn update_template(
@@ -43,7 +51,10 @@ pub async fn create(
     Path(encounter_id): Path<Uuid>,
     Json(req): Json<CreateLetterRequest>,
 ) -> AppResult<(StatusCode, Json<LetterResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.create(&auth, encounter_id, req).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.create(&auth, encounter_id, req).await?),
+    ))
 }
 
 pub async fn list_for_encounter(

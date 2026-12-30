@@ -26,14 +26,18 @@ impl Channel {
             "sms" => Ok(Channel::Sms),
             "whatsapp" => Ok(Channel::Whatsapp),
             "email" => Ok(Channel::Email),
-            other => Err(AppError::Internal(anyhow::anyhow!("unknown reminder channel {other}"))),
+            other => Err(AppError::Internal(anyhow::anyhow!(
+                "unknown reminder channel {other}"
+            ))),
         }
     }
 }
 
 fn lead_minutes(value: i32) -> AppResult<i32> {
     if !(1..=10_080).contains(&value) {
-        return Err(AppError::validation("lead_minutes must be between 1 and 10080 (one week)"));
+        return Err(AppError::validation(
+            "lead_minutes must be between 1 and 10080 (one week)",
+        ));
     }
     Ok(value)
 }
@@ -51,7 +55,10 @@ pub struct NewReminderSetting {
 
 impl ReminderSettingInput {
     pub fn validate(self) -> AppResult<NewReminderSetting> {
-        Ok(NewReminderSetting { channel: self.channel, lead_minutes: lead_minutes(self.lead_minutes)? })
+        Ok(NewReminderSetting {
+            channel: self.channel,
+            lead_minutes: lead_minutes(self.lead_minutes)?,
+        })
     }
 }
 
@@ -77,7 +84,9 @@ mod tests {
     use super::*;
 
     fn input(v: serde_json::Value) -> AppResult<NewReminderSetting> {
-        serde_json::from_value::<ReminderSettingInput>(v).unwrap().validate()
+        serde_json::from_value::<ReminderSettingInput>(v)
+            .unwrap()
+            .validate()
     }
 
     #[test]

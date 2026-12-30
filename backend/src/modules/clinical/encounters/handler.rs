@@ -5,7 +5,10 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::{dto::{EncounterResponse, StartEncounterRequest}, service::EncountersService};
+use super::{
+    dto::{EncounterResponse, StartEncounterRequest},
+    service::EncountersService,
+};
 use crate::common::{error::AppResult, guard::Require, permission::perm};
 
 pub async fn start(
@@ -14,7 +17,10 @@ pub async fn start(
     Path(patient_id): Path<Uuid>,
     Json(req): Json<StartEncounterRequest>,
 ) -> AppResult<(StatusCode, Json<EncounterResponse>)> {
-    Ok((StatusCode::CREATED, Json(svc.start(&auth, patient_id, req).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(svc.start(&auth, patient_id, req).await?),
+    ))
 }
 
 pub async fn get(

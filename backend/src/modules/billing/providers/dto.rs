@@ -66,16 +66,25 @@ pub struct NewProvider {
 impl ProviderInput {
     pub fn validate(self) -> AppResult<NewProvider> {
         if self.kind == ProviderKind::External && self.user_id.is_some() {
-            return Err(AppError::validation("Only the practice's own providers can be linked to a user"));
+            return Err(AppError::validation(
+                "Only the practice's own providers can be linked to a user",
+            ));
         }
-        let practice_number = validation::optional_text("practice_number", self.practice_number.as_deref(), 20)?
-            .map(|n| validation::pcns_number(&n))
-            .transpose()
-            .map_err(|_| AppError::validation("practice_number must be a 7-digit BHF practice number"))?;
-        let hpcsa_number = validation::optional_text("hpcsa_number", self.hpcsa_number.as_deref(), 20)?
-            .map(|n| hpcsa_number(&n))
-            .transpose()?;
-        if self.kind == ProviderKind::External && practice_number.is_none() && hpcsa_number.is_none() {
+        let practice_number =
+            validation::optional_text("practice_number", self.practice_number.as_deref(), 20)?
+                .map(|n| validation::pcns_number(&n))
+                .transpose()
+                .map_err(|_| {
+                    AppError::validation("practice_number must be a 7-digit BHF practice number")
+                })?;
+        let hpcsa_number =
+            validation::optional_text("hpcsa_number", self.hpcsa_number.as_deref(), 20)?
+                .map(|n| hpcsa_number(&n))
+                .transpose()?;
+        if self.kind == ProviderKind::External
+            && practice_number.is_none()
+            && hpcsa_number.is_none()
+        {
             return Err(AppError::validation(
                 "An external provider needs a practice number or HPCSA number so they can be identified on claims",
             ));
@@ -96,12 +105,20 @@ impl ProviderInput {
 
 /// HPCSA registration number, e.g. "MP 0123456" → "MP0123456".
 pub fn hpcsa_number(value: &str) -> AppResult<String> {
-    let v: String = value.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_uppercase();
+    let v: String = value
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_uppercase();
     let letters = v.chars().take_while(|c| c.is_ascii_uppercase()).count();
     let digits = v.len() - letters;
-    let ok = (2..=4).contains(&letters) && (4..=8).contains(&digits) && v[letters..].chars().all(|c| c.is_ascii_digit());
+    let ok = (2..=4).contains(&letters)
+        && (4..=8).contains(&digits)
+        && v[letters..].chars().all(|c| c.is_ascii_digit());
     if !ok {
-        return Err(AppError::validation("hpcsa_number must look like MP0123456"));
+        return Err(AppError::validation(
+            "hpcsa_number must look like MP0123456",
+        ));
     }
     Ok(v)
 }
@@ -125,17 +142,27 @@ pub struct ProviderResponse {
 impl ProviderResponse {
     /// "Dr A Nkosi" style display name for invoices and statements.
     pub fn display_name(&self) -> String {
-        display_name(self.title.as_deref(), self.first_name.as_deref(), &self.last_name)
+        display_name(
+            self.title.as_deref(),
+            self.first_name.as_deref(),
+            &self.last_name,
+        )
     }
 }
 
 pub fn display_name(title: Option<&str>, first_name: Option<&str>, last_name: &str) -> String {
-    let initial = first_name.and_then(|f| f.chars().next()).map(|c| c.to_uppercase().to_string());
-    [title.map(str::to_owned), initial, Some(last_name.to_owned())]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ")
+    let initial = first_name
+        .and_then(|f| f.chars().next())
+        .map(|c| c.to_uppercase().to_string());
+    [
+        title.map(str::to_owned),
+        initial,
+        Some(last_name.to_owned()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" ")
 }
 
 #[derive(Deserialize)]
@@ -201,16 +228,24 @@ pub struct NewServiceCentre {
 
 impl ServiceCentreInput {
     pub fn validate(self) -> AppResult<NewServiceCentre> {
-        let pos = match validation::optional_text("default_place_of_service", self.default_place_of_service.as_deref(), 2)? {
+        let pos = match validation::optional_text(
+            "default_place_of_service",
+            self.default_place_of_service.as_deref(),
+            2,
+        )? {
             Some(p) => Some(place_of_service(&p)?),
             None => self.kind.default_place_of_service().map(str::to_owned),
         };
         Ok(NewServiceCentre {
             kind: self.kind,
             name: validation::text("name", &self.name, 120)?,
-            practice_number: validation::optional_text("practice_number", self.practice_number.as_deref(), 20)?
-                .map(|n| validation::pcns_number(&n))
-                .transpose()?,
+            practice_number: validation::optional_text(
+                "practice_number",
+                self.practice_number.as_deref(),
+                20,
+            )?
+            .map(|n| validation::pcns_number(&n))
+            .transpose()?,
             default_place_of_service: pos,
             is_active: self.is_active,
         })
@@ -220,7 +255,9 @@ impl ServiceCentreInput {
 pub fn place_of_service(value: &str) -> AppResult<String> {
     let v = value.trim();
     if v.len() != 2 || !v.chars().all(|c| c.is_ascii_digit()) {
-        return Err(AppError::validation("place_of_service must be a 2-digit code such as 11 or 21"));
+        return Err(AppError::validation(
+            "place_of_service must be a 2-digit code such as 11 or 21",
+        ));
     }
     Ok(v.to_owned())
 }
@@ -242,7 +279,9 @@ mod tests {
     use super::*;
 
     fn provider(v: serde_json::Value) -> AppResult<NewProvider> {
-        serde_json::from_value::<ProviderInput>(v).unwrap().validate()
+        serde_json::from_value::<ProviderInput>(v)
+            .unwrap()
+            .validate()
     }
 
     #[test]
@@ -264,7 +303,9 @@ mod tests {
     fn external_needs_an_identifier_and_no_user() {
         assert!(provider(json!({"kind": "external", "last_name": "X"})).is_err());
         assert!(provider(json!({"kind": "external", "last_name": "X", "hpcsa_number": "MP0123456", "user_id": Uuid::nil()})).is_err());
-        assert!(provider(json!({"kind": "practice", "last_name": "X", "user_id": Uuid::nil()})).is_ok());
+        assert!(
+            provider(json!({"kind": "practice", "last_name": "X", "user_id": Uuid::nil()})).is_ok()
+        );
     }
 
     #[test]
@@ -272,37 +313,88 @@ mod tests {
         for ok in ["MP0123456", "DP 12345", "psy1234", "ABCD12345678"] {
             assert!(hpcsa_number(ok).is_ok(), "{ok}");
         }
-        for bad in ["0123456", "M0123456", "ABCDE1234", "MP123", "MP0123456789", "MP01234X6", "MP-0123456"] {
+        for bad in [
+            "0123456",
+            "M0123456",
+            "ABCDE1234",
+            "MP123",
+            "MP0123456789",
+            "MP01234X6",
+            "MP-0123456",
+        ] {
             assert!(hpcsa_number(bad).is_err(), "{bad}");
         }
     }
 
     #[test]
     fn bad_practice_number_is_rejected() {
-        assert!(provider(json!({"kind": "practice", "last_name": "X", "practice_number": "12345"})).is_err());
+        assert!(
+            provider(json!({"kind": "practice", "last_name": "X", "practice_number": "12345"}))
+                .is_err()
+        );
     }
 
     #[test]
     fn display_names() {
-        assert_eq!(display_name(Some("Dr"), Some("ayanda"), "Nkosi"), "Dr A Nkosi");
+        assert_eq!(
+            display_name(Some("Dr"), Some("ayanda"), "Nkosi"),
+            "Dr A Nkosi"
+        );
         assert_eq!(display_name(None, None, "Nkosi"), "Nkosi");
-        assert_eq!(display_name(Some("Prof"), Some(""), "Mokoena"), "Prof Mokoena");
+        assert_eq!(
+            display_name(Some("Prof"), Some(""), "Mokoena"),
+            "Prof Mokoena"
+        );
     }
 
     #[test]
     fn centre_defaults_place_of_service_by_kind() {
-        let c = |v| serde_json::from_value::<ServiceCentreInput>(v).unwrap().validate().unwrap();
-        assert_eq!(c(json!({"kind": "hospital", "name": "Sunninghill"})).default_place_of_service.as_deref(), Some("21"));
-        assert_eq!(c(json!({"kind": "rooms", "name": "Rooms 2"})).default_place_of_service.as_deref(), Some("11"));
-        assert_eq!(c(json!({"kind": "day_clinic", "name": "DC"})).default_place_of_service.as_deref(), Some("24"));
-        assert_eq!(c(json!({"kind": "other", "name": "Home"})).default_place_of_service, None);
-        assert_eq!(c(json!({"kind": "hospital", "name": "H", "default_place_of_service": "22"})).default_place_of_service.as_deref(), Some("22"));
+        let c = |v| {
+            serde_json::from_value::<ServiceCentreInput>(v)
+                .unwrap()
+                .validate()
+                .unwrap()
+        };
+        assert_eq!(
+            c(json!({"kind": "hospital", "name": "Sunninghill"}))
+                .default_place_of_service
+                .as_deref(),
+            Some("21")
+        );
+        assert_eq!(
+            c(json!({"kind": "rooms", "name": "Rooms 2"}))
+                .default_place_of_service
+                .as_deref(),
+            Some("11")
+        );
+        assert_eq!(
+            c(json!({"kind": "day_clinic", "name": "DC"}))
+                .default_place_of_service
+                .as_deref(),
+            Some("24")
+        );
+        assert_eq!(
+            c(json!({"kind": "other", "name": "Home"})).default_place_of_service,
+            None
+        );
+        assert_eq!(
+            c(json!({"kind": "hospital", "name": "H", "default_place_of_service": "22"}))
+                .default_place_of_service
+                .as_deref(),
+            Some("22")
+        );
     }
 
     #[test]
     fn centre_rejects_bad_codes() {
-        let c = |v| serde_json::from_value::<ServiceCentreInput>(v).unwrap().validate();
-        assert!(c(json!({"kind": "hospital", "name": "H", "default_place_of_service": "2"})).is_err());
+        let c = |v| {
+            serde_json::from_value::<ServiceCentreInput>(v)
+                .unwrap()
+                .validate()
+        };
+        assert!(
+            c(json!({"kind": "hospital", "name": "H", "default_place_of_service": "2"})).is_err()
+        );
         assert!(c(json!({"kind": "hospital", "name": "", })).is_err());
         assert!(c(json!({"kind": "hospital", "name": "H", "practice_number": "abc"})).is_err());
     }

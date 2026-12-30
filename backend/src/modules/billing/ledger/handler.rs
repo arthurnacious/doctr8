@@ -4,7 +4,10 @@ use axum::{
 };
 
 use super::{
-    dto::{AsOfQuery, BalanceCheckResult, CloseRequest, JournalPage, JournalQuery, LedgerClose, OutstandingSummary, RangeQuery},
+    dto::{
+        AsOfQuery, BalanceCheckResult, CloseRequest, JournalPage, JournalQuery, LedgerClose,
+        OutstandingSummary, RangeQuery,
+    },
     service::LedgerService,
 };
 use crate::{
@@ -12,7 +15,10 @@ use crate::{
     modules::billing::today,
 };
 
-pub async fn balance_check(State(svc): State<LedgerService>, auth: Require<perm::ReportsFinancial>) -> AppResult<Json<BalanceCheckResult>> {
+pub async fn balance_check(
+    State(svc): State<LedgerService>,
+    auth: Require<perm::ReportsFinancial>,
+) -> AppResult<Json<BalanceCheckResult>> {
     Ok(Json(svc.balance_check(&auth).await?))
 }
 
@@ -57,7 +63,10 @@ pub async fn adjustments(
     Ok(Json(svc.adjustments(&auth, q.validate()?).await?))
 }
 
-pub async fn list_closes(State(svc): State<LedgerService>, auth: Require<perm::ReportsFinancial>) -> AppResult<Json<Vec<LedgerClose>>> {
+pub async fn list_closes(
+    State(svc): State<LedgerService>,
+    auth: Require<perm::ReportsFinancial>,
+) -> AppResult<Json<Vec<LedgerClose>>> {
     Ok(Json(svc.list_closes(&auth).await?))
 }
 

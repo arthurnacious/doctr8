@@ -28,5 +28,8 @@ pub fn router() -> Router<AppState> {
         .route("/debtors/followups", post(handler::bulk_create_followups))
         .route("/followups/today", get(handler::my_followups_today))
         .route("/followups/{id}/done", post(handler::mark_followup_done))
-        .route("/accounts/{id}/followups", get(handler::list_followups_for_account).post(handler::create_followup))
+        .route(
+            "/accounts/{id}/followups",
+            get(handler::list_followups_for_account).post(handler::create_followup),
+        )
 }

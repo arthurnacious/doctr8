@@ -13,5 +13,8 @@ use axum::{Router, routing::post};
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/persons/{id}/consent", post(handler::record).get(handler::list))
+    Router::new().route(
+        "/persons/{id}/consent",
+        post(handler::record).get(handler::list),
+    )
 }
