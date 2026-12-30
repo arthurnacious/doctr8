@@ -85,7 +85,7 @@ export function OtpInput({
             onPaste={handlePaste}
             onFocus={(e) => e.target.select()}
             aria-label={`Digit ${i + 1} of ${length}`}
-            className="size-12 rounded-lg border border-border bg-card text-center text-lg font-semibold text-text transition-colors hover:border-border-strong sm:size-14 sm:text-xl"
+            className={`focus-glow size-14 rounded-xl border border-border bg-card text-center text-xl font-semibold tabular-nums text-text transition-all duration-150 hover:border-border-strong sm:size-16 sm:text-2xl ${d ? '-translate-y-0.5 border-teal-soft/60' : ''}`}
           />
         ))}
       </div>

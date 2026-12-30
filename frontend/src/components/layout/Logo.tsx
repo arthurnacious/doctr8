@@ -11,11 +11,18 @@
  */
 import { useId } from 'react'
 
+const SIZES = {
+  sm: 'h-8 w-11',
+  lg: 'h-16 w-[88px]',
+} as const
+
 export function Logo({
   withWordmark = true,
+  size = 'sm',
   className = '',
 }: {
   withWordmark?: boolean
+  size?: keyof typeof SIZES
   className?: string
 }) {
   const maskId = useId()
@@ -23,7 +30,7 @@ export function Logo({
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <svg
         viewBox="0 0 230 170"
-        className="h-8 w-11 shrink-0"
+        className={`${SIZES[size]} shrink-0`}
         role="img"
         aria-label={withWordmark ? undefined : 'doctr8'}
         aria-hidden={withWordmark ? true : undefined}

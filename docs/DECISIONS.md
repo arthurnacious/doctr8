@@ -898,3 +898,78 @@ decision solves that for *token-driven* components by overriding the
 CSS variable instead, but `bg-navy` and `bg-accent-solid` are two
 unrelated variables, so there's no variable to override here. A proper
 variant sidesteps the specificity question entirely.
+
+## 2026-12-30 — Sign-in's split layout lives in `_auth.tsx`, not a new route
+
+**Decision:** `_auth.tsx` (the shared layout for sign-in, two-step and
+choose-practice) now branches on `useLocation().pathname === '/sign-in'`
+and renders a full-bleed two-column grid (navy panel + plain page) only
+for that one path; every other auth screen keeps the existing centred-
+card chrome untouched. `sign-in.tsx` itself now renders only the form
+card — the navy panel with the D8 mark and brand sentence moved into
+the layout.
+
+**Why:** only sign-in's mockup calls for the full-bleed split panel;
+two-step and choose-practice are explicitly "a centred card". Moving
+sign-in to its own top-level route (outside the `_auth` pathless
+group) would resolve to the same `/sign-in` URL, but doing that risked
+a routing regression I couldn't fully verify without re-running the
+whole auth flow by hand for every screen. Branching inside the
+existing shared layout is a smaller, lower-risk change that reaches
+the same visual result.
+
+## 2026-12-30 — Choose-practice cards don't show role or file mode
+
+**Decision:** left the practice cards on `choose-practice.tsx` showing
+initials and name only (restyled: `rounded-2xl`, `glow-active` on the
+last-used one, "Last used" badge in `--teal-text`). Did not add a
+per-practice role or file-mode label.
+
+**Why:** the brief's mockup describes cards with "initials, role and
+file mode", but `PracticeSummary` (from `/auth/login` and
+`/auth/switch-practice`) only ever carries `id`, `slug` and `name` —
+there's no role-per-tenant or file-mode field anywhere in the auth
+response to show. Adding one would mean a backend change for a screen
+that's only ever seen by users with more than one practice, and only
+right after signing in. Flagging this for a decision rather than
+guessing at a value to display.
+
+## 2026-12-30 — Fixed: `.on-navy` was overriding the wrong variable names
+
+**Bug found while building the patient file's navy header band:** its
+text rendered in `--navy-text` colour (near-invisible navy-on-navy in
+light mode), even though `.on-navy` — in place and committed since
+Stage 3 — was supposedly overriding `--color-text` to a legible white.
+
+**Root cause:** Tailwind v4's `@theme inline` bakes each generated
+utility straight to the *bare* variable a `--color-*` legacy alias
+ultimately points to, not the alias name itself — confirmed by reading
+the compiled CSS: `.text-text` compiles to `color: var(--text)`, never
+`var(--color-text)`, and the same is true of `bg-card`, `bg-surface`,
+`border-border`, `text-navy-text`, and every other such utility.
+`.on-navy` was written against the `--color-*` names (`--color-text`,
+`--color-card`, `--color-surface`, `--color-navy-text`, …), so it was
+inert for any component using an ordinary Tailwind utility class —
+which is nearly everything. It happened to look right in light mode
+on the sidebar's active-nav pill purely by coincidence (light mode's
+*global* `--surface`/`--navy-text` values already happen to match the
+literal light-pill-with-navy-text the override was trying to force);
+it was visibly broken in dark mode, and in light mode anywhere the
+override itself needed to flip the theme-dependent value, which is
+exactly what the patient-file banner needed.
+
+**Fix:** rewrote `.on-navy` to override the bare tokens (`--text`,
+`--text-muted`, `--text-subtle`, `--card`, `--surface`, `--border`,
+`--card-edge`, `--navy-text`) instead. Found and fixed the identical
+bug in the print stylesheet's light-on-white override (same
+`--color-*`-alias mistake), which would otherwise have made printed
+invoices/statements dark-on-dark in a dark-mode session. `--teal`/
+`--teal-text` are deliberately left alone in `.on-navy`: a live/active
+teal element should read the same vivid teal everywhere.
+
+**Trade-off accepted:** `bg-raised` (subtle hover tints, the practice-
+avatar badge) and `bg-surface` (the active-nav pill) share the same
+bare `--surface` variable, so there's no way to keep them as two
+different values once both read the literal name. On navy, a "raised"
+element now reads as a plain light-filled badge rather than a faint
+translucent tint. Not worth a new token just for this.

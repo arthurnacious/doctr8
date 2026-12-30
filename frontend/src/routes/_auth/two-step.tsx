@@ -16,7 +16,7 @@ import { parseRedirectSearch } from '#/lib/auth/guards'
 import { destinationFor } from '#/lib/auth/navigation'
 import {
   STUB_CODE,
-  TWO_STEP_STUB_ENABLED,
+  TWO_STEP_STUB_VISIBLE,
   isWellFormed,
 } from '#/lib/auth/stubs'
 
@@ -85,7 +85,9 @@ function TwoStep() {
           <ShieldCheck className="size-5 text-accent" aria-hidden="true" />
         </div>
         <h1 className="text-2xl font-semibold tracking-tight text-text">
-          {mode === 'code' ? 'Enter your sign-in code' : 'Enter a recovery code'}
+          {mode === 'code'
+            ? 'Enter your sign-in code'
+            : 'Enter a recovery code'}
         </h1>
         <p className="mt-1.5 text-sm text-muted">
           {mode === 'code'
@@ -93,7 +95,7 @@ function TwoStep() {
             : 'Enter one of the recovery codes you saved when you set up two-step verification.'}
         </p>
 
-        {TWO_STEP_STUB_ENABLED && (
+        {TWO_STEP_STUB_VISIBLE && (
           <div className="mt-6">
             <Alert tone="info">
               <strong className="font-semibold text-text">

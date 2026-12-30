@@ -90,7 +90,7 @@ export function Sidebar({
                 to={to}
                 onClick={onNavigate}
                 activeOptions={{ exact: to === '/' }}
-                className="flex min-h-11 items-center gap-3 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-card hover:text-text data-[status=active]:glow-active data-[status=active]:bg-surface data-[status=active]:text-navy-text"
+                className="flex min-h-11 items-center gap-3 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-card hover:text-text data-[status=active]:glow-active data-[status=active]:bg-[#f1f4f6] data-[status=active]:text-[#243858]"
               >
                 <Icon className="size-5 shrink-0" aria-hidden="true" />
                 <span className="flex-1">{label}</span>

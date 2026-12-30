@@ -72,8 +72,7 @@ function PatientList() {
   const debounced = useDebouncedValue(query.trim(), 300)
   const list = usePatientList({ query: debounced, status, page })
   const session = useSession()
-  const powerModeOn =
-    session.status === 'signed_in' && session.user.power_mode
+  const powerModeOn = session.status === 'signed_in' && session.user.power_mode
   const searchRef = useRef<HTMLInputElement>(null)
 
   useShortcutScreen('patients.list')
@@ -120,7 +119,7 @@ function PatientList() {
           {canMerge && (
             <Link
               to="/patients/duplicates"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold text-text hover:border-border-strong hover:bg-raised"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-text hover:border-border-strong hover:bg-raised"
             >
               <Copy className="size-4" aria-hidden="true" />
               Find duplicates
@@ -129,7 +128,7 @@ function PatientList() {
           {canCreate && (
             <Link
               to="/patients/new"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-solid px-4 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent-solid px-4 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover"
             >
               <Plus className="size-4" aria-hidden="true" />
               New file
@@ -142,7 +141,7 @@ function PatientList() {
       {intent && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-panel px-4 py-3 text-sm"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-panel px-4 py-3 text-sm"
         >
           <span className="text-text">{INTENT_LABELS[intent]}</span>
           <button
@@ -158,7 +157,7 @@ function PatientList() {
       <div className="flex flex-col gap-4 md:flex-row md:items-end">
         <TextField
           ref={searchRef}
-          className="flex-1"
+          className="flex-1 [&_input]:min-h-14 [&_input]:rounded-full [&_input]:text-base"
           label="Search patients"
           hint="Name, file number, ID or passport number, or membership number"
           type="search"
@@ -255,7 +254,7 @@ function EmptyList({
 }) {
   if (query) {
     return (
-      <div className="rounded-lg border border-border bg-panel px-6 py-10 text-center">
+      <div className="rounded-2xl border border-border bg-panel px-6 py-10 text-center">
         <p className="font-semibold text-text">No patients match that search</p>
         <p className="mt-1 text-sm text-muted">
           Check the spelling, or search by file number, ID number or membership
@@ -266,13 +265,13 @@ function EmptyList({
   }
   if (status === 'inactive') {
     return (
-      <div className="rounded-lg border border-border bg-panel px-6 py-10 text-center">
+      <div className="rounded-2xl border border-border bg-panel px-6 py-10 text-center">
         <p className="font-semibold text-text">No inactive patients</p>
       </div>
     )
   }
   return (
-    <div className="rounded-lg border border-border bg-panel px-6 py-10">
+    <div className="rounded-2xl border border-border bg-panel px-6 py-10">
       <p className="text-lg font-semibold text-text">No patients yet</p>
       <p className="mt-2 max-w-prose text-sm text-muted">
         Patients live on files. A file is the billing account: who pays, the
@@ -284,7 +283,7 @@ function EmptyList({
         <div className="mt-4">
           <Link
             to="/patients/new"
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-solid px-4 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent-solid px-4 text-sm font-semibold text-on-accent hover:bg-accent-solid-hover"
           >
             <Plus className="size-4" aria-hidden="true" />
             New file

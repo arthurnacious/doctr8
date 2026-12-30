@@ -149,27 +149,43 @@
  * mark reads as it does in dark mode, and every token-based component
  * nested inside (IconButton, PracticeSwitcher, Kbd, ThemeToggle, …)
  * gets legible colours automatically, because they're all already
- * written against `--color-text`/`--color-muted`/`--color-card`/etc.,
- * not hardcoded light/dark values — overriding those four tokens here
- * is enough, with no per-component on-navy variant needed. Also forces
- * the active-nav pill (`--color-surface`/`--color-navy-text`) to the
- * literal light-pill-with-navy-text the brand spec asks for "in both
- * modes", since the normal theme-dependent values would make the pill
- * nearly invisible against navy in dark mode.
+ * written against `text-text`/`text-muted`/`bg-card`/etc.
+ *
+ * This overrides the *bare* tokens (`--text`, `--card`, …), not the
+ * legacy `--color-*` aliases: Tailwind's `@theme inline` bakes each
+ * utility's generated CSS straight to the bare variable a `--color-*`
+ * name ultimately points to (confirmed by reading the compiled output
+ * — `.text-text` compiles to `color: var(--text)`, never
+ * `var(--color-text)`), so overriding only `--color-text` is inert for
+ * every ordinary Tailwind utility class. The bare names are also what
+ * the `--color-*` aliases themselves resolve to, so this still fixes
+ * any remaining arbitrary-value call site written against the old
+ * `--color-*` name.
+ *
+ * `--card`/`--surface` become translucent-white tints rather than the
+ * page's normal dark card colours, so `bg-card`/`bg-raised`/`bg-surface`
+ * (hover tints, dropdown panels, the practice-avatar badge) read as a
+ * lighter panel against navy without ever going fully light — `--text`
+ * stays legible against both. The one spot that needs a true solid
+ * light pill regardless of mode — the active nav item — doesn't use
+ * these shared tokens at all: it's a literal `bg-[#f1f4f6]
+ * text-[#243858]`, the exact "light pill, navy text, in both modes"
+ * the brand spec asks for, kept independent of the general raised/hover
+ * treatment on purpose (see the Sidebar's own nav link classes).
+ * `--teal`/`--teal-text` are deliberately left alone: a live/active
+ * teal element (e.g. the sidebar's CTA) should read the same vivid
+ * teal everywhere, on navy or not.
  */
 .on-navy {
   --logo-d: #f1f4f6;
   --logo-8: #7cc4c4;
-  --color-text: var(--on-navy);
-  --color-muted: var(--on-navy-muted);
-  --color-subtle: var(--on-navy-muted);
-  --color-card: rgba(255, 255, 255, 0.08);
-  --color-raised: rgba(255, 255, 255, 0.14);
-  --color-border: rgba(255, 255, 255, 0.14);
-  --color-border-strong: rgba(255, 255, 255, 0.22);
-  --color-focus: #7cc4c4;
-  --color-surface: #f1f4f6;
-  --color-navy-text: #243858;
+  --text: var(--on-navy);
+  --text-muted: var(--on-navy-muted);
+  --text-subtle: var(--on-navy-muted);
+  --card: rgba(255, 255, 255, 0.08);
+  --surface: rgba(255, 255, 255, 0.14);
+  --border: rgba(255, 255, 255, 0.14);
+  --card-edge: rgba(255, 255, 255, 0.22);
 }
 .on-navy .glow-active {
   /* Shadows don't read against a dark surface in any app theme — always
@@ -284,17 +300,20 @@
   :root,
   :root[data-theme='light'] {
     color-scheme: light;
-    --color-page: #ffffff;
-    --color-panel: #ffffff;
-    --color-card: #ffffff;
-    --color-raised: #ffffff;
-    --color-border: #d4d4d4;
-    --color-border-strong: #a3a3a3;
-    --color-text: #171717;
-    --color-text-muted: #404040;
-    --color-text-subtle: #525252;
+    /* Bare tokens, not --color-* aliases: Tailwind's generated utilities
+       (bg-page, text-text, …) compile straight to the bare name each
+       --color-* alias points to, so overriding only the alias is inert —
+       see the `.on-navy` comment above for the full explanation. */
+    --page: #ffffff;
+    --card: #ffffff;
+    --surface: #ffffff;
+    --border: #d4d4d4;
+    --card-edge: #a3a3a3;
+    --text: #171717;
+    --text-muted: #404040;
+    --text-subtle: #525252;
     /* A print-safe deep teal: already dark enough to stay legible on paper. */
-    --color-accent: #2b7f82;
+    --teal-text: #2b7f82;
   }
 
   @page {
@@ -449,6 +468,18 @@
     0 8px 22px -8px rgba(79, 163, 165, 0.8);
 }
 :root[data-theme='dark'] .glow-active {
+  box-shadow:
+    0 0 0 1px rgba(124, 196, 196, 0.9),
+    0 0 24px -4px rgba(95, 179, 181, 0.55);
+}
+
+/* Same treatment as glow-active, but only while focused — inputs, search fields. */
+.focus-glow:focus-within {
+  box-shadow:
+    0 0 0 1px rgba(124, 196, 196, 0.8),
+    0 8px 22px -8px rgba(79, 163, 165, 0.8);
+}
+:root[data-theme='dark'] .focus-glow:focus-within {
   box-shadow:
     0 0 0 1px rgba(124, 196, 196, 0.9),
     0 0 24px -4px rgba(95, 179, 181, 0.55);
