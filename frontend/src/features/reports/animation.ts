@@ -6,20 +6,9 @@
  */
 import { useEffect, useRef, useState } from 'react'
 
-export function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+import { usePrefersReducedMotion } from '#/lib/theme'
 
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(prefersReducedMotion)
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onChange = () => setReduced(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return reduced
-}
+export { usePrefersReducedMotion as useReducedMotion } from '#/lib/theme'
 
 function easeOutCubic(t: number): number {
   return 1 - (1 - t) ** 3
@@ -34,7 +23,7 @@ export function useCountUp(
   target: number | undefined,
   durationMs = 600,
 ): number | undefined {
-  const reduced = useReducedMotion()
+  const reduced = usePrefersReducedMotion()
   const [value, setValue] = useState(target)
   const from = useRef(target)
   const frame = useRef<number>(0)

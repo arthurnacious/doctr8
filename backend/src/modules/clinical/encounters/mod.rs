@@ -22,6 +22,7 @@ pub fn router() -> Router<AppState> {
             "/persons/{person_id}/encounters",
             get(handler::list_for_person),
         )
+        .route("/encounters", get(handler::list_recent))
         .route("/encounters/{id}", get(handler::get))
         .route("/encounters/{id}/complete", post(handler::complete))
         .route("/encounters/{id}/cancel", post(handler::cancel))

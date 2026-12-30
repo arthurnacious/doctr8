@@ -42,15 +42,17 @@ test.describe('patient file', () => {
     ])
     // Opened on the patient chosen in the list.
     await expect(
-      page.getByRole('heading', { name: /Ayanda Dube/ }),
-    ).toContainText('dependant 01')
+      page.getByRole('heading', { name: 'Ayanda Dube' }),
+    ).toBeVisible()
+    await expect(page.getByText(/dependant 01/)).toBeVisible()
     await expect(people.nth(1)).toHaveAttribute('aria-current', 'true')
 
     // Clicking someone else opens their details.
     await people.nth(0).click()
     await expect(
-      page.getByRole('heading', { name: /Sipho Dube/ }),
-    ).toContainText('dependant 00')
+      page.getByRole('heading', { name: 'Sipho Dube' }),
+    ).toBeVisible()
+    await expect(page.getByText(/dependant 00/)).toBeVisible()
   })
 
   test('tabs: details, medical aid, and honest empty states', async ({

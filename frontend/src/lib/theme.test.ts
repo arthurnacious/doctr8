@@ -1,37 +1,74 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   THEME_STORAGE_KEY,
+  applyThemePreference,
   getTheme,
-  setTheme,
+  getThemePreference,
   themeBootScript,
-  toggleTheme,
 } from './theme'
 import { paletteShortcutLabel } from './command-palette'
+
+function mockMatchMedia(prefersDark: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('dark') && prefersDark,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  )
+}
 
 describe('theme', () => {
   beforeEach(() => {
     localStorage.clear()
     delete document.documentElement.dataset.theme
+    mockMatchMedia(false)
   })
 
-  it('is dark by default', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('defaults to the preference "system"', () => {
+    expect(getThemePreference()).toBe('system')
+  })
+
+  it('system preference resolves to the OS setting', () => {
+    mockMatchMedia(true)
+    applyThemePreference('system')
     expect(getTheme()).toBe('dark')
+
+    mockMatchMedia(false)
+    applyThemePreference('system')
+    expect(getTheme()).toBe('light')
   })
 
-  it('toggles and remembers light mode', () => {
-    toggleTheme()
-    expect(document.documentElement.dataset.theme).toBe('light')
+  it('an explicit preference overrides the OS setting', () => {
+    mockMatchMedia(true)
+    applyThemePreference('light')
+    expect(getTheme()).toBe('light')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
-    setTheme('dark')
-    expect(document.documentElement.dataset.theme).toBeUndefined()
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull()
   })
 
-  it('boot script applies a saved light theme before paint', () => {
+  it('an invalid saved value falls back to system', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'neon')
+    expect(getThemePreference()).toBe('system')
+  })
+
+  it('boot script applies a saved preference before paint', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'light')
     new Function(themeBootScript)()
     expect(getTheme()).toBe('light')
+  })
+
+  it('boot script resolves "system" before paint too', () => {
+    mockMatchMedia(true)
+    localStorage.setItem(THEME_STORAGE_KEY, 'system')
+    new Function(themeBootScript)()
+    expect(getTheme()).toBe('dark')
   })
 })
 

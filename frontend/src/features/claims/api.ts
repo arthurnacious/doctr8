@@ -40,6 +40,23 @@ export function useClaimsSearch(q: ClaimsQuery) {
   })
 }
 
+/**
+ * A cheap "needs attention" count for the sidebar's Claims badge. Capped
+ * at the page size — a badge reads "99+" long before an exact count past
+ * that would matter.
+ */
+export function useRejectedClaimsCount(enabled: boolean) {
+  return useQuery({
+    queryKey: claimKeys.list({ status: 'rejected', limit: 100 }),
+    queryFn: () =>
+      api<Array<ClaimListItem>>(
+        `/claims?${queryParams({ status: 'rejected', limit: 100 })}`,
+      ),
+    select: (rows) => rows.length,
+    enabled,
+  })
+}
+
 export function useClaim(id: string | undefined) {
   return useQuery({
     queryKey: claimKeys.detail(id ?? ''),

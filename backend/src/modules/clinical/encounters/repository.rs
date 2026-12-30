@@ -164,6 +164,25 @@ pub async fn list_for_person(
     .await
 }
 
+/// Recent completed encounters across the whole practice, newest first —
+/// the dashboard's "past consultations" list.
+pub async fn list_recent(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    limit: i64,
+) -> Result<Vec<EncounterRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {ROW_COLUMNS} {ROW_JOINS}
+          WHERE e.tenant_id = $1 AND e.status = 'completed'
+          ORDER BY e.start_time DESC
+          LIMIT $2"
+    ))
+    .bind(tenant_id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await
+}
+
 pub async fn complete(
     conn: &mut PgConnection,
     tenant_id: Uuid,

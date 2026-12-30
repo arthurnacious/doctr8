@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { LogOut } from 'lucide-react'
+import { LogOut, Plus } from 'lucide-react'
 
 import { IconButton } from '../ui/Button'
 import { Kbd } from '../ui/Kbd'
@@ -7,8 +7,10 @@ import { Logo } from './Logo'
 import { PowerModeToggle } from './PowerModeToggle'
 import { PracticeSwitcher } from './PracticeSwitcher'
 import { ThemeToggle } from './ThemeToggle'
-import { initials } from '#/lib/auth/session'
+import { useRejectedClaimsCount } from '#/features/claims/api'
+import { initials, useCan } from '#/lib/auth/session'
 import { NAV_CHORDS, visibleNav } from '#/lib/nav'
+import { usePatientContext } from '#/lib/shortcuts/patientContext'
 import type { SessionState } from '#/lib/auth/session'
 
 interface Props {
@@ -20,7 +22,11 @@ interface Props {
   onNavigate?: () => void
 }
 
-/** Sidebar contents, shared by the desktop column and the mobile menu. */
+/**
+ * Sidebar contents, shared by the desktop column and the mobile menu.
+ * Always on a navy surface (`.on-navy` in `_app.tsx`/`MobileNav.tsx`
+ * wraps it), whatever the app's light/dark theme is.
+ */
 export function Sidebar({
   session,
   onSwitchPractice,
@@ -31,14 +37,41 @@ export function Sidebar({
   const signedIn = session.status === 'signed_in' ? session : null
   const items = signedIn?.practice ? visibleNav(signedIn.permissions) : []
   const powerModeOn = Boolean(signedIn?.user.power_mode)
+  const canStartConsultation = useCan('encounters.manage')
+  const showsClaims = items.some((i) => i.to === '/claims')
+  const rejectedClaims = useRejectedClaimsCount(showsClaims)
+  const patientContext = usePatientContext()
 
   return (
-    <div className="flex h-full flex-col gap-4 p-3">
+    <div className="flex h-full flex-col gap-5 p-3">
       <div className="flex min-h-11 items-center px-2">
         <Link to="/" onClick={onNavigate} className="rounded-lg">
           <Logo />
         </Link>
       </div>
+
+      {canStartConsultation &&
+        (patientContext ? (
+          <Link
+            to="/patients/file/$accountId"
+            params={{ accountId: patientContext.accountId }}
+            search={{ patient: patientContext.patientId }}
+            onClick={onNavigate}
+            className="glow-live flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-teal px-4 text-sm font-semibold text-on-teal"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            New consultation
+          </Link>
+        ) : (
+          <Link
+            to="/patients"
+            onClick={onNavigate}
+            className="glow-live flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-teal px-4 text-sm font-semibold text-on-teal"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            New consultation
+          </Link>
+        ))}
 
       {signedIn && (
         <PracticeSwitcher
@@ -57,10 +90,25 @@ export function Sidebar({
                 to={to}
                 onClick={onNavigate}
                 activeOptions={{ exact: to === '/' }}
-                className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:bg-raised hover:text-text data-[status=active]:bg-raised data-[status=active]:text-text"
+                aria-label={
+                  to === '/claims' && rejectedClaims.data
+                    ? `${label}, ${rejectedClaims.data} rejected`
+                    : undefined
+                }
+                className="flex min-h-11 items-center gap-3 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-card hover:text-text data-[status=active]:glow-active data-[status=active]:bg-[#f1f4f6] data-[status=active]:text-[#243858]"
               >
                 <Icon className="size-5 shrink-0" aria-hidden="true" />
                 <span className="flex-1">{label}</span>
+                {to === '/claims' && Boolean(rejectedClaims.data) && (
+                  <span
+                    aria-hidden="true"
+                    className="rounded-full bg-warn px-2 py-0.5 text-xs font-semibold text-on-warn"
+                  >
+                    {rejectedClaims.data && rejectedClaims.data > 99
+                      ? '99+'
+                      : rejectedClaims.data}
+                  </span>
+                )}
                 {powerModeOn && <Kbd keys={NAV_CHORDS[to]} />}
               </Link>
             </li>

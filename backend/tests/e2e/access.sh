@@ -64,6 +64,14 @@ req PUT /users/me/power-mode "$T" '{"enabled":true}'; check "turn power mode on"
 req POST /auth/refresh "" "" "$J/thabo"; check "follows the user across a fresh session" true "$(jq -r .user.power_mode <<<"$BODY")"
 req PUT /users/me/power-mode ""; check "power mode without a token -> 401" 401 $CODE
 
+echo "== theme preference (personal preference, no permission needed)"
+req GET /users/me "$T"; check "theme_preference defaults to system" system "$(jq -r .theme_preference <<<"$BODY")"
+req PUT /users/me/theme-preference "$T" '{"theme":"dark"}'; check "set dark" dark "$(jq -r .theme_preference <<<"$BODY")"
+req POST /auth/refresh "" "" "$J/thabo"; check "theme follows the user across a fresh session" dark "$(jq -r .user.theme_preference <<<"$BODY")"
+req PUT /users/me/theme-preference "$T" '{"theme":"neon"}'; check "unknown theme value -> 422" 422 $CODE
+req PUT /users/me/theme-preference ""; check "theme preference without a token -> 401" 401 $CODE
+req PUT /users/me/theme-preference "$T" '{"theme":"system"}'; check "restore system for later tests" system "$(jq -r .theme_preference <<<"$BODY")"
+
 echo "== tenant isolation"
 req POST /tenants "$L" '{"name":"Practice B","slug":"dr-b"}'; B_ID=$(jq -r .id <<<"$BODY"); check "lerato creates B" 201 $CODE
 req POST /auth/switch-practice "" "{\"tenant_id\":\"$B_ID\"}" "$J/lerato"; LB=$(jq -r .access_token <<<"$BODY"); check "lerato switches to B" 2 "$(jq '.practices|length' <<<"$BODY")"

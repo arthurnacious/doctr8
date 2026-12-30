@@ -25,6 +25,7 @@ import { friendlyError } from '#/features/patients/errors'
 import { DocumentsTab } from '#/features/patients/documents/DocumentsTab'
 import { ConsentTab } from '#/features/patients/consent/ConsentTab'
 import { LettersTab } from '#/features/clinical/LettersTab'
+import { PatientBanner } from '#/features/clinical/PatientBanner'
 import { StartConsultationButton } from '#/features/clinical/StartConsultationButton'
 import { VisitsTab } from '#/features/clinical/VisitsTab'
 import { InvoiceTable } from '#/features/billing/InvoiceTable'
@@ -93,8 +94,8 @@ function PatientFilePage() {
 
   const earlySelected = file.data
     ? (file.data.patients.find((p) => p.patient_id === search.patient) ??
-       file.data.patients.find((p) => p.dependant_code === '00') ??
-       file.data.patients.at(0))
+      file.data.patients.find((p) => p.dependant_code === '00') ??
+      file.data.patients.at(0))
     : undefined
   useProvidePatientContext(
     file.data && earlySelected
@@ -206,103 +207,106 @@ function PatientFilePage() {
       </Panel>
 
       {selected && (
-        <section
-          aria-labelledby="patient-heading"
-          className="rounded-lg border border-border bg-panel p-5"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <h2
-              id="patient-heading"
-              className="text-lg font-semibold text-text"
-            >
-              {fullName(selected)}{' '}
-              <span className="text-sm font-normal text-muted">
-                · dependant {selected.dependant_code}
-              </span>
-            </h2>
-            <div className="flex flex-col items-end gap-2">
-              <div className="flex gap-2">
-                {canBook && (
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      void navigate({
-                        to: '/diary',
-                        search: {
-                          patient: selected.patient_id,
-                          patientLabel: `${selected.last_name}, ${selected.first_name} (${f.account_no}-${selected.dependant_code})`,
-                        },
-                      })
-                    }
-                  >
-                    <CalendarPlus className="size-4" aria-hidden="true" />
-                    Book appointment
-                  </Button>
-                )}
-                <StartConsultationButton patientId={selected.patient_id} />
+        <>
+          <PatientBanner
+            key={selected.patient_id}
+            personId={selected.person_id}
+            accountId={f.id}
+            dependantCode={selected.dependant_code}
+          />
+          <section
+            aria-label="Patient actions"
+            className="rounded-2xl border border-border bg-panel p-5"
+          >
+            <div className="flex flex-wrap items-start justify-end gap-3">
+              <div className="flex flex-col items-end gap-2">
+                <div className="flex gap-2">
+                  {canBook && (
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        void navigate({
+                          to: '/diary',
+                          search: {
+                            patient: selected.patient_id,
+                            patientLabel: `${selected.last_name}, ${selected.first_name} (${f.account_no}-${selected.dependant_code})`,
+                          },
+                        })
+                      }
+                    >
+                      <CalendarPlus className="size-4" aria-hidden="true" />
+                      Book appointment
+                    </Button>
+                  )}
+                  <StartConsultationButton patientId={selected.patient_id} />
+                </div>
+                <StatusControl
+                  key={selected.patient_id}
+                  accountId={f.id}
+                  patient={selected}
+                />
               </div>
-              <StatusControl
-                key={selected.patient_id}
-                accountId={f.id}
-                patient={selected}
-              />
             </div>
-          </div>
-          <div className="mt-4">
-            <Tabs
-              label="Patient"
-              tabs={TABS}
-              selected={tab}
-              onSelect={(t) => select({ tab: t })}
-            >
-              {tab === 'details' && (
-                <DetailsTab
-                  key={selected.person_id}
-                  personId={selected.person_id}
-                  accountId={f.id}
-                />
-              )}
-              {tab === 'medical-aid' && (
-                <MedicalAidTab
-                  file={f}
-                  dependantCode={selected.dependant_code}
-                />
-              )}
-              {tab === 'documents' && (
-                <DocumentsTab
-                  key={selected.person_id}
-                  personId={selected.person_id}
-                />
-              )}
-              {tab === 'consent' && (
-                <ConsentTab
-                  key={selected.person_id}
-                  personId={selected.person_id}
-                />
-              )}
-              {tab === 'visits' && (
-                <VisitsTab
-                  key={selected.person_id}
-                  personId={selected.person_id}
-                />
-              )}
-              {tab === 'letters' && (
-                <LettersTab
-                  key={selected.person_id}
-                  personId={selected.person_id}
-                />
-              )}
-              {tab === 'billing' && (
-                <BillingTab
-                  accountId={f.id}
-                  intent={search.intent}
-                  onIntentConsumed={clearIntent}
-                />
-              )}
-            </Tabs>
-          </div>
-          <MoveControl key={selected.patient_id} file={f} patient={selected} />
-        </section>
+            <div className="mt-4">
+              <Tabs
+                label="Patient"
+                tabs={TABS}
+                selected={tab}
+                onSelect={(t) => select({ tab: t })}
+              >
+                {tab === 'details' && (
+                  <DetailsTab
+                    key={selected.person_id}
+                    personId={selected.person_id}
+                    accountId={f.id}
+                  />
+                )}
+                {tab === 'medical-aid' && (
+                  <MedicalAidTab
+                    file={f}
+                    dependantCode={selected.dependant_code}
+                  />
+                )}
+                {tab === 'documents' && (
+                  <DocumentsTab
+                    key={selected.person_id}
+                    personId={selected.person_id}
+                  />
+                )}
+                {tab === 'consent' && (
+                  <ConsentTab
+                    key={selected.person_id}
+                    personId={selected.person_id}
+                  />
+                )}
+                {tab === 'visits' && (
+                  <VisitsTab
+                    key={selected.person_id}
+                    personId={selected.person_id}
+                  />
+                )}
+                {tab === 'letters' && (
+                  <LettersTab
+                    key={selected.person_id}
+                    personId={selected.person_id}
+                  />
+                )}
+                {tab === 'billing' && (
+                  <BillingTab
+                    accountId={f.id}
+                    intent={search.intent}
+                    onIntentConsumed={clearIntent}
+                  />
+                )}
+              </Tabs>
+            </div>
+            <MoveControl
+              key={selected.patient_id}
+              file={f}
+              patient={selected}
+            />
+          </section>
+        </>
       )}
     </div>
   )
@@ -371,13 +375,16 @@ function AccountBilling({
   const session = useSession()
   const powerModeOn = session.status === 'signed_in' && session.user.power_mode
   const newInvoice = () =>
-    create.mutate({ account_id: accountId }, {
-      onSuccess: (d) =>
-        void navigate({
-          to: '/billing/drafts/$draftId',
-          params: { draftId: d.id },
-        }),
-    })
+    create.mutate(
+      { account_id: accountId },
+      {
+        onSuccess: (d) =>
+          void navigate({
+            to: '/billing/drafts/$draftId',
+            params: { draftId: d.id },
+          }),
+      },
+    )
 
   // A pending action carried here by URL, e.g. from the "New invoice"
   // shortcut: consumed (and cleared from the URL) exactly once.

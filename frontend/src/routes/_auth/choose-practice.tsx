@@ -112,15 +112,15 @@ function ChoosePractice() {
                   onClick={() => choose(p.id)}
                   disabled={busyId !== null}
                   aria-busy={busyId === p.id || undefined}
-                  className={`flex min-h-14 w-full items-center gap-3 rounded-lg border px-4 text-left transition-colors hover:bg-raised disabled:opacity-60 ${
+                  className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 text-left transition-colors hover:bg-raised disabled:opacity-60 ${
                     current
-                      ? 'border-accent'
+                      ? 'glow-active border-teal-soft bg-card'
                       : 'border-border bg-card hover:border-border-strong'
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-raised text-xs font-bold text-text"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-raised text-xs font-bold text-text"
                   >
                     {initials(p.name)}
                   </span>
@@ -130,8 +130,8 @@ function ChoosePractice() {
                     </span>
                   </span>
                   {current && (
-                    <span className="shrink-0 rounded border border-accent px-1.5 py-0.5 text-xs font-medium text-accent">
-                      Current
+                    <span className="shrink-0 rounded-full border border-teal-text px-1.5 py-0.5 text-xs font-medium text-teal-text">
+                      Last used
                     </span>
                   )}
                   <ChevronRight

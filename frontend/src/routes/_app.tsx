@@ -15,7 +15,9 @@ import { TopBar } from '#/components/layout/TopBar'
 import { signOut, switchPractice } from '#/lib/auth/actions'
 import { requireSignedIn } from '#/lib/auth/guards'
 import { useSession } from '#/lib/auth/session'
+import { useSyncThemeWithSession } from '#/lib/auth/theme-preference'
 import { ShortcutListener } from '#/lib/shortcuts/ShortcutListener'
+import { useSystemThemeListener } from '#/lib/theme'
 import { useRealtime } from '#/lib/ws/useRealtime'
 import { useRealtimeQueries } from '#/lib/ws/useRealtimeQueries'
 
@@ -37,6 +39,8 @@ function AppLayout() {
 
   useRealtime(session)
   useRealtimeQueries()
+  useSystemThemeListener()
+  useSyncThemeWithSession(session)
 
   // The session ended underneath us (refresh failed, or another tab signed
   // out): back to sign in, returning here afterwards if it expired.
@@ -81,12 +85,12 @@ function AppLayout() {
   )
 
   return (
-    <div className="app-shell min-h-dvh bg-page lg:grid lg:grid-cols-[16rem_1fr]">
+    <div className="app-shell min-h-dvh bg-page lg:grid lg:grid-cols-[16rem_1fr] lg:gap-[18px] lg:p-[18px]">
       <ShortcutListener powerModeOn={session.user.power_mode} />
       <GlobalShortcuts />
       <CommandPalette />
       <ShortcutsOverlay powerModeOn={session.user.power_mode} />
-      <aside className="no-print sticky top-0 hidden h-dvh border-r border-border bg-panel lg:block">
+      <aside className="no-print on-navy sticky top-[18px] hidden h-[calc(100dvh-36px)] rounded-2xl border border-border bg-sidebar lg:block">
         {sidebar}
       </aside>
       <MobileNav open={menuOpen} onClose={closeMenu}>
@@ -94,7 +98,7 @@ function AppLayout() {
       </MobileNav>
       <div className="flex min-w-0 flex-col">
         <TopBar menuOpen={menuOpen} onOpenMenu={() => setMenuOpen(true)} />
-        <main className="app-main flex-1 px-4 py-6 sm:px-8">
+        <main className="app-main flex-1 px-4 py-6 sm:px-8 lg:px-0 lg:py-0">
           <Outlet />
         </main>
       </div>

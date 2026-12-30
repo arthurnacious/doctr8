@@ -4,6 +4,33 @@ Running log of judgment calls made while working unattended, newest first.
 Each entry: date, what was decided, why, and the alternative that was passed
 over.
 
+## 2026-12-30 — Stage 6: no toast system exists to restyle
+
+**Decision:** the brief asks for "Toasts: navy in light mode, --surface
+with a teal edge in dark mode" as part of applying Clinical D8 across
+the app. A search of the whole frontend turns up no toast/snackbar
+component anywhere — every async action that needs to tell the user
+something uses an inline `<Alert>` or a `role="status"` message next
+to the control that triggered it, never a transient corner popup.
+Building a toast system from scratch isn't a restyle and is out of
+scope here; flagging it instead of silently skipping the bullet.
+
+## 2026-12-30 — CashupTab had two teal CTAs on one screen
+
+**Found while auditing "one teal CTA per screen" for Stage 6:**
+`CashupTab` renders "Daily cash-up" and "Bank reconciliation" as two
+always-visible sections, each with its own unguarded `<Button>`
+("Close cash-up", "Import bank statement") — both teal by default,
+both on screen together whenever a cash-up is still open. Changed
+"Import bank statement" to `variant="navy"`, since closing the day's
+cash-up is the one thing you're meant to do on this screen; importing
+the bank statement is an auxiliary, occasional action. Also unified
+every roving-row table's focus style (previously a one-off inset
+`box-shadow` arbitrary value repeated in ten files) onto the shared
+`.focus-glow` utility, extended to fire on `:focus-visible` as well as
+`:focus-within`, so selecting a row with the keyboard gets the same
+glow as a focused input.
+
 ## 2026-12-22 — Scope for the claims/finance/CI task
 
 **Decision:** This task (claims lifecycle, finance — remittances, payments,
@@ -748,3 +775,344 @@ explicitly rather than claiming it's proven: **review this the first
 time CI actually runs** — if `gitleaks-action` turns out to need a paid
 license for this repo's visibility, swap it for a direct `gitleaks
 detect` CLI step (same idea, no action wrapper).
+
+## 2026-12-30 — Clinical D8 rebrand: kept every legacy `--color-*` name as an alias
+
+**Decision:** the new "Clinical D8" token set (`--page`, `--card`,
+`--surface`, `--mint`, `--navy`, `--teal`, `--warn`, `--success`,
+`--caution`, …) is the canonical source; every pre-existing `--color-*`
+variable (`--color-page`, `--color-accent`, `--color-accent-solid`,
+`--color-secondary`, `--color-coral`, `--color-success-surface`, …) is
+kept defined, now computed from the new tokens, instead of renaming the
+~59 files that reference the old Tailwind utility names (`bg-accent`,
+`text-muted`, …) or the ~20 that use `var(--color-x)` directly in inline
+SVG/style props.
+
+**Why:** the rebrand's blast radius across a large, already-built app is
+mostly a *palette* change, not a *structure* change — the existing
+tokens already separate role from value (fill vs. text-safe variant,
+page-safe vs. button-fill), which is exactly what the new system asks
+for too. Renaming every call site stage-by-stage would multiply the
+size of every later stage's diff for no visible benefit and risk missing
+one. Stages 2-7 use the new names directly in anything newly written;
+the alias exists only for what Stage 6 doesn't get to by hand.
+
+## 2026-12-30 — `bg-panel` maps to `--card`, not `--navy`
+
+**Decision:** despite its original comment ("the app shell: sidebar, big
+panels"), `--color-panel` is mapped to the new `--card` token, not
+`--navy`. The sidebar and the auth split-panel (the two places actually
+meant to be navy chrome) get an explicit `bg-navy`/`on-navy` class
+instead, added when Stages 3 and 5 rebuild them.
+
+**Why:** a grep turned up ~48 real call sites for `bg-panel` — dialogs,
+chart tooltips, booking dialogs, command palette, StatementView, and
+more — almost none of them the sidebar. They're all paired with ordinary
+body text (`text-text`, `text-muted`). The first pass aliased `--color-
+panel` straight to `--navy`, which is dark in both themes; in light mode
+that made the existing dark-ink body text illegible everywhere `bg-panel`
+appears except the one or two spots that were actually meant to be navy.
+Caught by screenshotting the (unmodified-so-far) sign-in screen in light
+mode before committing — see the same note for `--color-secondary` below.
+
+## 2026-12-30 — `--color-secondary` maps to `--navy-text`, not `--mint`
+
+**Decision:** `--color-secondary` (old "periwinkle", a soft-highlight
+fill) maps to `--navy-text` (navy in light mode, near-white in dark),
+not to the new `--mint` token.
+
+**Why:** the only three real call sites are second-series colours on the
+dashboard's charts (cashflow, registrations, debtors ageing), used as a
+`color:` (i.e. text/stroke), not a fill. `--mint` is a pale, near-white
+pastel in light mode — used there it would be nearly invisible. The new
+brand spec's own Stage 4 rule ("series are navy and teal in light mode;
+in dark mode use a lighter navy-ish colour so it stays visible") points
+at exactly the same navy direction anyway, so `--navy-text` is a closer
+interim match, not just a safer one. Stage 4 replaces this file's chart
+wiring with the spec's literal per-series colours; this alias only
+covers the gap until then.
+
+## 2026-12-30 — Added `-text` and `-surface` variants for success/caution not in the brand paste
+
+**Decision:** alongside the brand paste's `--warn` / `--warn-text` pair
+(given explicitly), added matching `--success-text` / `--success-surface`
+and `--caution-text` / `--caution-surface` — not in the pasted token
+table — plus a third `--text-subtle` tier dimmer than `--text-muted`
+(also not in the table).
+
+**Why:** the paste's plain `--success` (#2F9E6E light) and `--caution`
+(#E8B23A light) values don't reliably clear 4.5:1 as plain text on a
+light `--card`/`--page` — the same contrast problem the paste solves for
+`--warn` by giving it two values. The existing app also has several
+status chips that pair a tinted background with readable text (e.g.
+`bg-danger-surface`/`text-danger` in `Field.tsx`), which needs a
+background tint too. Mirrored the one pattern the brief already
+establishes (`--warn`/`--warn-text`) instead of leaving these two
+statuses under the accessibility bar the brief itself sets. `--text-
+subtle` existed before this rebrand (a third tier dimmer than muted,
+~28 call sites) with no equivalent in the new two-tier table; collapsing
+it into `--text-muted` would have flattened an existing visual hierarchy
+site-wide, so it was kept as a derived, slightly dimmer value instead.
+
+## 2026-12-30 — Theme preference: `localStorage` + backend, not backend-only like power mode
+
+**Decision:** unlike `power_mode` (pure server state, no local copy),
+the theme preference keeps a `localStorage` copy (`doctr8.theme`) as well
+as the backend column (`users.theme_preference`, next to `power_mode`).
+The backend value is authoritative once signed in (a device reconciles
+to it on sign-in, via `useSyncThemeWithSession`); the local copy is what
+the boot script reads to paint the right theme before any network call
+completes, including on the sign-in screen itself, before there's a
+session at all.
+
+**Why:** "no flash of the wrong theme" has to work pre-auth, which a
+pure server round-trip can't do. `power_mode` never needed this because
+nothing about it has to be known before the user is signed in.
+
+## 2026-12-30 — Radius: a Tailwind theme-level override, not per-file edits
+
+**Decision:** `--radius-lg`/`--radius-xl`/`--radius-2xl` are overridden
+in the `@theme inline` block (22px/24px/28px) instead of changing the
+~290 existing `rounded-lg`/`rounded-md`/`rounded-xl` call sites by hand.
+Buttons and pills (`Button.tsx`, `IconButton`, the new `ThemeToggle`)
+are changed explicitly to `rounded-full`, since "fully rounded" isn't a
+radius-scale value.
+
+**Why:** the brand spec's "cards 22-28px" radius is a blanket visual
+rule, and Tailwind v4's radius scale is itself just CSS variables —
+redeclaring three of them gives every existing card/panel/dialog the new
+radius for free, correctly and consistently, without a 290-site sweep
+that Stage 6 doesn't have room for.
+
+## 2026-12-30 — `.on-navy` overrides shared tokens, not a per-component variant
+
+**Decision:** the sidebar/auth-panel "on navy" treatment is one CSS
+class (`.on-navy`) that locally overrides `--color-text`, `--color-
+muted`, `--color-subtle`, `--color-card`, `--color-raised`, `--color-
+border`, `--color-border-strong`, `--color-focus`, `--color-surface`
+and `--color-navy-text` (plus the existing `--logo-d`/`--logo-8`) —
+not a prop or variant added to `IconButton`, `PracticeSwitcher`, `Kbd`,
+`ThemeToggle`, etc.
+
+**Why:** those components are already written against the shared
+tokens, not hardcoded colours, so overriding the tokens an ancestor
+provides is enough to make all of them read correctly on a navy
+surface with zero component changes. The alternative (an `onNavy` prop
+threaded through every shared component actually used inside the
+sidebar) would touch far more files for the same visual result.
+`--color-surface`/`--color-navy-text` are forced to the brand spec's
+literal light-pill-with-navy-text values (not the normal theme-
+dependent ones) because the active nav pill must look the same "in
+both modes" even though the app theme's normal surface/navy-text
+tokens do change between light and dark — using the un-forced values
+would make the active pill nearly invisible against navy in dark mode.
+
+## 2026-12-30 — No notification bell yet
+
+**Decision:** Stage 3's top bar does not include the mockup's
+notification bell with an unread dot.
+
+**Why:** there's no notifications backend at all yet (nothing produces
+an "unread" count, and the WS event bus has no consumer — see the
+frontend README's own "Nothing listens to events yet" note). Rendering
+a bell with a fabricated unread indicator would be fake data; rendering
+one with no indicator and no destination is dead UI. Left out rather
+than stubbed, since there's no real interface to stub it behind yet —
+add it when a real notifications source exists.
+
+## 2026-12-30 — New `GET /encounters` endpoint for the dashboard's "past consultations"
+
+**Decision:** added a small backend endpoint, `GET /encounters?limit=`
+(`modules::clinical::encounters`), returning the most recent *completed*
+encounters across the whole practice, newest first, capped at 50 — not
+derived from the frontend alone. Gated on `patients.view`, same as the
+existing per-person visits list it's modelled on
+(`list_for_person`/`EncounterRow`/`to_response` are all reused as-is).
+
+**Why:** the only existing encounters endpoint is scoped to one person
+(`GET /persons/{id}/encounters`, the patient file's Visits tab); nothing
+lists recent visits practice-wide. The dashboard's "Past consultations"
+section needs exactly that, including each visit's real billing state
+(`not_billed`/`draft`/`invoiced`) to flag unbilled visits — data that
+only exists on `Encounter`, not on `Appointment`. Deriving it from
+appointments client-side wasn't an option: an appointment has no
+billing link at all, and completed-status alone doesn't say whether it
+was ever billed. Capped at 50 (clamped server-side, like claims'
+`limit`) since this is a dashboard glance, not a report.
+
+**Alternative considered:** fetching per-appointment encounter lookups
+from the frontend to approximate this. Rejected: O(n) extra requests
+for what's fundamentally one practice-wide list query.
+
+## 2026-12-30 — Reports' `useReducedMotion` now re-exports Stage 2's version
+
+**Decision:** `features/reports/animation.ts` had its own
+`prefersReducedMotion`/`useReducedMotion` (manual `matchMedia` +
+`useState`/`useEffect`), predating this rebrand. Stage 2 added a second,
+equivalent `usePrefersReducedMotion` in `lib/theme.ts` (a
+`useSyncExternalStore` version, needed app-wide for the glow/motion
+system) without noticing the existing one. Found while touching charts
+for Stage 4; fixed by having `animation.ts` re-export `lib/theme`'s
+version under the old name (`useReducedMotion`), so none of its three
+existing callers (`BarChart`, `BarList`, `ClaimsFunnelChart`) needed to
+change. `useCountUp` stays in `animation.ts` as its own thing — its
+signature (`target: number | undefined`, loading-aware) genuinely
+differs from Stage 2's `lib/hooks/useCountUp` (`value: number`, always
+defined), so it isn't the same duplication.
+
+## 2026-12-30 — Buttons go fully rounded app-wide now, not deferred to Stage 6
+
+**Decision:** `Button`'s and `IconButton`'s shared base class changed
+from `rounded-lg` (the card radius) to `rounded-full`, and `Button`
+gained a `navy` variant (`bg-navy text-on-navy hover:opacity-90`) for a
+button that should read as the practice's own colour without being the
+page's one live/active teal CTA — first needed for the dashboard's
+"Add appointment" button.
+
+**Why:** "buttons and pills fully rounded" is one of Stage 1's own
+token rules, not something the later per-screen stages introduce — it
+was simply easier to apply once both components existed to restyle
+(Stage 2). Changing the two shared components fixes every button and
+icon-button in the app in one place, the same reasoning as the radius-
+scale and token-aliasing decisions above. The `navy` variant exists
+because overriding a variant's own background utility class with
+another utility class of equal specificity is a real risk (Tailwind
+doesn't guarantee which wins by class order) — the earlier `.on-navy`
+decision solves that for *token-driven* components by overriding the
+CSS variable instead, but `bg-navy` and `bg-accent-solid` are two
+unrelated variables, so there's no variable to override here. A proper
+variant sidesteps the specificity question entirely.
+
+## 2026-12-30 — Sign-in's split layout lives in `_auth.tsx`, not a new route
+
+**Decision:** `_auth.tsx` (the shared layout for sign-in, two-step and
+choose-practice) now branches on `useLocation().pathname === '/sign-in'`
+and renders a full-bleed two-column grid (navy panel + plain page) only
+for that one path; every other auth screen keeps the existing centred-
+card chrome untouched. `sign-in.tsx` itself now renders only the form
+card — the navy panel with the D8 mark and brand sentence moved into
+the layout.
+
+**Why:** only sign-in's mockup calls for the full-bleed split panel;
+two-step and choose-practice are explicitly "a centred card". Moving
+sign-in to its own top-level route (outside the `_auth` pathless
+group) would resolve to the same `/sign-in` URL, but doing that risked
+a routing regression I couldn't fully verify without re-running the
+whole auth flow by hand for every screen. Branching inside the
+existing shared layout is a smaller, lower-risk change that reaches
+the same visual result.
+
+## 2026-12-30 — Choose-practice cards don't show role or file mode
+
+**Decision:** left the practice cards on `choose-practice.tsx` showing
+initials and name only (restyled: `rounded-2xl`, `glow-active` on the
+last-used one, "Last used" badge in `--teal-text`). Did not add a
+per-practice role or file-mode label.
+
+**Why:** the brief's mockup describes cards with "initials, role and
+file mode", but `PracticeSummary` (from `/auth/login` and
+`/auth/switch-practice`) only ever carries `id`, `slug` and `name` —
+there's no role-per-tenant or file-mode field anywhere in the auth
+response to show. Adding one would mean a backend change for a screen
+that's only ever seen by users with more than one practice, and only
+right after signing in. Flagging this for a decision rather than
+guessing at a value to display.
+
+## 2026-12-30 — Fixed: `.on-navy` was overriding the wrong variable names
+
+**Bug found while building the patient file's navy header band:** its
+text rendered in `--navy-text` colour (near-invisible navy-on-navy in
+light mode), even though `.on-navy` — in place and committed since
+Stage 3 — was supposedly overriding `--color-text` to a legible white.
+
+**Root cause:** Tailwind v4's `@theme inline` bakes each generated
+utility straight to the *bare* variable a `--color-*` legacy alias
+ultimately points to, not the alias name itself — confirmed by reading
+the compiled CSS: `.text-text` compiles to `color: var(--text)`, never
+`var(--color-text)`, and the same is true of `bg-card`, `bg-surface`,
+`border-border`, `text-navy-text`, and every other such utility.
+`.on-navy` was written against the `--color-*` names (`--color-text`,
+`--color-card`, `--color-surface`, `--color-navy-text`, …), so it was
+inert for any component using an ordinary Tailwind utility class —
+which is nearly everything. It happened to look right in light mode
+on the sidebar's active-nav pill purely by coincidence (light mode's
+*global* `--surface`/`--navy-text` values already happen to match the
+literal light-pill-with-navy-text the override was trying to force);
+it was visibly broken in dark mode, and in light mode anywhere the
+override itself needed to flip the theme-dependent value, which is
+exactly what the patient-file banner needed.
+
+**Fix:** rewrote `.on-navy` to override the bare tokens (`--text`,
+`--text-muted`, `--text-subtle`, `--card`, `--surface`, `--border`,
+`--card-edge`, `--navy-text`) instead. Found and fixed the identical
+bug in the print stylesheet's light-on-white override (same
+`--color-*`-alias mistake), which would otherwise have made printed
+invoices/statements dark-on-dark in a dark-mode session. `--teal`/
+`--teal-text` are deliberately left alone in `.on-navy`: a live/active
+teal element should read the same vivid teal everywhere.
+
+**Trade-off accepted:** `bg-raised` (subtle hover tints, the practice-
+avatar badge) and `bg-surface` (the active-nav pill) share the same
+bare `--surface` variable, so there's no way to keep them as two
+different values once both read the literal name. On navy, a "raised"
+element now reads as a plain light-filled badge rather than a faint
+translucent tint. Not worth a new token just for this.
+
+## 2026-12-30 — Stage 7: axe caught two pre-existing bugs, both predating
+this rebrand
+
+**Found while adding the `dark-mode.spec.ts` axe check:** running the
+full e2e suite end-to-end (not just spot-checked screenshots) for the
+first time this engagement surfaced three accessibility violations
+across the dashboard, patients and patient-file screens, in both
+themes:
+
+1. **Logo wordmark had no legible colour.** The `<span>doctr8</span>`
+   next to the mark had no explicit `color` class, so inside `.on-navy`
+   (the sidebar) it inherited the *already-resolved* global light-mode
+   `--text` value from `<body>` (`#1b2b45`) instead of re-evaluating
+   `var(--text)` at its own position, where `.on-navy` overrides it to
+   white. CSS inheritance passes down a computed value, not a fresh
+   variable lookup — a distinct trap from the `@theme inline` bug above,
+   though both hid in `.on-navy`. axe reported 1.2:1 contrast against
+   the required 4.5:1. Fixed by giving the span an explicit `text-text`
+   class, which makes it declare (not just inherit) `color`, so it
+   picks up `.on-navy`'s locally-overridden value correctly.
+2. **The logo link had no accessible name at all.** The same span was
+   unconditionally `aria-hidden="true"`, and the adjacent SVG is also
+   `aria-hidden` whenever a wordmark is shown — so the sidebar's home
+   link (`<Link to="/"><Logo /></Link>`) had zero accessible text.
+   Removing `aria-hidden` from the span (needed anyway for the colour
+   fix) fixed both issues in one change.
+3. **`--text-subtle` narrowly failed WCAG AA in light mode.** `#6b7c92`
+   on white is 4.26:1, just under the 4.5:1 text threshold — it had
+   never been measured, only eyeballed, when it was introduced earlier
+   in this rebrand. Darkened to `#62748a` (≈4.79:1), fixing every
+   flagged use (TopBar's "Ctrl K" hint, patient-file section labels,
+   the "Main member" chip) at the one token definition.
+
+Also found, not an axe finding but caught by the suite's own strict-
+mode locators once actually run: the top bar's "Hello, Name!" greeting
+was itself an `<h1>`, and every `/_app/*` route *also* renders its own
+page-title `<h1>` — so every app page had two `<h1>` elements at once.
+Changed the greeting to a `<p>` (TopBar is chrome, not the page's own
+heading). Separately, the patient-file page had a visually-hidden
+`<h2 id="patient-heading">` duplicating the patient's name, which
+`PatientBanner` already renders as a real, visible `<h2>` — removed
+the redundant duplicate.
+
+**Why these are worth a line:** none of them were introduced by Stage
+7's own work — the Logo and TopBar bugs date to Stage 3, and
+`--text-subtle` to the Stage 1/6 token work. They were only ever caught
+because this stage ran axe and the full e2e suite end-to-end for the
+first time, rather than relying on manual screenshot spot-checks as
+earlier stages did. Recorded here as a reminder that spot-checking
+screenshots is not a substitute for actually running an automated
+accessibility pass.
+
+**Self-inflicted regression, also fixed:** giving the sidebar's Claims
+link an `aria-label` (to fix a separate "Claims1" text-concatenation
+test failure from its count badge) created a new substring collision —
+`getByLabel('Claim')` without `{ exact: true }` in `invoices.spec.ts`
+then matched both the sidebar link and an unrelated `<select>` on the
+page. Fixed by adding `{ exact: true }` to that test's two locators.

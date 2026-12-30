@@ -5,6 +5,19 @@ import { EmptyState } from '#/components/layout/EmptyState'
 import { formatRand } from '#/features/billing/money'
 import { useProviders } from '#/features/billing/api'
 import { useCan, useSession } from '#/lib/auth/session'
+import { AppointmentsTimeline } from '#/features/dashboard/AppointmentsTimeline'
+import { BookCard } from '#/features/dashboard/BookCard'
+import { NextAppointmentCard } from '#/features/dashboard/NextAppointmentCard'
+import { PastConsultations } from '#/features/dashboard/PastConsultations'
+import { StatTiles } from '#/features/dashboard/StatTiles'
+import {
+  useDayAppointments,
+  useMonthAppointments,
+  useNowIso,
+  useToday,
+} from '#/features/dashboard/hooks'
+import { nextAppointment, seenCount } from '#/features/dashboard/logic'
+import { addDays } from '#/features/booking/diary/grid'
 import { BarChart } from '#/features/reports/charts/BarChart'
 import { BarList } from '#/features/reports/charts/BarList'
 import { ChartCard } from '#/features/reports/charts/ChartCard'
@@ -99,7 +112,31 @@ function revenueTable(items: ReadonlyArray<RevenueItem>, codeLabel: string) {
 
 function DashboardContent({ tenantId }: { tenantId: string }) {
   const canViewFinancial = useCan('reports.financial')
+  const canViewDiary = useCan('diary.view')
+  const canViewPatients = useCan('patients.view')
   const providers = useProviders()
+
+  const today = useToday()
+  const nowIso = useNowIso()
+  const [viewDate, setViewDate] = useState(today)
+  const isViewingToday = viewDate === today
+  const viewAppointments = useDayAppointments(viewDate, canViewDiary)
+  const todayAppointments = useDayAppointments(today, canViewDiary)
+  const yesterdayAppointments = useDayAppointments(
+    addDays(today, -1),
+    canViewDiary,
+  )
+  const monthAppointments = useMonthAppointments(today, canViewDiary)
+  const monthRange: ReportRange = useMemo(() => {
+    const d = new Date(`${today}T00:00:00`)
+    return {
+      from: new Date(d.getFullYear(), d.getMonth(), 1).toISOString(),
+      to: new Date(d.getFullYear(), d.getMonth() + 1, 1).toISOString(),
+    }
+  }, [today])
+  const monthKpis = useKpis(monthRange, 'previous_period')
+  const todayList = todayAppointments.data ?? []
+  const next = canViewDiary ? nextAppointment(todayList) : null
   const [filters, setFilters] = useState<DashboardFilters>(() =>
     loadFilters(tenantId),
   )
@@ -147,6 +184,39 @@ function DashboardContent({ tenantId }: { tenantId: string }) {
       <h1 className="text-2xl font-semibold tracking-tight text-text">
         Dashboard
       </h1>
+
+      {canViewDiary && (
+        <>
+          <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+            <BookCard />
+            {next ? (
+              <NextAppointmentCard appointment={next} nowIso={nowIso} />
+            ) : (
+              <div className="flex items-center justify-center rounded-[28px] bg-card p-6 text-center text-sm text-muted">
+                Nobody else is waiting to be seen today.
+              </div>
+            )}
+          </div>
+
+          <StatTiles
+            todaySeen={seenCount(todayList)}
+            todayTotal={todayList.length}
+            yesterdaySeen={seenCount(yesterdayAppointments.data ?? [])}
+            monthVisits={seenCount(monthAppointments.data ?? [])}
+            monthCollectedCents={monthKpis.data?.collected_cents.current}
+          />
+
+          <AppointmentsTimeline
+            dateKey={viewDate}
+            onDateChange={setViewDate}
+            appointments={viewAppointments.data ?? []}
+            nowIso={nowIso}
+            isToday={isViewingToday}
+          />
+        </>
+      )}
+
+      {canViewPatients && <PastConsultations />}
 
       <Filters
         filters={filters}

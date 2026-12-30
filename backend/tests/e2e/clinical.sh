@@ -73,6 +73,14 @@ check "completing twice -> 409" 409 $CODE
 req POST /encounters/$ENC/cancel "$T"
 check "can't cancel a completed consultation -> 409" 409 $CODE
 
+echo "== recent encounters (the dashboard's past-consultations list)"
+req GET /encounters "$T"
+check "recent lists the completed one" 1 "$(jq length <<<"$BODY")"
+check "it's the one we completed" "$ENC" "$(j '.[0].id')"
+check "unbilled" not_billed "$(j '.[0].billing.status')"
+req GET /encounters "$REC"
+check "patients.view is enough to see it too" 1 "$(jq length <<<"$BODY")"
+
 echo "== cancel"
 req POST /patients/$PAT/encounters "$T" "{\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\"}"
 ENC2=$(j .id)

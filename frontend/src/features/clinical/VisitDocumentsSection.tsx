@@ -89,7 +89,7 @@ export function VisitDocumentsSection({
                 )
               }
               aria-label={`Download ${d.original_filename}`}
-              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 focus-glow focus-visible:outline-none"
             >
               <div>
                 <p className="text-sm text-text">{d.original_filename}</p>

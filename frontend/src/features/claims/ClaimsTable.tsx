@@ -91,7 +91,7 @@ export function ClaimsTable({
               onFocus={() => setActive(index)}
               onClick={() => onOpen(c)}
               aria-label={`Open claim on invoice ${c.invoice_no}`}
-              className="cursor-pointer border-b border-border last:border-0 hover:bg-raised focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+              className="cursor-pointer border-b border-border last:border-0 hover:bg-raised focus-glow focus-visible:outline-none"
             >
               {selectable && (
                 <td className={td} onClick={(e) => e.stopPropagation()}>

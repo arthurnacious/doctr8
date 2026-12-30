@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 
 const inputClass =
-  'block min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-text placeholder:text-subtle transition-colors hover:border-border-strong aria-[invalid=true]:border-danger'
+  'focus-glow block min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-text placeholder:text-subtle transition-colors hover:border-border-strong aria-[invalid=true]:border-danger'
 
 interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
   /** Visible label (required: every input has a real label). */

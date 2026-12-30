@@ -22,6 +22,7 @@ import type {
 
 export const clinicalKeys = {
   all: ['clinical'] as const,
+  recent: (limit: number) => ['clinical', 'recent', limit] as const,
   visits: (personId: string) => ['clinical', 'visits', personId] as const,
   encounter: (id: string) => ['clinical', 'encounter', id] as const,
   note: (encounterId: string) => ['clinical', 'note', encounterId] as const,
@@ -52,6 +53,14 @@ export function useVisits(personId: string) {
   return useQuery({
     queryKey: clinicalKeys.visits(personId),
     queryFn: () => api<Array<Encounter>>(`/persons/${personId}/encounters`),
+  })
+}
+
+/** Recent completed visits across the practice — the dashboard's "past consultations". */
+export function useRecentEncounters(limit = 5) {
+  return useQuery({
+    queryKey: clinicalKeys.recent(limit),
+    queryFn: () => api<Array<Encounter>>(`/encounters?limit=${limit}`),
   })
 }
 
@@ -315,7 +324,8 @@ export function useUpdateChronicCondition(personId: string) {
 export function useDiagnoses(encounterId: string) {
   return useQuery({
     queryKey: clinicalKeys.diagnoses(encounterId),
-    queryFn: () => api<Array<Diagnosis>>(`/encounters/${encounterId}/diagnoses`),
+    queryFn: () =>
+      api<Array<Diagnosis>>(`/encounters/${encounterId}/diagnoses`),
   })
 }
 
@@ -328,16 +338,21 @@ export function useAddDiagnosis(encounterId: string) {
         json: body,
       }),
     onSuccess: () =>
-      void qc.invalidateQueries({ queryKey: clinicalKeys.diagnoses(encounterId) }),
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.diagnoses(encounterId),
+      }),
   })
 }
 
 export function useRemoveDiagnosis(encounterId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api<undefined>(`/diagnoses/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: string) =>
+      api<undefined>(`/diagnoses/${id}`, { method: 'DELETE' }),
     onSuccess: () =>
-      void qc.invalidateQueries({ queryKey: clinicalKeys.diagnoses(encounterId) }),
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.diagnoses(encounterId),
+      }),
   })
 }
 
@@ -347,7 +362,9 @@ export function useSetPrimaryDiagnosis(encounterId: string) {
     mutationFn: (id: string) =>
       api<Diagnosis>(`/diagnoses/${id}/primary`, { method: 'POST' }),
     onSuccess: () =>
-      void qc.invalidateQueries({ queryKey: clinicalKeys.diagnoses(encounterId) }),
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.diagnoses(encounterId),
+      }),
   })
 }
 
@@ -380,7 +397,9 @@ export function useAddPrescriptionItem(encounterId: string) {
         json: body,
       }),
     onSuccess: () =>
-      void qc.invalidateQueries({ queryKey: clinicalKeys.prescription(encounterId) }),
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.prescription(encounterId),
+      }),
   })
 }
 
@@ -390,7 +409,9 @@ export function useRemovePrescriptionItem(encounterId: string) {
     mutationFn: (id: string) =>
       api<undefined>(`/prescription-items/${id}`, { method: 'DELETE' }),
     onSuccess: () =>
-      void qc.invalidateQueries({ queryKey: clinicalKeys.prescription(encounterId) }),
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.prescription(encounterId),
+      }),
   })
 }
 
@@ -398,11 +419,16 @@ export function useRepeatChronicMedicines(encounterId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () =>
-      api<Prescription>(`/encounters/${encounterId}/prescription/repeat-chronic`, {
-        method: 'POST',
-      }),
+      api<Prescription>(
+        `/encounters/${encounterId}/prescription/repeat-chronic`,
+        {
+          method: 'POST',
+        },
+      ),
     onSuccess: () =>
-      void qc.invalidateQueries({ queryKey: clinicalKeys.prescription(encounterId) }),
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.prescription(encounterId),
+      }),
   })
 }
 
@@ -457,8 +483,12 @@ export function useCreateLetter(encounterId: string, personId: string) {
         json: body,
       }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: clinicalKeys.encounterLetters(encounterId) })
-      void qc.invalidateQueries({ queryKey: clinicalKeys.personLetters(personId) })
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.encounterLetters(encounterId),
+      })
+      void qc.invalidateQueries({
+        queryKey: clinicalKeys.personLetters(personId),
+      })
     },
   })
 }

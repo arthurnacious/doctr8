@@ -175,8 +175,9 @@ test.describe('editing a file', () => {
     const list = page.getByRole('list', { name: 'Patients on this file' })
     await expect(list.getByRole('button')).toHaveCount(2)
     await expect(
-      page.getByRole('heading', { name: /Lwazi Famtest · dependant 01/ }),
+      page.getByRole('heading', { name: 'Lwazi Famtest' }),
     ).toBeVisible()
+    await expect(page.getByText(/dependant 01/)).toBeVisible()
   })
 
   test('single-patient files offer no dependants', async ({ page }) => {

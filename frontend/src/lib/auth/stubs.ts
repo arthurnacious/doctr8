@@ -20,6 +20,10 @@
 export const TWO_STEP_STUB_ENABLED =
   import.meta.env.VITE_TWO_STEP_STUB === 'true'
 
+/** The "this isn't secure" banner is for us, not for anyone using a real build. */
+export const TWO_STEP_STUB_VISIBLE =
+  TWO_STEP_STUB_ENABLED && import.meta.env.DEV
+
 /** The only code the stub accepts. */
 export const STUB_CODE = '000000'
 

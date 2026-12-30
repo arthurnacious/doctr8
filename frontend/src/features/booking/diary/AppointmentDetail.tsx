@@ -67,13 +67,13 @@ export function AppointmentDetail({
         aria-label="Close appointment details"
         tabIndex={-1}
         onClick={onClose}
-        className="absolute inset-0 bg-page/80"
+        className="dialog-backdrop absolute inset-0"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Appointment details"
-        className="relative flex max-h-[75vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-lg border border-border-strong bg-panel p-5"
+        className="dialog-panel relative flex max-h-[75vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-2xl border border-border-strong bg-panel p-5"
       >
         <div>
           <h2 className="text-lg font-semibold text-text">
@@ -174,13 +174,13 @@ function WaitingListMatches({
         aria-label="Close"
         tabIndex={-1}
         onClick={onClose}
-        className="absolute inset-0 bg-page/80"
+        className="dialog-backdrop absolute inset-0"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Patients waiting for this slot"
-        className="relative flex max-h-[75vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-lg border border-border-strong bg-panel p-5"
+        className="dialog-panel relative flex max-h-[75vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-2xl border border-border-strong bg-panel p-5"
       >
         <div>
           <h2 className="text-lg font-semibold text-text">Appointment cancelled</h2>

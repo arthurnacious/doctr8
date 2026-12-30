@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::{
     dto::{
         MemberResponse, RegisterRequest, RoleRef, SetMemberRolesRequest, SetPowerModeRequest,
-        UserResponse,
+        SetThemePreferenceRequest, UserResponse,
     },
     service::UsersService,
 };
@@ -31,6 +31,14 @@ pub async fn set_power_mode(
     Json(req): Json<SetPowerModeRequest>,
 ) -> AppResult<Json<UserResponse>> {
     Ok(Json(svc.set_power_mode(&user, req).await?))
+}
+
+pub async fn set_theme_preference(
+    State(svc): State<UsersService>,
+    user: AuthUser,
+    Json(req): Json<SetThemePreferenceRequest>,
+) -> AppResult<Json<UserResponse>> {
+    Ok(Json(svc.set_theme_preference(&user, req).await?))
 }
 
 pub async fn list_members(

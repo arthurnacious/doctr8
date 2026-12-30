@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::{
     dto::{
         MemberResponse, RegisterRequest, RoleRef, SetMemberRolesRequest, SetPowerModeRequest,
-        UserResponse,
+        SetThemePreferenceRequest, UserResponse,
     },
     repository as repo,
 };
@@ -61,6 +61,18 @@ impl UsersService {
     ) -> AppResult<UserResponse> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let user = repo::set_power_mode(&mut tx, actor.user_id, req.enabled).await?;
+        tx.commit().await?;
+        Ok(user)
+    }
+
+    pub async fn set_theme_preference(
+        &self,
+        actor: &AuthUser,
+        req: SetThemePreferenceRequest,
+    ) -> AppResult<UserResponse> {
+        let theme = req.validate()?;
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        let user = repo::set_theme_preference(&mut tx, actor.user_id, &theme).await?;
         tx.commit().await?;
         Ok(user)
     }

@@ -18,6 +18,8 @@ export interface UserSummary {
   created_at: string
   /** A personal preference for faster, keyboard-driven navigation. Not a role. */
   power_mode: boolean
+  /** "light" | "dark" | "system". Not a role. */
+  theme_preference: string
 }
 
 export interface PracticeSummary {

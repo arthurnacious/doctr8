@@ -123,7 +123,7 @@ function KindsSummaryPanel({ range }: { range: { from: string; to: string } }) {
           Nothing posted in this period.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+        <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
           <table className="w-full min-w-[28rem] text-sm">
             <caption className="sr-only">Transaction totals by kind</caption>
             <thead className="border-b border-border">
@@ -147,7 +147,7 @@ function KindsSummaryPanel({ range }: { range: { from: string; to: string } }) {
                   tabIndex={index === rows.current ? 0 : -1}
                   onKeyDown={(e) => rows.onKeyDown(e, index)}
                   onFocus={() => rows.setActive(index)}
-                  className="border-b border-border last:border-0 focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+                  className="border-b border-border last:border-0 focus-glow focus-visible:outline-none"
                 >
                   <td className={`${td} py-3 text-text`}>{k.kind}</td>
                   <td className={`${td} ${num} py-3 text-text`}>
@@ -181,7 +181,7 @@ function CollectionsPanel({ range }: { range: { from: string; to: string } }) {
           No patient payments or refunds in this period.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+        <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
           <table className="w-full min-w-[32rem] text-sm">
             <caption className="sr-only">Collections by day and method</caption>
             <thead className="border-b border-border">
@@ -208,7 +208,7 @@ function CollectionsPanel({ range }: { range: { from: string; to: string } }) {
                   tabIndex={index === rows.current ? 0 : -1}
                   onKeyDown={(e) => rows.onKeyDown(e, index)}
                   onFocus={() => rows.setActive(index)}
-                  className="border-b border-border last:border-0 focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+                  className="border-b border-border last:border-0 focus-glow focus-visible:outline-none"
                 >
                   <td className={`${td} py-3 text-muted`}>
                     {formatDate(c.txn_date)}
@@ -277,7 +277,7 @@ function AdjustmentsPanel({ range }: { range: { from: string; to: string } }) {
           No journals, transfers or reversals in this period.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+        <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
           <table className="w-full min-w-[48rem] text-sm">
             <caption className="sr-only">Adjustments in this period</caption>
             <thead className="border-b border-border">
@@ -311,7 +311,7 @@ function AdjustmentsPanel({ range }: { range: { from: string; to: string } }) {
                   onKeyDown={(e) => rows.onKeyDown(e, index)}
                   onFocus={() => rows.setActive(index)}
                   aria-label={`Adjustment on account ${a.account_no}`}
-                  className="border-b border-border last:border-0 focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+                  className="border-b border-border last:border-0 focus-glow focus-visible:outline-none"
                 >
                   <td className={`${td} py-3 text-muted`}>
                     {formatDate(a.txn_date)}
@@ -363,7 +363,7 @@ function JournalPanel({ range }: { range: { from: string; to: string } }) {
         </p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-border bg-panel p-2 sm:p-4">
+          <div className="overflow-x-auto rounded-2xl border border-border bg-panel p-2 sm:p-4">
             <table className="w-full min-w-[48rem] text-sm">
               <caption className="sr-only">Every transaction posted in this period</caption>
               <thead className="border-b border-border">
@@ -397,7 +397,7 @@ function JournalPanel({ range }: { range: { from: string; to: string } }) {
                     onKeyDown={(e) => rows.onKeyDown(e, index)}
                     onFocus={() => rows.setActive(index)}
                     aria-label={`Transaction on account ${j.account_no}`}
-                    className="border-b border-border last:border-0 focus-visible:bg-raised focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+                    className="border-b border-border last:border-0 focus-glow focus-visible:outline-none"
                   >
                     <td className={`${td} py-3 text-muted`}>
                       {formatDate(j.txn_date)}

@@ -61,7 +61,7 @@ export function PatientBanner({
   return (
     <section
       aria-label="Patient summary"
-      className="flex flex-col gap-4 rounded-lg border border-border bg-panel p-5"
+      className="on-navy flex flex-col gap-4 rounded-2xl bg-navy p-5"
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-lg font-semibold text-text">{name}</h2>
@@ -70,6 +70,7 @@ export function PatientBanner({
             years !== null ? `${years}y` : null,
             sex,
             `dependant ${dependantCode}`,
+            file.data ? `file ${file.data.account_no}` : null,
             medicalAid,
           ]
             .filter(Boolean)
@@ -117,15 +118,15 @@ function AllergiesList({
           {allergies.map((a) => (
             <li
               key={a.id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs"
+              className="inline-flex items-center gap-1.5 rounded-full border border-warn bg-warn/15 px-2.5 py-1 text-xs"
             >
               {a.severity === 'severe' && (
                 <AlertTriangle
                   aria-hidden="true"
-                  className="size-3 text-danger"
+                  className="size-3 text-warn-text"
                 />
               )}
-              <span className="text-text">{a.substance}</span>
+              <span className="font-medium text-warn-text">{a.substance}</span>
               <span className={SEVERITY_CLASS[a.severity]}>
                 {SEVERITY_LABELS[a.severity]}
               </span>

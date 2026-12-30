@@ -36,7 +36,11 @@ test.describe('printable statement', () => {
       () => getComputedStyle(document.body).backgroundColor,
     )
     expect(bg).toBe('rgb(255, 255, 255)')
+    // Scoped to <main>: the sidebar also has a "Practice A" (the practice
+    // switcher) and, being merely display:none under .no-print rather than
+    // removed, still answers getComputedStyle queries.
     const color = await page
+      .getByRole('main')
       .getByText('Practice A', { exact: true })
       .first()
       .evaluate((el) => getComputedStyle(el).color)

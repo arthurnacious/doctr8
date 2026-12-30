@@ -6,6 +6,8 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { useTheme } from '#/lib/theme'
+
 export interface MarkTooltip<T> {
   key: T
   rect: DOMRect
@@ -32,16 +34,24 @@ export function ChartTooltip({
   containerRef: React.RefObject<HTMLDivElement | null>
   children: ReactNode
 }) {
+  const theme = useTheme()
   if (!hover) return null
   const container = containerRef.current?.getBoundingClientRect()
   if (!container) return null
   const left = hover.rect.left - container.left + hover.rect.width / 2
   const top = hover.rect.top - container.top
 
+  // A small navy card in light mode; in dark, a --surface card with a
+  // teal edge (navy itself would nearly vanish against a dark page).
+  const themeClass =
+    theme === 'light'
+      ? 'on-navy bg-navy'
+      : 'border border-teal-soft/40 bg-surface'
+
   return (
     <div
       role="tooltip"
-      className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-[calc(100%+8px)] rounded-md border border-border bg-panel px-2.5 py-1.5 text-xs whitespace-nowrap text-text shadow-lg"
+      className={`pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-[calc(100%+8px)] rounded-md px-2.5 py-1.5 text-xs whitespace-nowrap text-text shadow-lg ${themeClass}`}
       style={{ left, top }}
     >
       {children}

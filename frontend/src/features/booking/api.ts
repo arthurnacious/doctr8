@@ -28,7 +28,13 @@ export const bookingKeys = {
   workingHours: (providerId: string, locationId?: string) =>
     ['booking', 'working-hours', providerId, locationId ?? null] as const,
   exceptions: (from: string, to: string, providerId?: string) =>
-    ['booking', 'working-hour-exceptions', from, to, providerId ?? null] as const,
+    [
+      'booking',
+      'working-hour-exceptions',
+      from,
+      to,
+      providerId ?? null,
+    ] as const,
   appointments: (filter: AppointmentFilter) =>
     ['booking', 'appointments', filter] as const,
   freeSlots: (filter: FreeSlotsFilter) =>
@@ -36,7 +42,13 @@ export const bookingKeys = {
   reminderSettings: ['booking', 'reminder-settings'] as const,
   waitingList: ['booking', 'waiting-list'] as const,
   waitingListMatches: (practitionerId: string, appointmentTypeId?: string) =>
-    ['booking', 'waiting-list', 'matches', practitionerId, appointmentTypeId ?? null] as const,
+    [
+      'booking',
+      'waiting-list',
+      'matches',
+      practitionerId,
+      appointmentTypeId ?? null,
+    ] as const,
 }
 
 // -----------------------------------------------------------------------------
@@ -64,7 +76,10 @@ export function useCreateAppointmentType() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: AppointmentTypeInput) =>
-      api<AppointmentType>('/appointment-types', { method: 'POST', json: input }),
+      api<AppointmentType>('/appointment-types', {
+        method: 'POST',
+        json: input,
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['booking', 'appointment-types'] })
     },
@@ -74,7 +89,9 @@ export function useCreateAppointmentType() {
 export function useUpdateAppointmentType(id: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (changes: Partial<AppointmentTypeInput & { is_active: boolean }>) =>
+    mutationFn: (
+      changes: Partial<AppointmentTypeInput & { is_active: boolean }>,
+    ) =>
       api<AppointmentType>(`/appointment-types/${id}`, {
         method: 'PUT',
         json: changes,
@@ -276,17 +293,20 @@ export interface AppointmentFilter {
 
 function appointmentQuery(filter: object): string {
   const qs = new URLSearchParams()
-  for (const [k, v] of Object.entries(filter as Record<string, string | undefined>)) {
+  for (const [k, v] of Object.entries(
+    filter as Record<string, string | undefined>,
+  )) {
     if (v) qs.set(k, v)
   }
   return qs.toString()
 }
 
-export function useAppointments(filter: AppointmentFilter) {
+export function useAppointments(filter: AppointmentFilter, enabled = true) {
   return useQuery({
     queryKey: bookingKeys.appointments(filter),
     queryFn: () =>
       api<Array<Appointment>>(`/appointments?${appointmentQuery(filter)}`),
+    enabled,
   })
 }
 
@@ -302,7 +322,9 @@ export function useFreeSlots(filter: FreeSlotsFilter, enabled = true) {
   return useQuery({
     queryKey: bookingKeys.freeSlots(filter),
     queryFn: () =>
-      api<Array<FreeSlot>>(`/appointments/free-slots?${appointmentQuery(filter)}`),
+      api<Array<FreeSlot>>(
+        `/appointments/free-slots?${appointmentQuery(filter)}`,
+      ),
     enabled:
       enabled &&
       Boolean(filter.practitioner_id) &&
@@ -350,7 +372,10 @@ export function useWalkIn() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: WalkInInput) =>
-      api<Appointment>('/appointments/walk-in', { method: 'POST', json: input }),
+      api<Appointment>('/appointments/walk-in', {
+        method: 'POST',
+        json: input,
+      }),
     onSuccess: () => invalidateDiary(qc),
   })
 }
@@ -401,8 +426,12 @@ export function useCreateReminderSetting() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: { channel: ReminderChannel; lead_minutes: number }) =>
-      api<ReminderSetting>('/reminder-settings', { method: 'POST', json: input }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
+      api<ReminderSetting>('/reminder-settings', {
+        method: 'POST',
+        json: input,
+      }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
   })
 }
 
@@ -414,15 +443,18 @@ export function useSetReminderSettingActive(id: string) {
         method: 'PUT',
         json: { is_active },
       }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
   })
 }
 
 export function useDeleteReminderSetting() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/reminder-settings/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
+    mutationFn: (id: string) =>
+      api<void>(`/reminder-settings/${id}`, { method: 'DELETE' }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: bookingKeys.reminderSettings }),
   })
 }
 
@@ -439,7 +471,10 @@ export function useWaitingList() {
 
 /** Entries wanting an earlier slot with this practitioner (and this
  * appointment type, when given) — what a cancellation just freed up. */
-export function useWaitingListMatches(practitionerId: string, appointmentTypeId?: string) {
+export function useWaitingListMatches(
+  practitionerId: string,
+  appointmentTypeId?: string,
+) {
   const qs = new URLSearchParams({ practitioner_id: practitionerId })
   if (appointmentTypeId) qs.set('appointment_type_id', appointmentTypeId)
   return useQuery({
@@ -461,14 +496,17 @@ export function useAddToWaitingList() {
   return useMutation({
     mutationFn: (input: WaitingListEntryInput) =>
       api<WaitingListEntry>('/waiting-list', { method: 'POST', json: input }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['booking', 'waiting-list'] }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ['booking', 'waiting-list'] }),
   })
 }
 
 export function useRemoveFromWaitingList() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/waiting-list/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['booking', 'waiting-list'] }),
+    mutationFn: (id: string) =>
+      api<void>(`/waiting-list/${id}`, { method: 'DELETE' }),
+    onSuccess: () =>
+      void qc.invalidateQueries({ queryKey: ['booking', 'waiting-list'] }),
   })
 }

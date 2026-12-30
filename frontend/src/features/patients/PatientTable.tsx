@@ -22,7 +22,7 @@ export function PatientTable({ rows, onOpen, caption, powerModeOn }: Props) {
   >(rows, onOpen, powerModeOn)
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="overflow-x-auto rounded-2xl border border-border">
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-panel text-xs font-semibold text-muted">
@@ -60,7 +60,7 @@ export function PatientTable({ rows, onOpen, caption, powerModeOn }: Props) {
               onFocus={() => setActive(i)}
               onClick={() => onOpen(r)}
               aria-label={`Open file ${r.account_no} for ${listName(r)}`}
-              className="h-12 cursor-pointer border-t border-border bg-page text-text transition-colors hover:bg-card focus-visible:bg-card focus-visible:shadow-[inset_0_0_0_2px_var(--color-focus)] focus-visible:outline-none"
+              className={`h-12 cursor-pointer border-t border-border bg-page text-text transition-colors hover:bg-card focus-visible:outline-none ${i === current ? 'glow-active relative z-10 bg-card' : ''}`}
             >
               <td className="px-4 font-semibold tabular-nums">
                 {r.account_no}
@@ -68,13 +68,15 @@ export function PatientTable({ rows, onOpen, caption, powerModeOn }: Props) {
               <td className="px-4">
                 <span className="font-medium">{listName(r)}</span>
                 {r.status === 'inactive' && (
-                  <span className="ml-2 rounded border border-border-strong px-1.5 py-0.5 text-xs text-muted">
+                  <span className="ml-2 rounded-full border border-border-strong px-1.5 py-0.5 text-xs text-muted">
                     Inactive
                   </span>
                 )}
               </td>
-              <td className="px-4 tabular-nums text-muted">
-                {r.dependant_code}
+              <td className="px-4 tabular-nums">
+                <span className="rounded-full bg-mint px-2 py-0.5 text-xs font-medium text-navy-text">
+                  {r.dependant_code}
+                </span>
               </td>
               <td className="hidden px-4 tabular-nums text-muted sm:table-cell">
                 {formatDate(r.date_of_birth)}

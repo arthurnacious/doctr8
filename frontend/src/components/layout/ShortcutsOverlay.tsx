@@ -51,13 +51,13 @@ export function ShortcutsOverlay({ powerModeOn }: { powerModeOn: boolean }) {
         aria-label="Close shortcuts"
         tabIndex={-1}
         onClick={closeShortcutsOverlay}
-        className="absolute inset-0 bg-page/80"
+        className="dialog-backdrop absolute inset-0"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Keyboard shortcuts"
-        className="relative flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border-strong bg-panel"
+        className="dialog-panel relative flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border-strong bg-panel"
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold text-text">

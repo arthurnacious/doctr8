@@ -53,7 +53,7 @@ export function DiaryGrid({
   const height = gridHeight()
 
   return (
-    <div className="flex overflow-x-auto rounded-lg border border-border bg-card">
+    <div className="flex overflow-x-auto rounded-2xl border border-border bg-card">
       <div className="sticky left-0 z-10 w-14 shrink-0 border-r border-border bg-card">
         <div className="h-10 border-b border-border" />
         <div className="relative" style={{ height }}>

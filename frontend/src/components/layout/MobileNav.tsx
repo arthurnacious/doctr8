@@ -79,14 +79,14 @@ export function MobileNav({
         aria-label="Close menu"
         tabIndex={-1}
         onClick={onClose}
-        className={`absolute inset-0 bg-page/80 transition-opacity duration-300 ${entered ? 'opacity-100' : 'opacity-0'}`}
+        className={`dialog-backdrop absolute inset-0 transition-opacity duration-300 ${entered ? 'opacity-100' : 'opacity-0'}`}
       />
       <div
         id="mobile-nav"
         role="dialog"
         aria-modal="true"
         aria-label="Navigation"
-        className={`absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-border bg-panel transition-transform duration-300 ${entered ? `translate-x-0 ${SPRING_IN}` : `-translate-x-full ${EASE_OUT}`}`}
+        className={`on-navy absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-sidebar transition-transform duration-300 ${entered ? `translate-x-0 ${SPRING_IN}` : `-translate-x-full ${EASE_OUT}`}`}
       >
         <div className="absolute right-2 top-2">
           <IconButton ref={closeRef} label="Close menu" onClick={onClose}>
