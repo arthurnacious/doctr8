@@ -46,6 +46,9 @@ use crate::{
 #[derive(Clone, FromRef)]
 pub struct AppState {
     pub config: Arc<Config>,
+    /// Shared with every service below; also used directly by `/ready`'s
+    /// database and migration checks.
+    pub pool: PgPool,
     pub jwt: JwtKeys,
     pub auth: AuthService,
     pub tenants: TenantsService,
@@ -93,8 +96,9 @@ impl AppState {
 
     pub fn with_events(pool: PgPool, config: Config, events: EventBus) -> Self {
         let config = Arc::new(config);
-        let jwt = JwtKeys::new(
+        let jwt = JwtKeys::with_previous(
             config.jwt_secret.as_bytes(),
+            config.jwt_secret_previous.as_deref().map(str::as_bytes),
             &config.jwt_issuer,
             config.access_token_ttl_secs,
         );
@@ -135,10 +139,15 @@ impl AppState {
             diagnoses: DiagnosesService::new(pool.clone()),
             prescriptions: PrescriptionsService::new(pool.clone()),
             letters: LettersService::new(pool.clone()),
-            documents: DocumentsService::new(pool, events.clone(), ObjectStore::new(&config.s3)),
+            documents: DocumentsService::new(
+                pool.clone(),
+                events.clone(),
+                ObjectStore::new(&config.s3),
+            ),
             events,
             jwt,
             config,
+            pool,
         }
     }
 }

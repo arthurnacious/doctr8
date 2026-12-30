@@ -1116,3 +1116,82 @@ test failure from its count badge) created a new substring collision —
 `getByLabel('Claim')` without `{ exact: true }` in `invoices.spec.ts`
 then matched both the sidebar link and an unrelated `<select>` on the
 page. Fixed by adding `{ exact: true }` to that test's two locators.
+
+## 2026-12-31 — Deployment, Stage 1: containers
+
+**Decision:** production Dockerfiles for both apps
+(`backend/Dockerfile`, `frontend/Dockerfile`), a second, separate
+compose file for a production-like local stack
+(`docker-compose.prod.yml`, built images + Postgres 16 + MinIO — the
+existing root `docker-compose.yml` stays as-is, a MinIO-only
+convenience for `cargo run`/`vite dev` local development), and
+`/health`/`/ready` endpoints (`backend/src/common/health.rs`).
+`/health` is a bare liveness check (no dependency checks, so a slow
+database never gets a healthy process killed); `/ready` checks the
+database is reachable and that every embedded migration has actually
+been applied, by comparing `sqlx::migrate!`'s own compiled-in migration
+count against `_sqlx_migrations`.
+
+**Why `pool: PgPool` was added to `AppState`:** every other service
+already holds its own `PgPool` clone privately; `/ready` needed one
+too, and adding a field is far less churn than threading a new
+narrowly-scoped service through the router for two queries.
+
+**Found by actually running the built images, not by inspection** (both
+would have shipped broken otherwise):
+
+1. `/ready`'s query against `_sqlx_migrations` failed with "permission
+   denied for table _sqlx_migrations" under `doctr8_app`. sqlx creates
+   that table itself, outside of any migration file, so it was never
+   covered by migration 0001's per-table grants. Fixed with a new
+   migration (`0029_grant_migrations_table_select.sql`,
+   `GRANT SELECT ... TO doctr8_app`) rather than editing migration
+   0001, since migrations already applied to any existing database
+   (including this repo's own dev/test databases) must stay
+   append-only.
+2. The frontend image failed at startup with `Could not resolve entry
+   for router entry: router in /app/src` when the runtime stage copied
+   only `dist/`, `vite.config.ts`, `tsconfig.json` and `package.json`.
+   The TanStack Start Vite plugin resolves its route entry from the
+   source tree at config-load time, even under `vite preview` — so the
+   runtime image copies the whole build directory (`COPY --from=builder
+   --chown=doctr8:doctr8 /app ./`), not just the built output. This
+   also means the frontend's runtime image is large (~520MB: full
+   `node_modules`, including dev dependencies, since `vite preview`
+   itself needs `vite` and its plugins at runtime) — a real tradeoff
+   against the backend's ~126MB image, not pursued further here since
+   trimming it would mean either reclassifying `vite`/its plugins as
+   production `dependencies` (confusing) or moving off `vite preview`
+   to a dedicated Node SSR adapter output, which is a bigger change
+   than this stage calls for.
+3. The frontend's non-root user needed **write**, not just read,
+   access under `node_modules/.vite-temp/`: `vite preview` bundles
+   `vite.config.ts` into a temp file there on every start. Fixed with
+   `COPY --chown=doctr8:doctr8` rather than a later `chown -R` layer
+   (which would double the layer's size).
+
+**Verified locally, end to end:** built both images, brought up
+Postgres + the one-shot `migrate` service + `backend` + `frontend`
+with `docker-compose.prod.yml` (via rootless Podman, since this
+sandbox has no usable Docker daemon — `docker compose` itself is
+unaffected, it's Dockerfile-portable), confirmed `/health` and `/ready`
+both pass, and — through the frontend's own proxy, exactly as a real
+browser would — registered a user and logged in against the real
+database and got back a real access token. **Not verified: MinIO.**
+`quay.io` pulls are blocked from this sandbox (`unauthorized`, for
+every tag tried, including `:latest` — a sandbox network-policy limit,
+not an image problem: this is the same image the existing root
+`docker-compose.yml` already depends on). Document upload/download
+code wasn't exercised as a result; the bucket is created lazily on
+first use (`backend/src/common/storage.rs`), so the backend still
+starts and serves everything else normally without MinIO reachable.
+Confirm the MinIO path once this runs somewhere with normal internet
+access (plain CI, or your own machine).
+
+**Alternative considered for the migrate step:** an `ENTRYPOINT` script
+on the backend image that runs migrations before serving. Rejected: a
+separate one-shot `migrate` compose service (and, in Stage 4, a
+separate pipeline step) keeps "migrate" and "serve" as distinct,
+independently-retriable operations, which also matches how ECS task
+definitions commonly separate a run-once migration task from the
+long-running service.

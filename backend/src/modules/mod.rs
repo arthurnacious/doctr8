@@ -6,13 +6,13 @@ pub mod coding;
 pub mod people;
 pub mod reporting;
 
-use axum::{Router, routing::get};
+use axum::Router;
 
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/health", get(|| async { "ok" }))
+        .merge(crate::common::health::router())
         .merge(access::router())
         .merge(people::router())
         .merge(coding::router())

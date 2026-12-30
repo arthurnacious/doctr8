@@ -1,0 +1,97 @@
+# Production-like local stack: built images (not `cargo run`/`vite dev`),
+# PostgreSQL 16 and MinIO standing in for RDS and S3. For day-to-day
+# development use the root docker-compose.yml (MinIO only) instead.
+#
+# Usage:
+#   cp .env.prod.example .env.prod   # fill in the generated secrets
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up --build
+#
+# Real staging/production use managed Postgres (RDS) and S3 (Stage 3's
+# Terraform), and get secrets from AWS Secrets Manager (Stage 2), not this
+# file — it exists for testing the images and the configuration contract
+# locally before they ever reach AWS.
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: doctr8
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+    volumes:
+      - postgres-prod-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2024-11-07T00-52-20Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env.prod}
+    volumes:
+      - minio-prod-data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # One-shot: applies migrations as the schema owner, then exits. The
+  # backend service waits for this to succeed before it starts.
+  migrate:
+    build:
+      context: ./backend
+    environment:
+      MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/doctr8
+    entrypoint: ['/usr/local/bin/doctr8-api']
+    command: ['migrate']
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/doctr8
+      # The API itself never logs in as postgres; it connects with that
+      # login and immediately SET ROLE doctr8_app (NOSUPERUSER,
+      # NOBYPASSRLS), same as local dev — see backend/.env.example.
+      DATABASE_ROLE: doctr8_app
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.prod}
+      BIND_ADDR: 0.0.0.0:3000
+      # Plain HTTP between containers on a local machine; real staging/
+      # production terminate TLS at the load balancer and set this true
+      # (see docs/CONFIG.md).
+      COOKIE_SECURE: 'false'
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env.prod}
+      RUST_LOG: info,doctr8_api=debug
+    ports:
+      - '${BACKEND_HOST_PORT:-3000}:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    environment:
+      DOCTR8_API_URL: http://backend:3000
+      PORT: '4173'
+    ports:
+      - '4173:4173'
+    depends_on:
+      - backend
+
+volumes:
+  postgres-prod-data:
+  minio-prod-data:

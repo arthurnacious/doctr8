@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-ssr
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+e2e
+.tanstack
+.vinxi
+.output
+.nitro
