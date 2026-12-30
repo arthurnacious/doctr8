@@ -187,7 +187,7 @@ function DashboardContent({ tenantId }: { tenantId: string }) {
 
       {canViewDiary && (
         <>
-          <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_0.9fr_0.85fr_0.85fr_0.85fr]">
             <BookCard />
             {next ? (
               <NextAppointmentCard appointment={next} nowIso={nowIso} />
@@ -196,15 +196,15 @@ function DashboardContent({ tenantId }: { tenantId: string }) {
                 Nobody else is waiting to be seen today.
               </div>
             )}
-          </div>
 
-          <StatTiles
-            todaySeen={seenCount(todayList)}
-            todayTotal={todayList.length}
-            yesterdaySeen={seenCount(yesterdayAppointments.data ?? [])}
-            monthVisits={seenCount(monthAppointments.data ?? [])}
-            monthCollectedCents={monthKpis.data?.collected_cents.current}
-          />
+            <StatTiles
+              todaySeen={seenCount(todayList)}
+              todayTotal={todayList.length}
+              yesterdaySeen={seenCount(yesterdayAppointments.data ?? [])}
+              monthVisits={seenCount(monthAppointments.data ?? [])}
+              monthCollectedCents={monthKpis.data?.collected_cents.current}
+            />
+          </div>
 
           <AppointmentsTimeline
             dateKey={viewDate}

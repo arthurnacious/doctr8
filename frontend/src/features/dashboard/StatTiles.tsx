@@ -1,4 +1,10 @@
-/** Three huge-number glance tiles: today, yesterday, this month. */
+/**
+ * Three huge-number glance tiles: today, yesterday, this month.
+ * Renders as a fragment (no grid of its own) so its three tiles flow as
+ * direct items of the dashboard's single top-row grid, alongside the
+ * book-a-patient and next-appointment cards.
+ */
+import { Fragment } from 'react'
 import { useCountUp } from '#/lib/hooks/useCountUp'
 import { compactRand } from '../reports/format'
 
@@ -56,7 +62,7 @@ export function StatTiles({
   monthCollectedCents: number | undefined
 }) {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <Fragment>
       <Tile
         tone="navy"
         label="Today"
@@ -80,6 +86,6 @@ export function StatTiles({
             : undefined
         }
       />
-    </div>
+    </Fragment>
   )
 }
