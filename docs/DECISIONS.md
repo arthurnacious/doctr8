@@ -799,3 +799,39 @@ rule, and Tailwind v4's radius scale is itself just CSS variables —
 redeclaring three of them gives every existing card/panel/dialog the new
 radius for free, correctly and consistently, without a 290-site sweep
 that Stage 6 doesn't have room for.
+
+## 2026-12-30 — `.on-navy` overrides shared tokens, not a per-component variant
+
+**Decision:** the sidebar/auth-panel "on navy" treatment is one CSS
+class (`.on-navy`) that locally overrides `--color-text`, `--color-
+muted`, `--color-subtle`, `--color-card`, `--color-raised`, `--color-
+border`, `--color-border-strong`, `--color-focus`, `--color-surface`
+and `--color-navy-text` (plus the existing `--logo-d`/`--logo-8`) —
+not a prop or variant added to `IconButton`, `PracticeSwitcher`, `Kbd`,
+`ThemeToggle`, etc.
+
+**Why:** those components are already written against the shared
+tokens, not hardcoded colours, so overriding the tokens an ancestor
+provides is enough to make all of them read correctly on a navy
+surface with zero component changes. The alternative (an `onNavy` prop
+threaded through every shared component actually used inside the
+sidebar) would touch far more files for the same visual result.
+`--color-surface`/`--color-navy-text` are forced to the brand spec's
+literal light-pill-with-navy-text values (not the normal theme-
+dependent ones) because the active nav pill must look the same "in
+both modes" even though the app theme's normal surface/navy-text
+tokens do change between light and dark — using the un-forced values
+would make the active pill nearly invisible against navy in dark mode.
+
+## 2026-12-30 — No notification bell yet
+
+**Decision:** Stage 3's top bar does not include the mockup's
+notification bell with an unread dot.
+
+**Why:** there's no notifications backend at all yet (nothing produces
+an "unread" count, and the WS event bus has no consumer — see the
+frontend README's own "Nothing listens to events yet" note). Rendering
+a bell with a fabricated unread indicator would be fake data; rendering
+one with no indicator and no destination is dead UI. Left out rather
+than stubbed, since there's no real interface to stub it behind yet —
+add it when a real notifications source exists.

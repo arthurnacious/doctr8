@@ -40,6 +40,10 @@
   --navy: #2a4068;
   --navy-text: #f1f4f6;
   --on-navy: #ffffff;
+  --on-navy-muted: #d4dce6; /* derived: inactive sidebar nav/labels on navy */
+  /* A step darker than --card, so the sidebar and the auth split panel
+     still read as their own panel against an equally-dark page. */
+  --sidebar: #132036;
 
   /* 10%: teal — live/active only */
   --teal: #5fb3b5;
@@ -114,6 +118,8 @@
   --navy: #243858;
   --navy-text: #243858;
   --on-navy: #ffffff;
+  --on-navy-muted: #d4dce6;
+  --sidebar: #243858;
 
   --teal: #4fa3a5;
   --teal-soft: #7cc4c4;
@@ -136,11 +142,39 @@
   --logo-8: #4fa3a5;
 }
 
-/* Anywhere on a navy surface (the sidebar, the auth split panel), the mark
-   reads as it does in dark mode, whatever the app theme is. */
+/*
+ * Anywhere on a navy surface (the sidebar, the auth split panel): the
+ * mark reads as it does in dark mode, and every token-based component
+ * nested inside (IconButton, PracticeSwitcher, Kbd, ThemeToggle, …)
+ * gets legible colours automatically, because they're all already
+ * written against `--color-text`/`--color-muted`/`--color-card`/etc.,
+ * not hardcoded light/dark values — overriding those four tokens here
+ * is enough, with no per-component on-navy variant needed. Also forces
+ * the active-nav pill (`--color-surface`/`--color-navy-text`) to the
+ * literal light-pill-with-navy-text the brand spec asks for "in both
+ * modes", since the normal theme-dependent values would make the pill
+ * nearly invisible against navy in dark mode.
+ */
 .on-navy {
   --logo-d: #f1f4f6;
   --logo-8: #7cc4c4;
+  --color-text: var(--on-navy);
+  --color-muted: var(--on-navy-muted);
+  --color-subtle: var(--on-navy-muted);
+  --color-card: rgba(255, 255, 255, 0.08);
+  --color-raised: rgba(255, 255, 255, 0.14);
+  --color-border: rgba(255, 255, 255, 0.14);
+  --color-border-strong: rgba(255, 255, 255, 0.22);
+  --color-focus: #7cc4c4;
+  --color-surface: #f1f4f6;
+  --color-navy-text: #243858;
+}
+.on-navy .glow-active {
+  /* Shadows don't read against a dark surface in any app theme — always
+     use the "soft light" treatment, not the drop-shadow one. */
+  box-shadow:
+    0 0 0 1px rgba(124, 196, 196, 0.9),
+    0 0 24px -4px rgba(95, 179, 181, 0.55);
 }
 
 /* Expose the tokens to Tailwind: bg-page, bg-card, bg-surface, bg-mint,
@@ -172,6 +206,8 @@
   --color-navy: var(--navy);
   --color-navy-text: var(--navy-text);
   --color-on-navy: var(--on-navy);
+  --color-on-navy-muted: var(--on-navy-muted);
+  --color-sidebar: var(--sidebar);
 
   --color-teal: var(--teal);
   --color-teal-soft: var(--teal-soft);
