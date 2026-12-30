@@ -6,6 +6,21 @@
 
 j() { jq -r "$1" <<<"$BODY"; }
 
+# Booking dates are always relative to "today" so this suite stays green no
+# matter when it runs. MON is the next real Monday; $DOC's only remaining
+# working-hours shift at $LOC ends up Monday 13:00-17:00 SAST (11:00-15:00 UTC).
+MON=$(date -u -d 'next monday' +%F)
+TUE=$(date -u -d "$MON +1 day" +%F)
+WK2MON=$(date -u -d "$MON +7 days" +%F)
+WK2TUE=$(date -u -d "$MON +8 days" +%F)
+D_LEAVE=$(date -u -d "$MON -4 days" +%F)
+D_HOLIDAY=$(date -u -d "$MON -3 days" +%F)
+D_HALFDAY=$(date -u -d "$MON -2 days" +%F)
+EXFROM=$(date -u -d "$MON -10 days" +%F)
+EXTO=$(date -u -d "$MON -1 day" +%F)
+ISOFROM=$(date -u -d "$MON -30 days" +%F)
+ISOTO=$(date -u -d "$MON +30 days" +%F)
+
 echo "== setup"
 req POST /users "" '{"email":"owner@booking.co.za","full_name":"Dr Owner","password":"a very good password"}'
 req POST /auth/login "" '{"email":"owner@booking.co.za","password":"a very good password"}' "$J/owner"
@@ -101,29 +116,29 @@ req GET /providers/$DOC/working-hours "$T"
 check "one shift left" 1 "$(jq length <<<"$BODY")"
 
 echo "== working hour exceptions"
-req POST /locations/$LOC/working-hour-exceptions "$T" '{"date":"2026-12-25","kind":"public_holiday"}'
+req POST /locations/$LOC/working-hour-exceptions "$T" "{\"date\":\"$D_HOLIDAY\",\"kind\":\"public_holiday\"}"
 check "location-wide holiday recorded" 201 $CODE
 EX1=$(j .id)
 check "applies to no one in particular" null "$(j .provider_id)"
 
-req POST /locations/$LOC/working-hour-exceptions "$T" "{\"provider_id\":\"$DOC\",\"date\":\"2026-12-24\",\"kind\":\"leave\"}"
+req POST /locations/$LOC/working-hour-exceptions "$T" "{\"provider_id\":\"$DOC\",\"date\":\"$D_LEAVE\",\"kind\":\"leave\"}"
 check "a day of leave recorded" 201 $CODE
 
-req POST /locations/$LOC/working-hour-exceptions "$T" "{\"provider_id\":\"$DOC\",\"date\":\"2026-12-26\",\"kind\":\"half_day\"}"
+req POST /locations/$LOC/working-hour-exceptions "$T" "{\"provider_id\":\"$DOC\",\"date\":\"$D_HALFDAY\",\"kind\":\"half_day\"}"
 check "half_day without hours -> 422" 422 $CODE
-req POST /locations/$LOC/working-hour-exceptions "$T" "{\"provider_id\":\"$DOC\",\"date\":\"2026-12-26\",\"kind\":\"half_day\",\"starts_at\":\"08:00:00\",\"ends_at\":\"12:00:00\"}"
+req POST /locations/$LOC/working-hour-exceptions "$T" "{\"provider_id\":\"$DOC\",\"date\":\"$D_HALFDAY\",\"kind\":\"half_day\",\"starts_at\":\"08:00:00\",\"ends_at\":\"12:00:00\"}"
 check "half_day with hours succeeds" 201 $CODE
-req POST /locations/$LOC/working-hour-exceptions "$T" '{"date":"2026-12-25","kind":"leave","starts_at":"08:00:00","ends_at":"12:00:00"}'
+req POST /locations/$LOC/working-hour-exceptions "$T" "{\"date\":\"$D_HOLIDAY\",\"kind\":\"leave\",\"starts_at\":\"08:00:00\",\"ends_at\":\"12:00:00\"}"
 check "leave must not carry hours -> 422" 422 $CODE
 
-req GET "/working-hour-exceptions?from=2026-12-01&to=2026-12-31" "$T"
-check "three exceptions in December" 3 "$(jq length <<<"$BODY")"
-req GET "/working-hour-exceptions?from=2026-12-01&to=2026-12-31&provider_id=$DOC" "$T"
+req GET "/working-hour-exceptions?from=$EXFROM&to=$EXTO" "$T"
+check "three exceptions in the test window" 3 "$(jq length <<<"$BODY")"
+req GET "/working-hour-exceptions?from=$EXFROM&to=$EXTO&provider_id=$DOC" "$T"
 check "filtering by provider includes the location-wide one too" 3 "$(jq length <<<"$BODY")"
 
 req DELETE /working-hour-exceptions/$EX1 "$T"
 check "exception removed" 204 $CODE
-req GET "/working-hour-exceptions?from=2026-12-01&to=2026-12-31" "$T"
+req GET "/working-hour-exceptions?from=$EXFROM&to=$EXTO" "$T"
 check "back to two" 2 "$(jq length <<<"$BODY")"
 
 echo "== audit log"
@@ -178,54 +193,55 @@ req PUT /members/$MUSER/roles "$T" "{\"role_ids\":[\"$MROLE\"]}"
 req POST /auth/login "" "{\"email\":\"manager@booking.co.za\",\"password\":\"another good password\",\"tenant_id\":\"$P\"}" "$J/manager"; MG=$(j .access_token)
 
 echo "== free slots"
-# $DOC's only remaining shift at $LOC is Monday 13:00-17:00 SAST (11:00-15:00 UTC); 2026-12-28 is a clean Monday.
-req GET "/appointments/free-slots?practitioner_id=$DOC&appointment_type_id=$AT2&from=2026-12-28&to=2026-12-28" "$T"
+# $MON is the next Monday from today; $DOC's only remaining shift at $LOC is
+# Monday 13:00-17:00 SAST (11:00-15:00 UTC).
+req GET "/appointments/free-slots?practitioner_id=$DOC&appointment_type_id=$AT2&from=$MON&to=$MON" "$T"
 check "free slots fetched" 200 $CODE
 check "eight half-hour slots in the 13:00-17:00 SAST shift" 8 "$(jq length <<<"$BODY")"
-check "first slot converted from SAST to UTC" "2026-12-28T11:00:00Z" "$(j '.[0].starts_at')"
+check "first slot converted from SAST to UTC" "${MON}T11:00:00Z" "$(j '.[0].starts_at')"
 check "slots carry the shift's location" "$LOC" "$(j '.[0].location_id')"
 
 echo "== booking"
-req POST /appointments "$BK" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"room_id\":\"$ROOM2\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2026-12-28T11:00:00Z\",\"ends_at\":\"2026-12-28T11:30:00Z\"}"
+req POST /appointments "$BK" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"room_id\":\"$ROOM2\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${MON}T11:00:00Z\",\"ends_at\":\"${MON}T11:30:00Z\"}"
 check "booking created" 201 $CODE
 APT=$(j .id)
 check "status starts booked" booked "$(j .status)"
 check "patient name shown" "Lefifi" "$(j .patient_last_name)"
 check "appointment type colour shown" "#3ee26c" "$(j .appointment_type_color)"
 
-req GET "/appointments/free-slots?practitioner_id=$DOC&appointment_type_id=$AT2&from=2026-12-28&to=2026-12-28" "$T"
+req GET "/appointments/free-slots?practitioner_id=$DOC&appointment_type_id=$AT2&from=$MON&to=$MON" "$T"
 check "the booked slot disappears from free slots" 7 "$(jq length <<<"$BODY")"
 
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2027-01-05T09:00:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${WK2TUE}T09:00:00Z\"}"
 check "ends_at defaults from the appointment type's duration" 201 $CODE
-check "30 minutes later" "2027-01-05T09:30:00Z" "$(j .ends_at)"
+check "30 minutes later" "${WK2TUE}T09:30:00Z" "$(j .ends_at)"
 
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2027-01-05T10:00:00Z\",\"ends_at\":\"2027-01-05T09:00:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${WK2TUE}T10:00:00Z\",\"ends_at\":\"${WK2TUE}T09:00:00Z\"}"
 check "ends_at before starts_at -> 422" 422 $CODE
 
-req POST /appointments "$T" "{\"patient_id\":\"$($PSQL -tAc 'SELECT gen_random_uuid()')\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2027-01-05T11:00:00Z\",\"ends_at\":\"2027-01-05T11:30:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$($PSQL -tAc 'SELECT gen_random_uuid()')\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${WK2TUE}T11:00:00Z\",\"ends_at\":\"${WK2TUE}T11:30:00Z\"}"
 check "unknown patient -> 404" 404 $CODE
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$EXT\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2027-01-05T11:00:00Z\",\"ends_at\":\"2027-01-05T11:30:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$EXT\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${WK2TUE}T11:00:00Z\",\"ends_at\":\"${WK2TUE}T11:30:00Z\"}"
 check "external (non-practice) provider can't be booked -> 422" 422 $CODE
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT\",\"starts_at\":\"2027-01-05T12:00:00Z\",\"ends_at\":\"2027-01-05T12:30:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT\",\"starts_at\":\"${WK2TUE}T12:00:00Z\",\"ends_at\":\"${WK2TUE}T12:30:00Z\"}"
 check "booking an inactive appointment type -> 422" 422 $CODE
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"room_id\":\"$ROOM\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2027-01-05T13:00:00Z\",\"ends_at\":\"2027-01-05T13:30:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"room_id\":\"$ROOM\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${WK2TUE}T13:00:00Z\",\"ends_at\":\"${WK2TUE}T13:30:00Z\"}"
 check "booking into an inactive room -> 422" 422 $CODE
-req POST /appointments "$V" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2027-01-05T14:00:00Z\",\"ends_at\":\"2027-01-05T14:30:00Z\"}"
+req POST /appointments "$V" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${WK2TUE}T14:00:00Z\",\"ends_at\":\"${WK2TUE}T14:30:00Z\"}"
 check "viewer without appointments.book can't book -> 403" 403 $CODE
 
 echo "== double booking: the database, not just the service"
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2026-12-28T11:15:00Z\",\"ends_at\":\"2026-12-28T11:45:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${MON}T11:15:00Z\",\"ends_at\":\"${MON}T11:45:00Z\"}"
 check "overlapping practitioner booking -> 409" 409 $CODE
 contains "explains the practitioner conflict" "already has an appointment" "$(j .error.message)"
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"room_id\":\"$ROOM2\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2026-12-28T11:10:00Z\",\"ends_at\":\"2026-12-28T11:20:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"room_id\":\"$ROOM2\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${MON}T11:10:00Z\",\"ends_at\":\"${MON}T11:20:00Z\"}"
 check "overlapping room booking, different practitioner -> 409" 409 $CODE
 contains "explains the room conflict" "room is already booked" "$(j .error.message)"
 
 echo "== overbooking"
-req POST /appointments "$BK" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2026-12-28T11:00:00Z\",\"ends_at\":\"2026-12-28T11:30:00Z\",\"overbook\":true}"
+req POST /appointments "$BK" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${MON}T11:00:00Z\",\"ends_at\":\"${MON}T11:30:00Z\",\"overbook\":true}"
 check "booker without appointments.overbook can't overbook -> 403" 403 $CODE
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2026-12-28T11:00:00Z\",\"ends_at\":\"2026-12-28T11:30:00Z\",\"overbook\":true}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${MON}T11:00:00Z\",\"ends_at\":\"${MON}T11:30:00Z\",\"overbook\":true}"
 check "owner with appointments.overbook can overbook" 201 $CODE
 check "overbooked flag set" true "$(j .overbooked)"
 
@@ -236,7 +252,7 @@ WALKIN=$(j .id)
 check "walk-in starts arrived" arrived "$(j .status)"
 
 echo "== listing"
-req GET "/appointments?from=2026-12-28T00:00:00Z&to=2026-12-29T00:00:00Z&practitioner_id=$DOC" "$T"
+req GET "/appointments?from=${MON}T00:00:00Z&to=${TUE}T00:00:00Z&practitioner_id=$DOC" "$T"
 check "list filters by practitioner and date" true "$(jq '[.[].practitioner_id] | all(. == "'"$DOC"'")' <<<"$BODY")"
 
 echo "== status transitions"
@@ -253,16 +269,16 @@ req PUT /appointments/$APT/status "$T" '{"status":"confirmed"}'
 check "a final status can't change again -> 409" 409 $CODE
 
 echo "== reschedule (drag to move or resize)"
-req PUT /appointments/$WALKIN "$T" "{\"starts_at\":\"2026-12-28T12:00:00Z\",\"ends_at\":\"2026-12-28T12:30:00Z\"}"
+req PUT /appointments/$WALKIN "$T" "{\"starts_at\":\"${MON}T12:00:00Z\",\"ends_at\":\"${MON}T12:30:00Z\"}"
 check "time-only reschedule succeeds" 200 $CODE
 check "room stays unset" null "$(j .room_id)"
-req PUT /appointments/$WALKIN "$T" "{\"starts_at\":\"2026-12-28T12:00:00Z\",\"ends_at\":\"2026-12-28T12:30:00Z\",\"room_id\":\"$ROOM2\"}"
+req PUT /appointments/$WALKIN "$T" "{\"starts_at\":\"${MON}T12:00:00Z\",\"ends_at\":\"${MON}T12:30:00Z\",\"room_id\":\"$ROOM2\"}"
 check "room settable on reschedule" "$ROOM2" "$(j .room_id)"
-req PUT /appointments/$WALKIN "$T" "{\"starts_at\":\"2026-12-28T12:00:00Z\",\"ends_at\":\"2026-12-28T12:30:00Z\",\"room_id\":null}"
+req PUT /appointments/$WALKIN "$T" "{\"starts_at\":\"${MON}T12:00:00Z\",\"ends_at\":\"${MON}T12:30:00Z\",\"room_id\":null}"
 check "room explicitly clearable" null "$(j .room_id)"
 
 echo "== booking vs managing others' bookings"
-req POST /appointments "$BK" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2027-01-04T11:00:00Z\",\"ends_at\":\"2027-01-04T11:30:00Z\"}"
+req POST /appointments "$BK" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC2\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${WK2MON}T11:00:00Z\",\"ends_at\":\"${WK2MON}T11:30:00Z\"}"
 check "booker books their own appointment" 201 $CODE
 OWNBK=$(j .id)
 req PUT /appointments/$OWNBK/status "$BK" '{"status":"confirmed"}'
@@ -273,7 +289,7 @@ req PUT /appointments/$OWNBK/status "$MG" '{"status":"arrived"}'
 check "appointments.manage can touch someone else's booking" arrived "$(j .status)"
 
 echo "== clinical wiring: starting and completing a consultation from an appointment"
-req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"2027-01-04T09:00:00Z\",\"ends_at\":\"2027-01-04T09:30:00Z\"}"
+req POST /appointments "$T" "{\"patient_id\":\"$PAT\",\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_type_id\":\"$AT2\",\"starts_at\":\"${WK2MON}T09:00:00Z\",\"ends_at\":\"${WK2MON}T09:30:00Z\"}"
 CONSAPT=$(j .id)
 req PUT /appointments/$CONSAPT/status "$T" '{"status":"arrived"}'
 req POST /patients/$PAT/encounters "$T" "{\"practitioner_id\":\"$DOC\",\"location_id\":\"$LOC\",\"appointment_id\":\"$CONSAPT\"}"
@@ -296,7 +312,7 @@ check "appointment audit details carry ids and enum values only, no free text" 0
                     AND details::text ~* 'Lefifi|Mokoena|Second|postpone'")"
 
 echo "== appointments isolation"
-req GET "/appointments?from=2026-12-01T00:00:00Z&to=2027-02-01T00:00:00Z" "$O"
+req GET "/appointments?from=${ISOFROM}T00:00:00Z&to=${ISOTO}T00:00:00Z" "$O"
 check "other practice sees no appointments" 0 "$(jq length <<<"$BODY")"
 
 echo "== reminder settings"
