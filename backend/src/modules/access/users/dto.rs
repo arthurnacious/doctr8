@@ -16,12 +16,30 @@ pub struct UserResponse {
     /// A personal preference for faster, keyboard-driven navigation. Not a
     /// role: it never changes what the user is permitted to do.
     pub power_mode: bool,
+    /// Light, dark or system (follow the OS setting). Not a role.
+    pub theme_preference: String,
     pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct SetPowerModeRequest {
     pub enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SetThemePreferenceRequest {
+    pub theme: String,
+}
+
+impl SetThemePreferenceRequest {
+    pub fn validate(self) -> AppResult<String> {
+        match self.theme.as_str() {
+            "light" | "dark" | "system" => Ok(self.theme),
+            _ => Err(AppError::validation(
+                "theme must be \"light\", \"dark\" or \"system\"",
+            )),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,6 +137,41 @@ mod tests {
     fn error_never_echoes_password() {
         let msg = register("hunter2").err().unwrap().to_string();
         assert!(!msg.contains("hunter2"));
+    }
+
+    #[test]
+    fn theme_preference_accepts_only_known_values() {
+        assert_eq!(
+            SetThemePreferenceRequest {
+                theme: "light".into()
+            }
+            .validate()
+            .unwrap(),
+            "light"
+        );
+        assert_eq!(
+            SetThemePreferenceRequest {
+                theme: "dark".into()
+            }
+            .validate()
+            .unwrap(),
+            "dark"
+        );
+        assert_eq!(
+            SetThemePreferenceRequest {
+                theme: "system".into()
+            }
+            .validate()
+            .unwrap(),
+            "system"
+        );
+        assert!(
+            SetThemePreferenceRequest {
+                theme: "rainbow".into()
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]

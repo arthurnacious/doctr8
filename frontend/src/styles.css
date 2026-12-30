@@ -1,120 +1,207 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/outfit';
 
 /*
- * Design tokens. Every colour is a CSS variable so themes are one swap.
- * Dark is the default; [data-theme='light'] on <html> switches to light.
- * Flat colours only: no gradients, glows or decorative effects.
+ * Design tokens: "Clinical D8". Every colour is a CSS variable so themes
+ * are one swap; components only ever use tokens, never raw hex.
+ * [data-theme='light'] on <html> switches to light; the bare :root holds
+ * dark (data-theme is always set explicitly before paint — see
+ * lib/theme.ts — so this is never visible as an implicit default).
  *
- * Brand: iris (buttons, links, focus, active nav, the main chart series),
- * periwinkle (secondary series, selected states, soft highlights — fills
- * and backgrounds, not text: it doesn't read at 4.5:1 on either page
- * colour) and coral (sparingly: the one number that needs attention).
+ * 60-30-10: 60% neutrals (page/card/surface/border/text), 30% navy
+ * (sidebar, headings, primary buttons, the "Today" tile), 10% teal —
+ * teal is ONLY for what's live or active right now: the one call to
+ * action per screen, active nav, focus rings, "now" markers, progress,
+ * the selected chart series. Status colours (warn/caution/success) are
+ * never decoration alone: always paired with a label or icon.
  *
- * Status colours (success/warning/danger) are given a brighter, literal
- * value for dark mode, where they're read as text against a near-black
- * page, and a deepened variant of the same hue for light mode, where the
- * literal value doesn't hit 4.5:1 against a near-white one — the same
- * reason the brand iris has both a lighter "text" value (links, focus,
- * nav, chart lines — safe as foreground on the page) and a slightly
- * deeper "solid" value (button fills, which carry white text).
+ * Flat colours only: no gradients anywhere. Glows (box-shadow only) and
+ * motion live in index.css's utility layer (see styles below), not here.
+ *
+ * Legacy `--color-*` names are kept as aliases of the tokens below, so
+ * older call sites (`var(--color-accent)`, `bg-accent-solid`, …) keep
+ * working unchanged with the new palette — see docs/DECISIONS.md.
  */
 :root {
   color-scheme: dark;
 
-  /* surfaces */
-  --color-page: #0b0a1f;
-  --color-panel: #14132e; /* the app shell: sidebar, big panels */
-  --color-card: #181935; /* cards and inputs */
-  --color-raised: #1d1c3d; /* hover, raised */
-  --color-border: #2a2950;
-  --color-border-strong: #3a3870;
+  /* 60%: neutrals */
+  --page: #0e1726;
+  --card: #15223a;
+  --surface: #1c2d4a;
+  --mint: #16343a;
+  --border: #26385a;
+  --card-edge: #22344f;
+  --text: #eaf0f5;
+  --text-muted: #a7b4c6;
+  --text-subtle: #8296ac; /* a third, dimmer tier; not in the brand spec's table */
 
-  /* text */
-  --color-text: #f4f4fb;
-  --color-text-muted: #a9a8c8;
-  --color-text-subtle: #8886ae;
+  /* 30%: navy */
+  --navy: #2a4068;
+  --navy-text: #f1f4f6;
+  --on-navy: #ffffff;
 
-  /* brand: iris */
-  --color-accent: #7472ff; /* links, focus rings, active nav, chart lines */
-  --color-accent-solid: #5d5bf6; /* button fills (carries white text) */
-  --color-accent-solid-hover: #4a49c5;
-  --color-on-accent: #ffffff;
+  /* 10%: teal — live/active only */
+  --teal: #5fb3b5;
+  --teal-soft: #7cc4c4;
+  --teal-text: #7cc4c4;
+  --on-teal: #0f2a2b;
+  --teal-hover: #4a9496; /* derived: hover-darken for solid teal buttons */
 
-  /* brand: periwinkle and coral */
-  --color-secondary: #9db2ff;
-  --color-coral: #ff6a3d;
-  --color-on-coral: #14123b;
+  /* status */
+  --warn: #f08a6e;
+  --warn-text: #f5a48c;
+  --on-warn: #2a1208; /* derived: ink text on a --warn-filled badge */
+  --warn-surface: #3a2018; /* derived: soft tinted background pairing */
+  --success: #4cc08e;
+  --success-text: #4cc08e;
+  --success-surface: #113023; /* derived */
+  --caution: #f0c45a;
+  --caution-text: #f0c45a;
+  --caution-surface: #332710; /* derived */
 
-  /* feedback */
-  --color-success: #12b76a;
-  --color-success-surface: #0e2a20;
-  --color-warning: #f5b700;
-  --color-warning-surface: #2e2408;
-  --color-danger: #e8585d;
-  --color-danger-surface: #2a1416;
-  --color-focus: #7472ff;
+  /* the D8 mark: dark mode uses the same values as "on a navy surface" */
+  --logo-d: #f1f4f6;
+  --logo-8: #7cc4c4;
+
+  /* legacy aliases (pre-"Clinical D8" names), kept for existing call sites.
+     --color-panel is NOT navy: despite its old comment ("the app shell:
+     sidebar, big panels"), it's actually used as a generic elevated-card
+     surface in ~48 places (dialogs, chart tooltips, booking dialogs, …),
+     paired with ordinary body text — mapping it to navy made that text
+     illegible in light mode everywhere except the one or two places
+     that were actually meant to be navy chrome. Those (Sidebar, the
+     auth split panel) get an explicit `bg-navy` class instead, in
+     Stages 3 and 5. */
+  --color-page: var(--page);
+  --color-panel: var(--card);
+  --color-card: var(--card);
+  --color-raised: var(--surface);
+  --color-border: var(--border);
+  --color-border-strong: var(--card-edge);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
+  --color-accent: var(--teal-text);
+  --color-accent-solid: var(--teal);
+  --color-accent-solid-hover: var(--teal-hover);
+  --color-on-accent: var(--on-teal);
+  --color-secondary: var(--navy-text);
+  --color-coral: var(--warn);
+  --color-on-coral: var(--on-warn);
+  --color-success: var(--success-text);
+  --color-success-surface: var(--success-surface);
+  --color-warning: var(--caution-text);
+  --color-warning-surface: var(--caution-surface);
+  --color-danger: var(--warn-text);
+  --color-danger-surface: var(--warn-surface);
+  --color-focus: var(--teal);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --color-page: #f6f7fc;
-  --color-panel: #ffffff;
-  --color-card: #fafbfe;
-  --color-raised: #ecedf7;
-  --color-border: #e2e4f0;
-  --color-border-strong: #c7cbe3;
+  --page: #edf1f3;
+  --card: #ffffff;
+  --surface: #f1f4f6;
+  --mint: #dceff0;
+  --border: #dde4e8;
+  --card-edge: #e3e9ec;
+  --text: #1b2b45;
+  --text-muted: #4b5b70;
+  --text-subtle: #6b7c92;
 
-  --color-text: #14123b; /* ink */
-  --color-text-muted: #4a4870;
-  --color-text-subtle: #69698d;
+  --navy: #243858;
+  --navy-text: #243858;
+  --on-navy: #ffffff;
 
-  --color-accent: #3d3bf3;
-  --color-accent-solid: #3d3bf3; /* no light/dark split needed here */
-  --color-accent-solid-hover: #2f2dd1;
-  --color-on-accent: #ffffff;
+  --teal: #4fa3a5;
+  --teal-soft: #7cc4c4;
+  --teal-text: #2b7f82;
+  --on-teal: #0f2a2b;
+  --teal-hover: #3e8c8e;
 
-  --color-secondary: #9db2ff;
-  --color-coral: #ff6a3d;
-  --color-on-coral: #14123b;
+  --warn: #f08a6e;
+  --warn-text: #b4472c;
+  --on-warn: #2a1208;
+  --warn-surface: #fbe4db;
+  --success: #2f9e6e;
+  --success-text: #0c7745;
+  --success-surface: #e7f8ef;
+  --caution: #e8b23a;
+  --caution-text: #8a6400;
+  --caution-surface: #fdf3d6;
 
-  --color-success: #0c7745;
-  --color-success-surface: #e7f8ef;
-  --color-warning: #876500;
-  --color-warning-surface: #fdf3d6;
-  --color-danger: #952f32;
-  --color-danger-surface: #fcebec;
-  --color-focus: #3d3bf3;
+  --logo-d: #243858;
+  --logo-8: #4fa3a5;
 }
 
-/* Expose the tokens to Tailwind: bg-page, bg-panel, text-muted, border-border ... */
-@theme inline {
-  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+/* Anywhere on a navy surface (the sidebar, the auth split panel), the mark
+   reads as it does in dark mode, whatever the app theme is. */
+.on-navy {
+  --logo-d: #f1f4f6;
+  --logo-8: #7cc4c4;
+}
 
-  --color-page: var(--color-page);
-  --color-panel: var(--color-panel);
-  --color-card: var(--color-card);
-  --color-raised: var(--color-raised);
-  --color-border: var(--color-border);
-  --color-border-strong: var(--color-border-strong);
-  --color-text: var(--color-text);
-  --color-muted: var(--color-text-muted);
-  --color-subtle: var(--color-text-subtle);
-  --color-accent: var(--color-accent);
-  --color-accent-solid: var(--color-accent-solid);
-  --color-accent-solid-hover: var(--color-accent-solid-hover);
-  --color-on-accent: var(--color-on-accent);
-  --color-secondary: var(--color-secondary);
-  --color-coral: var(--color-coral);
-  --color-on-coral: var(--color-on-coral);
-  --color-success: var(--color-success);
-  --color-success-surface: var(--color-success-surface);
-  --color-warning: var(--color-warning);
-  --color-warning-surface: var(--color-warning-surface);
-  --color-danger: var(--color-danger);
-  --color-danger-surface: var(--color-danger-surface);
-  --color-focus: var(--color-focus);
+/* Expose the tokens to Tailwind: bg-page, bg-card, bg-surface, bg-mint,
+   border-border, border-card-edge, text-text, text-muted, bg-navy,
+   text-navy-text, text-on-navy, bg-teal, bg-teal-soft, text-teal-text,
+   text-on-teal, bg-warn, text-warn-text, text-on-warn, bg-success,
+   bg-success-surface, text-success-text, bg-caution, bg-caution-surface,
+   text-caution-text — plus the legacy utility names (bg-panel, bg-raised,
+   border-border-strong, text-subtle, bg-accent-solid, text-on-accent,
+   bg-secondary, bg-coral, text-on-coral, bg-danger-surface, …). */
+@theme inline {
+  --font-sans: 'Outfit Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* radii: cards 22-28px, buttons/pills are rounded-full explicitly */
+  --radius-lg: 1.375rem; /* 22px — most existing "card" containers */
+  --radius-xl: 1.5rem; /* 24px */
+  --radius-2xl: 1.75rem; /* 28px — sidebar, stat tiles, dialogs, auth panel */
+
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-surface: var(--surface);
+  --color-mint: var(--mint);
+  --color-border: var(--border);
+  --color-card-edge: var(--card-edge);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+
+  --color-navy: var(--navy);
+  --color-navy-text: var(--navy-text);
+  --color-on-navy: var(--on-navy);
+
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
+  --color-teal-text: var(--teal-text);
+  --color-on-teal: var(--on-teal);
+
+  --color-warn: var(--warn);
+  --color-warn-text: var(--warn-text);
+  --color-on-warn: var(--on-warn);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-success-text: var(--success-text);
+  --color-caution: var(--caution);
+  --color-caution-surface: var(--caution-surface);
+  --color-caution-text: var(--caution-text);
+
+  /* legacy names (bg-panel maps to --card, not --navy — see the note above) */
+  --color-panel: var(--card);
+  --color-raised: var(--surface);
+  --color-border-strong: var(--card-edge);
+  --color-accent: var(--teal-text);
+  --color-accent-solid: var(--teal);
+  --color-accent-solid-hover: var(--teal-hover);
+  --color-on-accent: var(--on-teal);
+  --color-secondary: var(--navy-text);
+  --color-coral: var(--warn);
+  --color-on-coral: var(--on-warn);
+  --color-danger: var(--warn-text);
+  --color-danger-surface: var(--warn-surface);
+  --color-focus: var(--teal);
 }
 
 @layer base {
@@ -124,6 +211,7 @@
     background-color: var(--color-page);
     color: var(--color-text);
     font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -167,8 +255,8 @@
     --color-text: #171717;
     --color-text-muted: #404040;
     --color-text-subtle: #525252;
-    /* The light-mode iris: already dark enough to stay legible on paper. */
-    --color-accent: #3d3bf3;
+    /* A print-safe deep teal: already dark enough to stay legible on paper. */
+    --color-accent: #2b7f82;
   }
 
   @page {
@@ -260,7 +348,7 @@
     padding: 3mm;
   }
 
-  /* Green only for the small section headings on paper. */
+  /* Teal only for the small section headings on paper. */
   .statement-key,
   .invoice-key {
     color: var(--color-text) !important;

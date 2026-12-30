@@ -8,9 +8,12 @@ import {
   Clock,
   FileText,
   Landmark,
+  Monitor,
+  Moon,
   Printer,
   Receipt,
   Stethoscope,
+  Sun,
   UserPlus,
   Users2,
 } from 'lucide-react'
@@ -19,6 +22,7 @@ import type { useNavigate } from '@tanstack/react-router'
 import { getPatientContext } from '#/lib/shortcuts/patientContext'
 import { switchPractice } from '#/lib/auth/actions'
 import { useCan, useSession } from '#/lib/auth/session'
+import { useSetThemePreference } from '#/lib/auth/theme-preference'
 import { visibleNav } from '#/lib/nav'
 import { listRecentPatients } from './recent'
 import type { PaletteItem } from './types'
@@ -204,6 +208,34 @@ export function useSettingsItems(navigate: Navigate): Array<PaletteItem> {
     icon: FileText,
     run: () => void navigate({ to: '/settings', search: { tab: t.id } }),
   }))
+}
+
+/** Light / Dark / System, for everyone, signed in or not. */
+export function useAppearanceItems(): Array<PaletteItem> {
+  const { setTheme } = useSetThemePreference()
+  return [
+    {
+      id: 'appearance.light',
+      section: 'settings',
+      label: 'Switch to light theme',
+      icon: Sun,
+      run: () => setTheme('light'),
+    },
+    {
+      id: 'appearance.dark',
+      section: 'settings',
+      label: 'Switch to dark theme',
+      icon: Moon,
+      run: () => setTheme('dark'),
+    },
+    {
+      id: 'appearance.system',
+      section: 'settings',
+      label: 'Match system theme',
+      icon: Monitor,
+      run: () => setTheme('system'),
+    },
+  ]
 }
 
 export function useRecentItems(navigate: Navigate): Array<PaletteItem> {

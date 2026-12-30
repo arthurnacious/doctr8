@@ -691,3 +691,111 @@ the exact same shape on both sides. Missing this distinction on the first
 pass produced a report that silently ignored every write-off with no
 `invoice_id` — caught by the suite's own fixture (an invoice, paid in
 part, with the remainder written off) before this was committed.
+
+## 2026-12-30 — Clinical D8 rebrand: kept every legacy `--color-*` name as an alias
+
+**Decision:** the new "Clinical D8" token set (`--page`, `--card`,
+`--surface`, `--mint`, `--navy`, `--teal`, `--warn`, `--success`,
+`--caution`, …) is the canonical source; every pre-existing `--color-*`
+variable (`--color-page`, `--color-accent`, `--color-accent-solid`,
+`--color-secondary`, `--color-coral`, `--color-success-surface`, …) is
+kept defined, now computed from the new tokens, instead of renaming the
+~59 files that reference the old Tailwind utility names (`bg-accent`,
+`text-muted`, …) or the ~20 that use `var(--color-x)` directly in inline
+SVG/style props.
+
+**Why:** the rebrand's blast radius across a large, already-built app is
+mostly a *palette* change, not a *structure* change — the existing
+tokens already separate role from value (fill vs. text-safe variant,
+page-safe vs. button-fill), which is exactly what the new system asks
+for too. Renaming every call site stage-by-stage would multiply the
+size of every later stage's diff for no visible benefit and risk missing
+one. Stages 2-7 use the new names directly in anything newly written;
+the alias exists only for what Stage 6 doesn't get to by hand.
+
+## 2026-12-30 — `bg-panel` maps to `--card`, not `--navy`
+
+**Decision:** despite its original comment ("the app shell: sidebar, big
+panels"), `--color-panel` is mapped to the new `--card` token, not
+`--navy`. The sidebar and the auth split-panel (the two places actually
+meant to be navy chrome) get an explicit `bg-navy`/`on-navy` class
+instead, added when Stages 3 and 5 rebuild them.
+
+**Why:** a grep turned up ~48 real call sites for `bg-panel` — dialogs,
+chart tooltips, booking dialogs, command palette, StatementView, and
+more — almost none of them the sidebar. They're all paired with ordinary
+body text (`text-text`, `text-muted`). The first pass aliased `--color-
+panel` straight to `--navy`, which is dark in both themes; in light mode
+that made the existing dark-ink body text illegible everywhere `bg-panel`
+appears except the one or two spots that were actually meant to be navy.
+Caught by screenshotting the (unmodified-so-far) sign-in screen in light
+mode before committing — see the same note for `--color-secondary` below.
+
+## 2026-12-30 — `--color-secondary` maps to `--navy-text`, not `--mint`
+
+**Decision:** `--color-secondary` (old "periwinkle", a soft-highlight
+fill) maps to `--navy-text` (navy in light mode, near-white in dark),
+not to the new `--mint` token.
+
+**Why:** the only three real call sites are second-series colours on the
+dashboard's charts (cashflow, registrations, debtors ageing), used as a
+`color:` (i.e. text/stroke), not a fill. `--mint` is a pale, near-white
+pastel in light mode — used there it would be nearly invisible. The new
+brand spec's own Stage 4 rule ("series are navy and teal in light mode;
+in dark mode use a lighter navy-ish colour so it stays visible") points
+at exactly the same navy direction anyway, so `--navy-text` is a closer
+interim match, not just a safer one. Stage 4 replaces this file's chart
+wiring with the spec's literal per-series colours; this alias only
+covers the gap until then.
+
+## 2026-12-30 — Added `-text` and `-surface` variants for success/caution not in the brand paste
+
+**Decision:** alongside the brand paste's `--warn` / `--warn-text` pair
+(given explicitly), added matching `--success-text` / `--success-surface`
+and `--caution-text` / `--caution-surface` — not in the pasted token
+table — plus a third `--text-subtle` tier dimmer than `--text-muted`
+(also not in the table).
+
+**Why:** the paste's plain `--success` (#2F9E6E light) and `--caution`
+(#E8B23A light) values don't reliably clear 4.5:1 as plain text on a
+light `--card`/`--page` — the same contrast problem the paste solves for
+`--warn` by giving it two values. The existing app also has several
+status chips that pair a tinted background with readable text (e.g.
+`bg-danger-surface`/`text-danger` in `Field.tsx`), which needs a
+background tint too. Mirrored the one pattern the brief already
+establishes (`--warn`/`--warn-text`) instead of leaving these two
+statuses under the accessibility bar the brief itself sets. `--text-
+subtle` existed before this rebrand (a third tier dimmer than muted,
+~28 call sites) with no equivalent in the new two-tier table; collapsing
+it into `--text-muted` would have flattened an existing visual hierarchy
+site-wide, so it was kept as a derived, slightly dimmer value instead.
+
+## 2026-12-30 — Theme preference: `localStorage` + backend, not backend-only like power mode
+
+**Decision:** unlike `power_mode` (pure server state, no local copy),
+the theme preference keeps a `localStorage` copy (`doctr8.theme`) as well
+as the backend column (`users.theme_preference`, next to `power_mode`).
+The backend value is authoritative once signed in (a device reconciles
+to it on sign-in, via `useSyncThemeWithSession`); the local copy is what
+the boot script reads to paint the right theme before any network call
+completes, including on the sign-in screen itself, before there's a
+session at all.
+
+**Why:** "no flash of the wrong theme" has to work pre-auth, which a
+pure server round-trip can't do. `power_mode` never needed this because
+nothing about it has to be known before the user is signed in.
+
+## 2026-12-30 — Radius: a Tailwind theme-level override, not per-file edits
+
+**Decision:** `--radius-lg`/`--radius-xl`/`--radius-2xl` are overridden
+in the `@theme inline` block (22px/24px/28px) instead of changing the
+~290 existing `rounded-lg`/`rounded-md`/`rounded-xl` call sites by hand.
+Buttons and pills (`Button.tsx`, `IconButton`, the new `ThemeToggle`)
+are changed explicitly to `rounded-full`, since "fully rounded" isn't a
+radius-scale value.
+
+**Why:** the brand spec's "cards 22-28px" radius is a blanket visual
+rule, and Tailwind v4's radius scale is itself just CSS variables —
+redeclaring three of them gives every existing card/panel/dialog the new
+radius for free, correctly and consistently, without a 290-site sweep
+that Stage 6 doesn't have room for.

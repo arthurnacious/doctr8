@@ -98,48 +98,87 @@ and has unit tests next to it (`*.test.ts`).
 
 These are rules, not suggestions. Review against them.
 
+This is the **"Clinical D8"** brand — it replaced an earlier iris/coral
+brand entirely (see `docs/DECISIONS.md`, 2026-12-30, for the rebrand's
+token-aliasing strategy).
+
 **Theme**
 
-- Dark mode is the default; a toggle switches to light and is remembered per
-  browser.
-- Every colour is a CSS variable in `src/styles.css`, exposed to Tailwind as
-  `bg-page`, `bg-panel`, `bg-card`, `bg-raised`, `border-border`,
-  `border-border-strong`, `text-text`, `text-muted`, `text-subtle`,
-  `bg-accent-solid`, `text-on-accent`, `text-danger` and so on. Don't use raw
+- The theme **follows the OS setting by default** (`prefers-color-scheme`).
+  The user can pin it to Light or Dark instead, from the user menu or the
+  command palette (`ThemeToggle`, `lib/theme.ts`). The choice (`light` |
+  `dark` | `system`) is saved to `users.theme_preference` on the backend,
+  next to `power_mode`, so it follows the user across devices; a
+  `localStorage` copy lets it apply before sign-in and before first paint
+  (a tiny inline script in `__root.tsx`'s head sets `data-theme` on `<html>`
+  before anything renders — never a flash of the wrong theme).
+- Switching is instant: no fade or transition on colour changes.
+- Every colour is a CSS variable in `src/styles.css`, exposed to Tailwind.
+  The canonical names: `bg-page`, `bg-card`, `bg-surface`, `bg-mint`,
+  `border-border`, `border-card-edge`, `text-text`, `text-muted`, `bg-navy`,
+  `text-navy-text`, `text-on-navy`, `bg-teal`, `bg-teal-soft`,
+  `text-teal-text`, `text-on-teal`, `bg-warn`, `text-warn-text`,
+  `text-on-warn`, `bg-success`, `bg-success-surface`, `text-success-text`,
+  `bg-caution`, `bg-caution-surface`, `text-caution-text`. A set of older
+  utility names (`bg-panel`, `bg-raised`, `border-border-strong`,
+  `text-subtle`, `bg-accent`/`bg-accent-solid`, `bg-secondary`, `bg-coral`,
+  `bg-danger-surface`, …) still works too — they're aliases onto the names
+  above, kept so the many existing screens didn't need a line-by-line
+  rewrite; anything newly written uses the canonical names. Never use raw
   Tailwind colours (`bg-indigo-800`) or hex values in components.
-- Dark surfaces (default): page `#0B0A1F`, panel `#14132E`, cards and inputs
-  `#181935`, raised/hover `#1D1C3D`, borders `#2A2950`/`#3A3870`.
-- Light surfaces: page `#F6F7FC`, panel `#FFFFFF`, cards `#FAFBFE`, raised
-  `#ECEDF7`, borders `#E2E4F0`/`#C7CBE3`.
+- Radii are set once, at the Tailwind theme level (`--radius-lg: 22px`,
+  `--radius-xl: 24px`, `--radius-2xl: 28px` in `styles.css`'s `@theme`
+  block), not per component — every `rounded-lg`/`rounded-xl`/`rounded-2xl`
+  card, dialog and panel gets the brand's 22-28px radius for free. Buttons
+  and pills are `rounded-full` explicitly (not part of the radius scale).
 
 **Brand**
 
-The mark is two people forming an infinity (`Logo`, `public/brand/`). Colours:
+The mark (`Logo`, `public/brand/mark.svg`) is a navy **D** with a teal **8**
+overlapping its right side and a small plus cut into the 8's waist — real
+SVG mask cutouts, not a background-matching stroke, so it works on any
+surface unchanged. 60% of the UI is neutral surfaces, 30% is navy (sidebar,
+headings, primary buttons, the "Today" stat tile), 10% is **teal — and only
+for what's live or active right now**: the one call-to-action per screen,
+active nav, focus rings, "now" markers, progress, the selected chart series.
+If teal shows up as decoration it's wrong.
 
-- **Iris** `#3D3BF3` (dark mode `#7472FF`) — primary buttons, links, focus
-  rings, active nav, the main chart series. `text-accent`/`border-accent`
-  use this lighter, page-safe value; `bg-accent-solid` is a separate, a
-  little deeper value used only for solid button fills (`#5D5BF6` in dark
-  mode), because the literal dark-mode iris doesn't give white button text
-  4.5:1 against it. Text on an iris button is white (`text-on-accent`).
-- **Periwinkle** `#9DB2FF` — secondary series, selected states, soft
-  highlights. Same value in both themes. It's a fill colour, not a text
-  colour: it doesn't reach 4.5:1 as text on either page colour.
-- **Coral** `#FF6A3D` — used sparingly: notifications, the one number that
-  needs attention, the logo head. Text on coral is ink (`text-on-coral`).
-- **Ink** `#14123B` — light mode's body text colour.
-- Status colours differ slightly by theme, for the same contrast reason as
-  iris: dark mode reads the brighter literal value as text on a near-black
-  page (`success` `#12B76A`, `warning` `#F5B700`, `danger` `#E8585D`); light
-  mode uses a deepened variant of the same hue, because the literal value
-  doesn't hit 4.5:1 as text on a near-white page (`success` `#0C7745`,
-  `warning` `#876500`, `danger` `#952F32`). Never rely on colour alone:
-  pair with an icon or a label.
+- **Navy** `--navy` `#243858` (dark mode `#2A4068`) — the 30%. `--navy-text`
+  is the same navy in light mode but near-white (`#F1F4F6`) in dark mode
+  (headings/names use this one, not `--navy`, so they stay legible against
+  a dark page). `--on-navy` is white text/icons on a navy surface.
+- **Teal** `--teal` `#4FA3A5` (dark mode `#5FB3B5`) — the 10%, live/active
+  only. `--teal-text` is the page-safe value for links/text (`#2B7F82`
+  light, `#7CC4C4` dark — dark mode's teal-text is actually the brighter
+  `--teal-soft`, because the literal dark-mode teal doesn't read as well
+  as small text). `--on-teal` (`#0F2A2B`, both modes) is the text colour on
+  a solid teal button fill.
+- **Mint** `--mint` — a pale soft-highlight surface (appointment/chip
+  backgrounds), not a text colour: it's close to white in light mode.
+- **Status** — `--warn` (`#F08A6E`, both modes: a warning or rejected
+  state) pairs with `--warn-text` (deepened for light-mode text, `#B4472C`)
+  and `--on-warn` (ink on a warn-filled badge, `#2A1208`). `--success` and
+  `--caution` follow the same fill/`-text`/`-surface` shape. Never rely on
+  colour alone: pair with an icon or a label.
+- **Font** is Outfit (variable, 200-700) for everything, with tabular
+  figures (`font-variant-numeric: tabular-nums`, set globally). Big stat
+  numbers are weight 200 at 64-80px (raised to 300 in dark mode, so they
+  don't look thin and faint); headings are 300-400 weight, names and key
+  words 600.
 
-**Flat**
+**Flat, then glow where it's earned**
 
-- No gradients anywhere. Flat colours only. No glows, shadows-as-decoration,
-  blur or other decorative effects.
+- No gradients anywhere, ever. Flat colours only.
+- Glows are `box-shadow` only (never a gradient), and only mean one thing:
+  this is active, focused, selected, or live right now. `glow-active`
+  (focused inputs, the selected row, active nav), `glow-tile` (navy stat
+  tiles) and `glow-live` (a slow breathing glow — the patient in
+  consultation, the main CTA — nothing else loops). See `styles.css`'s
+  utility layer and `docs/DECISIONS.md` for the exact values.
+- All motion (page-entrance rise, count-up numbers, progress rings, the
+  "now" marker's pulse) respects `prefers-reduced-motion`
+  (`usePrefersReducedMotion`, `lib/theme.ts`): values just appear, nothing
+  loops.
 
 **Accessible**
 
@@ -162,7 +201,7 @@ The mark is two people forming an infinity (`Logo`, `public/brand/`). Colours:
 
 - Printed pages are A4, white with dark text whatever the theme
   (`@media print` in `styles.css`). Mark screen-only UI with `no-print`;
-  iris on paper is for small headings only.
+  a print-safe deep teal is for small headings only.
 - Repeating page headers and page numbers use `@page` margin boxes
   (`PrintPageSetup`): Chromium-based browsers print them, others don't.
 

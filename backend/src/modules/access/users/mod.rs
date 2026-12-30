@@ -17,6 +17,10 @@ pub fn router() -> Router<AppState> {
         .route("/users", post(handler::register))
         .route("/users/me", get(handler::me))
         .route("/users/me/power-mode", put(handler::set_power_mode))
+        .route(
+            "/users/me/theme-preference",
+            put(handler::set_theme_preference),
+        )
         .route("/members", get(handler::list_members))
         .route("/members/{user_id}/roles", put(handler::set_member_roles))
 }

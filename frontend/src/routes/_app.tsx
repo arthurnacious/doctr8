@@ -15,7 +15,9 @@ import { TopBar } from '#/components/layout/TopBar'
 import { signOut, switchPractice } from '#/lib/auth/actions'
 import { requireSignedIn } from '#/lib/auth/guards'
 import { useSession } from '#/lib/auth/session'
+import { useSyncThemeWithSession } from '#/lib/auth/theme-preference'
 import { ShortcutListener } from '#/lib/shortcuts/ShortcutListener'
+import { useSystemThemeListener } from '#/lib/theme'
 import { useRealtime } from '#/lib/ws/useRealtime'
 import { useRealtimeQueries } from '#/lib/ws/useRealtimeQueries'
 
@@ -37,6 +39,8 @@ function AppLayout() {
 
   useRealtime(session)
   useRealtimeQueries()
+  useSystemThemeListener()
+  useSyncThemeWithSession(session)
 
   // The session ended underneath us (refresh failed, or another tab signed
   // out): back to sign in, returning here afterwards if it expired.

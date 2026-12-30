@@ -17,6 +17,7 @@ import { useSession } from '#/lib/auth/session'
 import { fuzzyFilter } from './fuzzy'
 import {
   useActionItems,
+  useAppearanceItems,
   useNavigationItems,
   useRecentItems,
   useSettingsItems,
@@ -35,10 +36,14 @@ function patientLabel(row: PatientListItem): string {
 
 function patientDescription(row: PatientListItem): string {
   const dob = row.date_of_birth
-    ? new Date(`${row.date_of_birth.slice(0, 10)}T00:00:00Z`).toLocaleDateString(
-        'en-ZA',
-        { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' },
-      )
+    ? new Date(
+        `${row.date_of_birth.slice(0, 10)}T00:00:00Z`,
+      ).toLocaleDateString('en-ZA', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
     : '—'
   return `File ${row.account_no} · Dep ${row.dependant_code} · DOB ${dob}`
 }
@@ -56,7 +61,7 @@ export function CommandPalette() {
   const recent = useRecentItems(navigate)
   const actions = useActionItems(navigate)
   const navigation = useNavigationItems(navigate)
-  const settings = useSettingsItems(navigate)
+  const settings = [...useSettingsItems(navigate), ...useAppearanceItems()]
   const patientSearch = usePalettePatientSearch(open ? query : '')
 
   const close = () => {
@@ -97,13 +102,22 @@ export function CommandPalette() {
     const base: Array<{ section: PaletteSection; items: Array<PaletteItem> }> =
       query.trim()
         ? [
-            { section: 'recent', items: fuzzyFilter(query, recent, (i) => i.label) },
-            { section: 'actions', items: fuzzyFilter(query, actions, (i) => i.label) },
+            {
+              section: 'recent',
+              items: fuzzyFilter(query, recent, (i) => i.label),
+            },
+            {
+              section: 'actions',
+              items: fuzzyFilter(query, actions, (i) => i.label),
+            },
             {
               section: 'navigation',
               items: fuzzyFilter(query, navigation, (i) => i.label),
             },
-            { section: 'settings', items: fuzzyFilter(query, settings, (i) => i.label) },
+            {
+              section: 'settings',
+              items: fuzzyFilter(query, settings, (i) => i.label),
+            },
           ]
         : [
             { section: 'recent', items: recent },
@@ -113,8 +127,9 @@ export function CommandPalette() {
           ]
     return SECTION_ORDER.filter((s) => s !== 'patients')
       .map((s) => base.find((b) => b.section === s))
-      .filter((b): b is { section: PaletteSection; items: Array<PaletteItem> } =>
-        Boolean(b && b.items.length > 0),
+      .filter(
+        (b): b is { section: PaletteSection; items: Array<PaletteItem> } =>
+          Boolean(b && b.items.length > 0),
       )
   }, [query, recent, actions, navigation, settings])
 
@@ -239,7 +254,9 @@ export function CommandPalette() {
                   <li className="px-2 py-3 text-sm text-muted">Searching…</li>
                 )}
                 {!patientSearch.isLoading && patientRows.length === 0 && (
-                  <li className="px-2 py-3 text-sm text-muted">No patients found</li>
+                  <li className="px-2 py-3 text-sm text-muted">
+                    No patients found
+                  </li>
                 )}
                 {patientRows.map((row, i) => {
                   const id = `cp-opt-${i}`
@@ -299,10 +316,15 @@ export function CommandPalette() {
                       onClick={() => run(item)}
                       className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 text-sm ${isActive ? 'bg-raised text-text' : 'text-text'}`}
                     >
-                      <Icon className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                      <Icon
+                        className="size-4 shrink-0 text-muted"
+                        aria-hidden="true"
+                      />
                       <span className="flex-1">{item.label}</span>
                       {item.description && (
-                        <span className="text-xs text-subtle">{item.description}</span>
+                        <span className="text-xs text-subtle">
+                          {item.description}
+                        </span>
                       )}
                       {powerModeOn && item.shortcut && (
                         <Kbd keys={item.shortcut} />

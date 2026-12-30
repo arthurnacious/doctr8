@@ -1,56 +1,59 @@
 /**
- * The doctr8 mark: two people forming an infinity. Flat colours only, all
- * from the brand tokens (styles.css) so it already matches both themes —
- * the left loop and the right head are the iris accent, which is already a
- * different value per theme (dark mode's is lighter, for contrast against
- * a near-black page).
+ * The D8 mark: a navy D with a teal 8 overlapping its right side, a small
+ * plus cut into the 8's waist. The cutouts are a real SVG mask (not a
+ * stroke drawn in the background colour), so the mark works unchanged on
+ * any surface.
  *
- * The gap that makes the two loops read as interwoven is drawn by
- * stroking over the overlap in the background colour. It defaults to the
- * page colour (where both current placements sit); pass `background` when
- * the mark sits on something else, so the gap keeps matching what's
- * actually behind it.
+ * Colours come from `--logo-d` / `--logo-8` (styles.css): navy D / teal 8
+ * in light mode, near-white D / soft teal 8 in dark mode and anywhere on a
+ * navy surface regardless of theme (apply the `.on-navy` class to an
+ * ancestor, e.g. the sidebar).
  */
+import { useId } from 'react'
+
 export function Logo({
   withWordmark = true,
-  background = 'var(--color-page)',
+  className = '',
 }: {
   withWordmark?: boolean
-  background?: string
+  className?: string
 }) {
+  const maskId = useId()
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <svg viewBox="2 -1 60 40" className="h-8 w-12 shrink-0" role="img" aria-label="doctr8">
+    <span className={`inline-flex items-center gap-2.5 ${className}`}>
+      <svg
+        viewBox="0 0 230 170"
+        className="h-8 w-11 shrink-0"
+        role="img"
+        aria-label={withWordmark ? undefined : 'doctr8'}
+        aria-hidden={withWordmark ? true : undefined}
+      >
         <path
-          d="M32.0,22.0 33.1,20.7 34.2,19.5 35.3,18.3 36.5,17.1 37.8,16.0 39.1,14.9 40.6,13.9 42.1,13.1 43.8,12.4 45.6,12.0 47.4,11.8 49.3,12.0 51.2,12.7 53.0,13.7 54.6,15.3 55.9,17.2 56.7,19.5 57.0,22.0 56.7,24.5 55.9,26.8 54.6,28.7 53.0,30.3 51.2,31.3 49.3,32.0 47.4,32.2 45.6,32.0 43.8,31.6 42.1,30.9 40.6,30.1 39.1,29.1 37.8,28.0 36.5,26.9 35.3,25.7 34.2,24.5 33.1,23.3 32.0,22.0"
-          fill="none"
-          stroke="var(--color-secondary)"
-          strokeWidth="8.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M10,0 H66 A85,85 0 0 1 66,170 H10 A10,10 0 0 1 0,160 V10 A10,10 0 0 1 10,0 Z M30,30 V140 H66 A55,55 0 0 0 66,30 Z"
+          fill="var(--logo-d)"
+          fillRule="evenodd"
         />
-        <path
-          d="M36.6,26.9 35.0,25.3 33.5,23.7 32.0,22.0 30.5,20.3 29.0,18.7 27.4,17.1"
-          fill="none"
-          stroke={background}
-          strokeWidth="12.5"
-        />
-        <path
-          d="M32.0,22.0 30.9,20.7 29.8,19.5 28.7,18.3 27.5,17.1 26.2,16.0 24.9,14.9 23.4,13.9 21.9,13.1 20.2,12.4 18.4,12.0 16.6,11.8 14.7,12.0 12.8,12.7 11.0,13.7 9.4,15.3 8.1,17.2 7.3,19.5 7.0,22.0 7.3,24.5 8.1,26.8 9.4,28.7 11.0,30.3 12.8,31.3 14.7,32.0 16.6,32.2 18.4,32.0 20.2,31.6 21.9,30.9 23.4,30.1 24.9,29.1 26.2,28.0 27.5,26.9 28.7,25.7 29.8,24.5 30.9,23.3 32.0,22.0"
-          fill="none"
-          stroke="var(--color-accent)"
-          strokeWidth="8.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="17" cy="4.5" r="5.6" fill="var(--color-coral)" />
-        <circle cx="47" cy="4.5" r="5.6" fill="var(--color-accent)" />
+        <mask id={maskId}>
+          <rect width="230" height="170" fill="#fff" />
+          <ellipse cx="170" cy="48" rx="23" ry="24" fill="#000" />
+          <ellipse cx="170" cy="121" rx="28" ry="26" fill="#000" />
+          <path
+            d="M170,77 V97 M160,87 H180"
+            stroke="#000"
+            strokeWidth="9"
+            strokeLinecap="round"
+          />
+        </mask>
+        <g mask={`url(#${maskId})`} fill="var(--logo-8)">
+          <ellipse cx="170" cy="48" rx="48" ry="48" />
+          <ellipse cx="170" cy="120" rx="56" ry="50" />
+        </g>
       </svg>
       {withWordmark && (
         <span
           aria-hidden="true"
-          className="text-lg text-text"
-          style={{ fontWeight: 700, letterSpacing: '-0.03em' }}
+          className="text-lg"
+          style={{ fontWeight: 600, letterSpacing: '-0.02em' }}
         >
           doctr8
         </span>
