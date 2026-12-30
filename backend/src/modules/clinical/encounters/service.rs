@@ -176,6 +176,23 @@ impl EncountersService {
             .collect())
     }
 
+    /// Recent completed encounters across the practice — the dashboard's
+    /// "past consultations" list.
+    pub async fn list_recent(
+        &self,
+        actor: &TenantUser,
+        limit: Option<i64>,
+    ) -> AppResult<Vec<EncounterResponse>> {
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        let rows =
+            repo::list_recent(&mut tx, actor.tenant_id, limit.unwrap_or(10).clamp(1, 50)).await?;
+        tx.commit().await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| to_response(r, Vec::new()))
+            .collect())
+    }
+
     pub async fn complete(&self, actor: &TenantUser, id: Uuid) -> AppResult<EncounterResponse> {
         let t = actor.tenant_id;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;

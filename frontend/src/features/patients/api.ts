@@ -64,10 +64,11 @@ export function usePatientList(p: PatientSearchParams) {
   })
 }
 
-export function usePatientFile(accountId: string) {
+export function usePatientFile(accountId: string, enabled = true) {
   return useQuery({
     queryKey: patientKeys.file(accountId),
     queryFn: () => api<PatientFile>(`/patient-files/${accountId}`),
+    enabled: enabled && Boolean(accountId),
   })
 }
 
@@ -249,7 +250,9 @@ export function useMovePatient(sourceAccountId: string) {
       }),
     onSuccess: (moved) => {
       void qc.invalidateQueries({ queryKey: patientKeys.file(sourceAccountId) })
-      void qc.invalidateQueries({ queryKey: patientKeys.file(moved.account_id) })
+      void qc.invalidateQueries({
+        queryKey: patientKeys.file(moved.account_id),
+      })
       void qc.invalidateQueries({ queryKey: patientKeys.lists() })
     },
   })

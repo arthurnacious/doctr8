@@ -99,7 +99,7 @@ export function BarChart({
               x2={VB_W - MARGIN.right}
               y1={y(t)}
               y2={y(t)}
-              stroke="var(--color-border)"
+              stroke="var(--color-card-edge)"
               strokeWidth={1}
             />
             <text

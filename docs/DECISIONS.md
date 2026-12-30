@@ -835,3 +835,66 @@ a bell with a fabricated unread indicator would be fake data; rendering
 one with no indicator and no destination is dead UI. Left out rather
 than stubbed, since there's no real interface to stub it behind yet —
 add it when a real notifications source exists.
+
+## 2026-12-30 — New `GET /encounters` endpoint for the dashboard's "past consultations"
+
+**Decision:** added a small backend endpoint, `GET /encounters?limit=`
+(`modules::clinical::encounters`), returning the most recent *completed*
+encounters across the whole practice, newest first, capped at 50 — not
+derived from the frontend alone. Gated on `patients.view`, same as the
+existing per-person visits list it's modelled on
+(`list_for_person`/`EncounterRow`/`to_response` are all reused as-is).
+
+**Why:** the only existing encounters endpoint is scoped to one person
+(`GET /persons/{id}/encounters`, the patient file's Visits tab); nothing
+lists recent visits practice-wide. The dashboard's "Past consultations"
+section needs exactly that, including each visit's real billing state
+(`not_billed`/`draft`/`invoiced`) to flag unbilled visits — data that
+only exists on `Encounter`, not on `Appointment`. Deriving it from
+appointments client-side wasn't an option: an appointment has no
+billing link at all, and completed-status alone doesn't say whether it
+was ever billed. Capped at 50 (clamped server-side, like claims'
+`limit`) since this is a dashboard glance, not a report.
+
+**Alternative considered:** fetching per-appointment encounter lookups
+from the frontend to approximate this. Rejected: O(n) extra requests
+for what's fundamentally one practice-wide list query.
+
+## 2026-12-30 — Reports' `useReducedMotion` now re-exports Stage 2's version
+
+**Decision:** `features/reports/animation.ts` had its own
+`prefersReducedMotion`/`useReducedMotion` (manual `matchMedia` +
+`useState`/`useEffect`), predating this rebrand. Stage 2 added a second,
+equivalent `usePrefersReducedMotion` in `lib/theme.ts` (a
+`useSyncExternalStore` version, needed app-wide for the glow/motion
+system) without noticing the existing one. Found while touching charts
+for Stage 4; fixed by having `animation.ts` re-export `lib/theme`'s
+version under the old name (`useReducedMotion`), so none of its three
+existing callers (`BarChart`, `BarList`, `ClaimsFunnelChart`) needed to
+change. `useCountUp` stays in `animation.ts` as its own thing — its
+signature (`target: number | undefined`, loading-aware) genuinely
+differs from Stage 2's `lib/hooks/useCountUp` (`value: number`, always
+defined), so it isn't the same duplication.
+
+## 2026-12-30 — Buttons go fully rounded app-wide now, not deferred to Stage 6
+
+**Decision:** `Button`'s and `IconButton`'s shared base class changed
+from `rounded-lg` (the card radius) to `rounded-full`, and `Button`
+gained a `navy` variant (`bg-navy text-on-navy hover:opacity-90`) for a
+button that should read as the practice's own colour without being the
+page's one live/active teal CTA — first needed for the dashboard's
+"Add appointment" button.
+
+**Why:** "buttons and pills fully rounded" is one of Stage 1's own
+token rules, not something the later per-screen stages introduce — it
+was simply easier to apply once both components existed to restyle
+(Stage 2). Changing the two shared components fixes every button and
+icon-button in the app in one place, the same reasoning as the radius-
+scale and token-aliasing decisions above. The `navy` variant exists
+because overriding a variant's own background utility class with
+another utility class of equal specificity is a real risk (Tailwind
+doesn't guarantee which wins by class order) — the earlier `.on-navy`
+decision solves that for *token-driven* components by overriding the
+CSS variable instead, but `bg-navy` and `bg-accent-solid` are two
+unrelated variables, so there's no variable to override here. A proper
+variant sidesteps the specificity question entirely.

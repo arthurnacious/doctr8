@@ -90,7 +90,9 @@
   --color-accent-solid: var(--teal);
   --color-accent-solid-hover: var(--teal-hover);
   --color-on-accent: var(--on-teal);
-  --color-secondary: var(--navy-text);
+  /* A dedicated value, not --navy-text: that resolves to near-white in
+     dark mode, which is visible but too stark for a chart line. */
+  --color-secondary: #8fa6c8;
   --color-coral: var(--warn);
   --color-on-coral: var(--on-warn);
   --color-success: var(--success-text);
@@ -577,6 +579,21 @@
   .lift {
     transition: none;
   }
+}
+
+/*
+ * Big, thin stat numbers (the dashboard's "Today"/"Yesterday"/"This
+ * month" tiles): weight 200 reads fine on a light card, but is thin and
+ * faint on a dark one, so dark mode steps it up to 300.
+ */
+.stat-figure {
+  font-weight: 200;
+  font-size: clamp(2.5rem, 4.5vw, 4.5rem);
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+:root[data-theme='dark'] .stat-figure {
+  font-weight: 300;
 }
 
 /*

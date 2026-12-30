@@ -2,6 +2,11 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+#[derive(Deserialize)]
+pub struct RecentEncountersQuery {
+    pub limit: Option<i64>,
+}
+
 /// The real, tracked states only. There's no "in consultation" distinct from
 /// `Open` yet — that's the same state until the diary (and its own status)
 /// exists to show it differently.
