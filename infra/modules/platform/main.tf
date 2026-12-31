@@ -300,6 +300,7 @@ resource "aws_ecs_task_definition" "backend" {
         { name = "DB_PASSWORD", valueFrom = "${var.database_master_user_secret_arn}:password::" },
         { name = "JWT_SECRET", valueFrom = "${var.app_secret_arn}:JWT_SECRET::" },
         { name = "JWT_SECRET_PREVIOUS", valueFrom = "${var.app_secret_arn}:JWT_SECRET_PREVIOUS::" },
+        { name = "FIELD_ENCRYPTION_KEY", valueFrom = "${var.app_secret_arn}:FIELD_ENCRYPTION_KEY::" },
       ]
       logConfiguration = {
         logDriver = "awslogs"

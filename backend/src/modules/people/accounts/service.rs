@@ -18,6 +18,7 @@ use crate::{
         auth::TenantUser,
         db,
         error::{AppError, AppResult},
+        field_crypto::FieldKey,
         ws::{Event, EventBus, EventKind},
     },
     modules::{
@@ -30,11 +31,12 @@ use crate::{
 pub struct AccountsService {
     pool: PgPool,
     bus: EventBus,
+    key: FieldKey,
 }
 
 impl AccountsService {
-    pub fn new(pool: PgPool, bus: EventBus) -> Self {
-        Self { pool, bus }
+    pub fn new(pool: PgPool, bus: EventBus, key: FieldKey) -> Self {
+        Self { pool, bus, key }
     }
 
     pub async fn get(&self, actor: &TenantUser, id: Uuid) -> AppResult<AccountResponse> {
@@ -250,7 +252,7 @@ impl AccountsService {
                 p
             }
             NewPatientPerson::New(p) => {
-                persons::service::insert_person(&mut tx, t, &p, actor.user_id)
+                persons::service::insert_person(&mut tx, t, &p, actor.user_id, &self.key)
                     .await?
                     .id
             }

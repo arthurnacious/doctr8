@@ -25,7 +25,7 @@ use crate::{
         access::tenants::dto::FileMode,
         billing::providers::{self, dto::ProviderKind},
         booking::{appointment_types, appointments, locations},
-        people::{accounts, patients::repository as patients_repo},
+        people::{accounts, patients::repository as patients_repo, persons},
     },
 };
 
@@ -61,6 +61,11 @@ impl EncountersService {
         let lookup = repo::patient_lookup(&mut tx, t, given_patient_id)
             .await?
             .ok_or(AppError::NotFound("patient"))?;
+        if persons::repository::is_processing_restricted(&mut tx, t, lookup.person_id).await? {
+            return Err(AppError::Conflict(
+                "A deletion request restricts processing of this record".into(),
+            ));
+        }
         let mode = FileMode::from_db(&lookup.file_mode).map_err(AppError::Internal)?;
 
         providers::service::usable(
@@ -169,6 +174,16 @@ impl EncountersService {
     ) -> AppResult<Vec<EncounterResponse>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
         let rows = repo::list_for_person(&mut tx, actor.tenant_id, person_id).await?;
+        audit::record(
+            &mut tx,
+            actor.tenant_id,
+            actor.user_id,
+            "encounters.list_viewed",
+            "person",
+            person_id,
+            json!({}),
+        )
+        .await?;
         tx.commit().await?;
         Ok(rows
             .into_iter()

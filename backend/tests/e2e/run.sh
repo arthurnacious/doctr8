@@ -37,8 +37,10 @@ PSQL="psql $TEST_DATABASE_URL -q -v ON_ERROR_STOP=1"
 
 DATABASE_URL="$TEST_DATABASE_URL" DATABASE_ROLE=doctr8_app \
 JWT_SECRET="e2e-secret-e2e-secret-e2e-secret-e2e" \
+FIELD_ENCRYPTION_KEY="ZTJlLXRlc3Qta2V5LTMyLWJ5dGVzLWV4YWN0bHkhISE=" \
 BIND_ADDR="127.0.0.1:$API_PORT" COOKIE_SECURE=false RUST_LOG=debug \
 REMINDER_DISPATCH_TICK_SECS=2 \
+RETENTION_REVIEW_TICK_SECS=2 \
   "$ROOT/target/debug/doctr8-api" >"$WORK/api.log" 2>&1 &
 SRV=$!
 
@@ -47,7 +49,7 @@ curl -sf "127.0.0.1:$API_PORT/health" >/dev/null || { echo "API did not start:";
 
 set +e
 status=0
-for suite in access people billing documents consent booking reporting clinical cashup ledger; do
+for suite in access people billing documents consent booking reporting clinical cashup ledger compliance security; do
   echo "##### $suite"
   "$ROOT/tests/e2e/$suite.sh" "http://127.0.0.1:$API_PORT" "$PSQL" | tee "$WORK/$suite.result"
   grep -q 'RESULT: .* 0 failed' "$WORK/$suite.result" || status=1

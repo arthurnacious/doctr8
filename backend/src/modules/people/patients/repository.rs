@@ -4,6 +4,7 @@ use uuid::Uuid;
 use chrono::NaiveDate;
 
 use super::dto::{PatientResponse, PatientSearch};
+use crate::common::field_crypto::FieldKey;
 
 pub async fn insert(
     conn: &mut PgConnection,
@@ -73,7 +74,10 @@ pub struct PatientListRow {
     pub last_name: String,
     pub date_of_birth: Option<NaiveDate>,
     pub id_type: Option<String>,
-    pub id_number: Option<String>,
+    /// Encrypted — decrypted (then masked, never shown raw) by the service
+    /// layer, which holds the key.
+    pub id_number_enc: Option<Vec<u8>>,
+    pub id_number_nonce: Option<Vec<u8>>,
     pub scheme_name: Option<String>,
     pub plan_name: Option<String>,
     pub membership_number: Option<String>,
@@ -93,7 +97,7 @@ const LIST_FROM: &str = "
      WHERE pt.tenant_id = $1
        AND ($2::text IS NULL OR pt.status = $2)
        AND ($3
-         OR ($4::text   IS NOT NULL AND p.id_number = $4)
+         OR ($4::bytea  IS NOT NULL AND p.id_number_hash = $4)
          OR ($5::bigint IS NOT NULL AND a.account_no = $5)
          OR ($6::text   IS NOT NULL AND m.membership_number = $6)
          OR ($7::text IS NOT NULL AND $8::text IS NULL AND (
@@ -106,12 +110,15 @@ const LIST_FROM: &str = "
             OR (lower(p.first_name) LIKE $7 || '%' AND lower(p.last_name) LIKE $8 || '%'))))";
 
 macro_rules! bind_search {
-    ($q:expr, $tenant:expr, $s:expr) => {{
+    ($q:expr, $tenant:expr, $s:expr, $key:expr) => {{
         let t = $s.terms.as_ref();
         $q.bind($tenant)
             .bind($s.status.as_db())
             .bind(t.is_none())
-            .bind(t.and_then(|t| t.id_number.clone()))
+            .bind(
+                t.and_then(|t| t.id_number.as_deref())
+                    .map(|n| $key.keyed_hash(n)),
+            )
             .bind(t.and_then(|t| t.account_no))
             .bind(t.and_then(|t| t.membership_number.clone()))
             .bind(t.and_then(|t| t.name_a.clone()))
@@ -123,9 +130,10 @@ pub async fn search_count(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     s: &PatientSearch,
+    key: &FieldKey,
 ) -> Result<i64, sqlx::Error> {
     let sql = format!("SELECT count(*) {LIST_FROM}");
-    bind_search!(sqlx::query_scalar(&sql), tenant_id, s)
+    bind_search!(sqlx::query_scalar(&sql), tenant_id, s, key)
         .fetch_one(conn)
         .await
 }
@@ -134,10 +142,11 @@ pub async fn search_page(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     s: &PatientSearch,
+    key: &FieldKey,
 ) -> Result<Vec<PatientListRow>, sqlx::Error> {
     let sql = format!(
         "SELECT pt.id AS patient_id, pt.person_id, pt.account_id, a.account_no, pt.dependant_code, pt.status,
-                p.title, p.first_name, p.last_name, p.date_of_birth, p.id_type, p.id_number,
+                p.title, p.first_name, p.last_name, p.date_of_birth, p.id_type, p.id_number_enc, p.id_number_nonce,
                 s.name AS scheme_name, pl.name AS plan_name, m.membership_number,
                 mm.id AS main_member_person_id, mm.first_name AS main_member_first_name,
                 mm.last_name AS main_member_last_name
@@ -145,7 +154,7 @@ pub async fn search_page(
          ORDER BY lower(p.last_name), lower(p.first_name), a.account_no, pt.dependant_code
          LIMIT $9 OFFSET $10"
     );
-    bind_search!(sqlx::query_as(&sql), tenant_id, s)
+    bind_search!(sqlx::query_as(&sql), tenant_id, s, key)
         .bind(s.page_size)
         .bind(s.offset())
         .fetch_all(conn)

@@ -88,6 +88,9 @@ define_permissions! {
     DebtorsManage => "debtors.manage" : "Send statements and manage debtor follow-ups",
     CashupManage => "cashup.manage" : "Close daily cash-ups and import and match bank statements",
     LedgerManage => "ledger.manage" : "Close an accounting period, locking it against new postings",
+    ComplianceViewAccessLog => "compliance.view_access_log" : "See who has viewed a patient's clinical record, and when",
+    ComplianceManageDataRequests => "compliance.manage_data_requests" : "Export, correct or action a deletion request for everything held about a person",
+    ComplianceManageRetention => "compliance.manage_retention" : "Set the practice's record retention period and review records flagged past it",
 }
 
 impl Serialize for Permission {

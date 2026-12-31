@@ -17,6 +17,7 @@ use crate::{
         auth::TenantUser,
         db,
         error::{AppError, AppResult, on_unique},
+        field_crypto::FieldKey,
         validation,
         ws::EventBus,
     },
@@ -49,11 +50,12 @@ const PATIENT_UNIQUES: &[(&str, &str)] = &[
 pub struct PatientsService {
     pool: PgPool,
     bus: EventBus,
+    key: FieldKey,
 }
 
 impl PatientsService {
-    pub fn new(pool: PgPool, bus: EventBus) -> Self {
-        Self { pool, bus }
+    pub fn new(pool: PgPool, bus: EventBus, key: FieldKey) -> Self {
+        Self { pool, bus, key }
     }
 
     /// The patient list: one search box, paged on the server, ID numbers masked.
@@ -64,19 +66,21 @@ impl PatientsService {
     ) -> AppResult<PatientPage> {
         let s = req.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let total = repo::search_count(&mut tx, actor.tenant_id, &s).await?;
+        let total = repo::search_count(&mut tx, actor.tenant_id, &s, &self.key).await?;
         let rows = if total == 0 {
             Vec::new()
         } else {
-            repo::search_page(&mut tx, actor.tenant_id, &s).await?
+            repo::search_page(&mut tx, actor.tenant_id, &s, &self.key).await?
         };
         tx.commit().await?;
-        Ok(PatientPage {
-            items: rows
-                .into_iter()
-                .map(|r| PatientListItem {
-                    id_number_masked: r
-                        .id_number
+        let items = rows
+            .into_iter()
+            .map(|r| {
+                let id_number = self
+                    .key
+                    .decrypt_optional(r.id_number_enc.as_deref(), r.id_number_nonce.as_deref())?;
+                Ok(PatientListItem {
+                    id_number_masked: id_number
                         .as_deref()
                         .map(|n| mask_id_number(r.id_type.as_deref(), n)),
                     main_member: match (
@@ -107,7 +111,10 @@ impl PatientsService {
                     plan_name: r.plan_name,
                     membership_number: r.membership_number,
                 })
-                .collect(),
+            })
+            .collect::<AppResult<Vec<_>>>()?;
+        Ok(PatientPage {
+            items,
             total,
             page: s.page,
             page_size: s.page_size,
@@ -397,14 +404,23 @@ impl PatientsService {
                     *id
                 }
                 PersonSource::New(new) => {
-                    persons::service::insert_person(&mut tx, t, new, by)
+                    persons::service::insert_person(&mut tx, t, new, by, &self.key)
                         .await?
                         .id
                 }
             };
             patient_ids.push(id);
         }
-        let guarantor = resolve_party(&mut tx, t, by, &file.guarantor, &patient_ids, None).await?;
+        let guarantor = resolve_party(
+            &mut tx,
+            t,
+            by,
+            &file.guarantor,
+            &patient_ids,
+            None,
+            &self.key,
+        )
+        .await?;
 
         // 2. Medical aid
         let (membership_id, principal) = match &file.medical_aid {
@@ -421,6 +437,7 @@ impl PatientsService {
                     &m.main_member,
                     &patient_ids,
                     Some(guarantor),
+                    &self.key,
                 )
                 .await?;
                 let new = NewMembership {
@@ -490,6 +507,7 @@ async fn resolve_party(
     party: &Party,
     patient_ids: &[Uuid],
     guarantor: Option<Uuid>,
+    key: &FieldKey,
 ) -> AppResult<Uuid> {
     match party {
         Party::Patient(i) => Ok(patient_ids[*i]),
@@ -500,8 +518,10 @@ async fn resolve_party(
             persons::service::ensure_exists(conn, tenant_id, *id).await?;
             Ok(*id)
         }
-        Party::New(new) => Ok(persons::service::insert_person(conn, tenant_id, new, by)
-            .await?
-            .id),
+        Party::New(new) => Ok(
+            persons::service::insert_person(conn, tenant_id, new, by, key)
+                .await?
+                .id,
+        ),
     }
 }

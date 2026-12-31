@@ -53,6 +53,14 @@ enum Command {
         #[arg(long)]
         no_backdate: bool,
     },
+    /// One-off data migration (POPIA — see docs/SECURITY-REVIEW.md): encrypt
+    /// every persons.id_number still in plain text, after migration 0030
+    /// has added the id_number_enc/_nonce/_hash columns and before
+    /// migration 0031 drops the old plain-text column. Idempotent: only
+    /// rows with no hash yet are touched, so it can be re-run safely.
+    /// Needs MIGRATION_DATABASE_URL (bypasses RLS: this must see every
+    /// tenant) and FIELD_ENCRYPTION_KEY.
+    BackfillIdEncryption,
 }
 
 #[tokio::main]
@@ -92,6 +100,7 @@ async fn main() -> anyhow::Result<()> {
         }) => {
             return seed(patients, staff, days, !no_documents, !no_backdate).await;
         }
+        Some(Command::BackfillIdEncryption) => return backfill_id_encryption().await,
         None => {}
     }
 
@@ -171,6 +180,13 @@ async fn main() -> anyhow::Result<()> {
         ),
     );
 
+    // Flags patients past the practice's retention period for an owner to
+    // review (never deletes anything itself). Checked daily by default.
+    tokio::spawn(modules::compliance::retention::run_retention_review_loop(
+        pool.clone(),
+        std::time::Duration::from_secs(config.retention_review_tick_secs),
+    ));
+
     let bind_addr = config.bind_addr.clone();
     // Spans record method, path and a fresh request id only. Query strings
     // and headers are never logged: they can carry patient details or
@@ -187,9 +203,10 @@ async fn main() -> anyhow::Result<()> {
             tenant_id = tracing::field::Empty,
         )
     });
-    let app = modules::router()
-        .with_state(AppState::with_events(pool, config, events))
-        .layer(trace);
+    let app = common::security_headers::layers(
+        modules::router().with_state(AppState::with_events(pool, config, events)),
+    )
+    .layer(trace);
 
     let listener = tokio::net::TcpListener::bind(&bind_addr)
         .await
@@ -219,6 +236,46 @@ async fn migrate() -> anyhow::Result<()> {
         .await
         .context("applying migrations")?;
     tracing::info!("migrations up to date");
+    Ok(())
+}
+
+/// See `Command::BackfillIdEncryption` and migrations 0030/0031.
+async fn backfill_id_encryption() -> anyhow::Result<()> {
+    let url = std::env::var("MIGRATION_DATABASE_URL").context(
+        "MIGRATION_DATABASE_URL must be set (a superuser, or a role with BYPASSRLS): this must see every tenant's rows",
+    )?;
+    let key = common::field_crypto::FieldKey::from_base64(
+        &std::env::var("FIELD_ENCRYPTION_KEY").context("FIELD_ENCRYPTION_KEY must be set")?,
+    )?;
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .context("connecting as migration user")?;
+
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, id_number FROM persons WHERE id_number IS NOT NULL AND id_number_hash IS NULL",
+    )
+    .fetch_all(&pool)
+    .await
+    .context("reading persons still awaiting backfill")?;
+
+    let total = rows.len();
+    for (id, plaintext) in rows {
+        let (ciphertext, nonce) = key.encrypt(&plaintext);
+        let hash = key.keyed_hash(&plaintext);
+        sqlx::query(
+            "UPDATE persons SET id_number_enc = $2, id_number_nonce = $3, id_number_hash = $4 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(ciphertext)
+        .bind(nonce)
+        .bind(hash)
+        .execute(&pool)
+        .await
+        .context("writing encrypted id_number")?;
+    }
+    tracing::info!(rows = total, "backfilled id_number encryption");
     Ok(())
 }
 
@@ -505,7 +562,11 @@ async fn seed_patients(
             .collect(),
     };
     let events = common::ws::EventBus::new();
-    let patients_svc = patients::service::PatientsService::new(pool.clone(), events.clone());
+    let patients_svc = patients::service::PatientsService::new(
+        pool.clone(),
+        events.clone(),
+        config.field_encryption_key.clone(),
+    );
     let documents_svc = documents::service::DocumentsService::new(
         pool,
         events,

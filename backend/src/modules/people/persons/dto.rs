@@ -221,7 +221,17 @@ pub struct PersonResponse {
     pub date_of_death: Option<NaiveDate>,
     pub sex: Option<String>,
     pub id_type: Option<String>,
+    /// Decrypted after the row is fetched (see `PersonResponse::decrypt_id_number`);
+    /// never read from a query column directly.
+    #[sqlx(skip)]
     pub id_number: Option<String>,
+    /// AES-256-GCM ciphertext/nonce for `id_number`. Never serialised: these
+    /// exist only so the row can carry them from the query to the decrypt
+    /// step.
+    #[serde(skip)]
+    pub id_number_enc: Option<Vec<u8>>,
+    #[serde(skip)]
+    pub id_number_nonce: Option<Vec<u8>>,
     pub id_country: Option<String>,
     pub email: Option<String>,
     pub mobile: Option<String>,
@@ -234,8 +244,27 @@ pub struct PersonResponse {
     /// Set once this record has been merged into another; it stays (nothing
     /// is removed from the file), it's just no longer the live record.
     pub merged_into_person_id: Option<Uuid>,
+    /// Set once a deletion request is recorded (see `compliance::data_requests`).
+    /// Blocks further active processing (editing, starting a new encounter);
+    /// reads, including the data-subject export itself, are unaffected.
+    pub processing_restricted_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+impl PersonResponse {
+    /// Fill in `id_number` from `id_number_enc`/`id_number_nonce`. Call once
+    /// right after fetching, before this response reaches a handler.
+    pub fn decrypt_id_number(
+        &mut self,
+        key: &crate::common::field_crypto::FieldKey,
+    ) -> AppResult<()> {
+        self.id_number = key.decrypt_optional(
+            self.id_number_enc.as_deref(),
+            self.id_number_nonce.as_deref(),
+        )?;
+        Ok(())
+    }
 }
 
 /// Search result: enough to pick the right person, no ID number or contacts.
@@ -365,8 +394,26 @@ pub struct DuplicateCandidate {
     pub last_name: String,
     pub preferred_name: Option<String>,
     pub date_of_birth: Option<NaiveDate>,
+    #[sqlx(skip)]
     pub id_number: Option<String>,
+    #[serde(skip)]
+    pub id_number_enc: Option<Vec<u8>>,
+    #[serde(skip)]
+    pub id_number_nonce: Option<Vec<u8>>,
     pub files_count: i64,
+}
+
+impl DuplicateCandidate {
+    pub fn decrypt_id_number(
+        &mut self,
+        key: &crate::common::field_crypto::FieldKey,
+    ) -> AppResult<()> {
+        self.id_number = key.decrypt_optional(
+            self.id_number_enc.as_deref(),
+            self.id_number_nonce.as_deref(),
+        )?;
+        Ok(())
+    }
 }
 
 #[derive(Serialize)]

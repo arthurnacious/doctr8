@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use uuid::Uuid;
 
 use crate::{
-    common::{auth::TenantUser, jwt::JwtKeys, permission::Permission},
+    common::{auth::TenantUser, field_crypto::FieldKey, jwt::JwtKeys, permission::Permission},
     config::{Config, S3Config},
 };
 
@@ -42,6 +42,10 @@ pub fn config() -> Config {
         },
         reminder_dispatch_tick_secs: 60,
         sentry_dsn: None,
+        login_rate_limit_max_failures: 10,
+        login_rate_limit_window_secs: 900,
+        field_encryption_key: FieldKey::from_bytes(&[0x42; 32]),
+        retention_review_tick_secs: 60,
     }
 }
 

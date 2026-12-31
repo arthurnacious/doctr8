@@ -18,6 +18,7 @@ use crate::{
         auth::TenantUser,
         db,
         error::{AppError, AppResult, on_unique},
+        field_crypto::FieldKey,
         ws::EventBus,
     },
     modules::people::accounts,
@@ -32,11 +33,12 @@ const PERSON_UNIQUES: &[(&str, &str)] = &[(
 pub struct PersonsService {
     pool: PgPool,
     bus: EventBus,
+    key: FieldKey,
 }
 
 impl PersonsService {
-    pub fn new(pool: PgPool, bus: EventBus) -> Self {
-        Self { pool, bus }
+    pub fn new(pool: PgPool, bus: EventBus, key: FieldKey) -> Self {
+        Self { pool, bus, key }
     }
 
     pub async fn create(
@@ -46,17 +48,19 @@ impl PersonsService {
     ) -> AppResult<PersonResponse> {
         let new = input.validate(Utc::now().date_naive())?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let person = insert_person(&mut tx, actor.tenant_id, &new, actor.user_id).await?;
+        let person =
+            insert_person(&mut tx, actor.tenant_id, &new, actor.user_id, &self.key).await?;
         tx.commit().await?;
         Ok(person)
     }
 
     pub async fn get(&self, actor: &TenantUser, id: Uuid) -> AppResult<PersonResponse> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let person = repo::find(&mut tx, actor.tenant_id, id)
+        let mut person = repo::find(&mut tx, actor.tenant_id, id)
             .await?
             .ok_or(AppError::NotFound("person"))?;
         tx.commit().await?;
+        person.decrypt_id_number(&self.key)?;
         Ok(person)
     }
 
@@ -76,13 +80,19 @@ impl PersonsService {
                 "This record was merged into another; edit {into} instead"
             )));
         }
-        let person = repo::replace(&mut tx, actor.tenant_id, id, &new)
+        if existing.processing_restricted_at.is_some() {
+            return Err(AppError::Conflict(
+                "A deletion request restricts processing of this record".into(),
+            ));
+        }
+        let mut person = repo::replace(&mut tx, actor.tenant_id, id, &new, &self.key)
             .await
             .map_err(on_unique(PERSON_UNIQUES))?
             .ok_or(AppError::NotFound("person"))?;
         let files = accounts::repository::involving_person(&mut tx, actor.tenant_id, id).await?;
         accounts::service::announce_files(&mut tx, &self.bus, actor.tenant_id, files).await?;
         tx.commit().await?;
+        person.decrypt_id_number(&self.key)?;
         Ok(person)
     }
 
@@ -93,7 +103,7 @@ impl PersonsService {
     ) -> AppResult<Vec<PersonSummary>> {
         let terms = req.validate()?;
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let found = repo::search(&mut tx, actor.tenant_id, &terms).await?;
+        let found = repo::search(&mut tx, actor.tenant_id, &terms, &self.key).await?;
         tx.commit().await?;
         Ok(found)
     }
@@ -112,9 +122,12 @@ impl PersonsService {
     /// name and date of birth. Already-merged people never show up.
     pub async fn duplicates(&self, actor: &TenantUser) -> AppResult<Vec<DuplicateGroup>> {
         let mut tx = db::begin(&self.pool, actor.scope()).await?;
-        let by_id = repo::duplicates_by_id_number(&mut tx, actor.tenant_id).await?;
+        let mut by_id = repo::duplicates_by_id_number(&mut tx, actor.tenant_id).await?;
         let by_name = repo::duplicates_by_name_and_dob(&mut tx, actor.tenant_id).await?;
         tx.commit().await?;
+        for c in &mut by_id {
+            c.decrypt_id_number(&self.key)?;
+        }
 
         let mut groups = group_adjacent(by_id, "same_id_number", |c| {
             c.id_number.clone().unwrap_or_default()
@@ -196,12 +209,19 @@ impl PersonsService {
             .await?;
         }
 
-        let merged = repo::replace(&mut tx, t, merge_req.keep_person_id, &merge_req.fields)
-            .await
-            .map_err(on_unique(PERSON_UNIQUES))?
-            .ok_or(AppError::NotFound("person"))?;
+        let mut merged = repo::replace(
+            &mut tx,
+            t,
+            merge_req.keep_person_id,
+            &merge_req.fields,
+            &self.key,
+        )
+        .await
+        .map_err(on_unique(PERSON_UNIQUES))?
+        .ok_or(AppError::NotFound("person"))?;
         accounts::service::announce_files(&mut tx, &self.bus, t, affected).await?;
         tx.commit().await?;
+        merged.decrypt_id_number(&self.key)?;
         Ok(merged)
     }
 }
@@ -236,10 +256,13 @@ pub async fn insert_person(
     tenant_id: Uuid,
     new: &NewPerson,
     created_by: Uuid,
+    key: &FieldKey,
 ) -> AppResult<PersonResponse> {
-    repo::insert(conn, tenant_id, new, created_by)
+    let mut person = repo::insert(conn, tenant_id, new, created_by, key)
         .await
-        .map_err(on_unique(PERSON_UNIQUES))
+        .map_err(on_unique(PERSON_UNIQUES))?;
+    person.decrypt_id_number(key)?;
+    Ok(person)
 }
 
 /// 404 unless the person exists in this practice.

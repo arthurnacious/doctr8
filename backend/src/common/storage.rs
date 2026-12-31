@@ -88,6 +88,20 @@ impl ObjectStore {
         Ok(())
     }
 
+    /// Fetches an object's bytes directly — used only where the server
+    /// itself needs the content (e.g. bundling a data-subject export into a
+    /// ZIP), never as a substitute for `presigned_download_url`.
+    pub async fn get(&self, key: &str) -> anyhow::Result<Vec<u8>> {
+        let output = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .send()
+            .await?;
+        Ok(output.body.collect().await?.into_bytes().to_vec())
+    }
+
     pub fn download_ttl_secs(&self) -> u64 {
         self.download_ttl.as_secs()
     }

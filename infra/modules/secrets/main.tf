@@ -8,15 +8,18 @@
 # `aws secretsmanager put-secret-value` commands that put real values in.
 resource "aws_secretsmanager_secret" "app" {
   name                    = "doctr8/${var.environment}/app"
-  description             = "doctr8 ${var.environment}: JWT_SECRET, JWT_SECRET_PREVIOUS and anything else backend/.env.example marks as a secret. Keys match the env var names exactly; the ECS task definition (platform module) maps each one in."
+  description             = "doctr8 ${var.environment}: JWT_SECRET, JWT_SECRET_PREVIOUS, FIELD_ENCRYPTION_KEY and anything else backend/.env.example marks as a secret. Keys match the env var names exactly; the ECS task definition (platform module) maps each one in."
   recovery_window_in_days = 7
 
   tags = var.tags
 }
 
 resource "aws_secretsmanager_secret_version" "app" {
-  secret_id     = aws_secretsmanager_secret.app.id
-  secret_string = jsonencode({ JWT_SECRET = "REPLACE_ME" })
+  secret_id = aws_secretsmanager_secret.app.id
+  secret_string = jsonencode({
+    JWT_SECRET           = "REPLACE_ME"
+    FIELD_ENCRYPTION_KEY = "REPLACE_ME"
+  })
 
   lifecycle {
     ignore_changes = [secret_string]

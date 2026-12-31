@@ -1526,3 +1526,245 @@ restore or snapshot restore to a **new**, disposable instance, checked
 the same way, then deleted) — there's no `pg_dump` file to restore
 against RDS, since RDS's own automated backups are what's actually
 relied on there.
+
+## 2026-12-31 — Security review: two-step verification rated High, not fixed this stage
+
+**Decision:** `docs/SECURITY-REVIEW.md` rates "no backend support for
+two-step verification" as High severity but does not fix it in Stage 2
+("fix every critical and high finding, with a test for each").
+
+**Why:** the stub (`frontend/src/lib/auth/stubs.ts`) already documents
+itself as non-functional, is off by default (`VITE_TWO_STEP_STUB` unset
+in every deployed config), and the login path today is honestly
+password-only — there is no false sense of security being shipped.
+Building a real second factor (enrolment, TOTP or recovery codes,
+trusted-device cookie, a verification endpoint, recovery-code
+consumption, tests for all of it) is feature work on the scale of
+Stage 3's POPIA controls, not a same-day Stage 2 fix alongside
+security headers and rate limiting. Rushing a half-tested auth
+addition under this stage's time pressure felt like a worse outcome
+than clearly flagging it, with a concrete recommendation, as the one
+High finding deliberately left for a dedicated follow-up.
+
+**Alternative considered:** downgrade it to Medium so "every Critical
+and High is fixed" stays literally true. Rejected: that would
+understate a real gap for an EMR just to make the finding list look
+clean, which is exactly the kind of review dishonesty the task asked
+to avoid.
+
+## 2026-12-31 — Security review: `vite preview` in production — critical CVE fixed, architecture concern documented, not rebuilt
+
+**Decision:** upgraded `vite` (and the transitively vulnerable `ws`,
+`js-yaml`) to closed the specific Critical/High CVEs `npm audit`
+found. Did not replace `vite preview` with TanStack Start's generated
+`dist/server/server.js` Node entry point in this stage.
+
+**Why:** the CVE itself (GHSA-p4f5-76q4-ffq7) is closed by the version
+bump, which is what made this finding Critical in the first place.
+The deeper point — that `vite preview` isn't a hardened production
+server regardless of patch level — is real and is written up as a
+recommendation in the review, but `dist/server/server.js` doesn't
+self-start as a plain Node script (confirmed by running it directly:
+it loads and exits with no listener, meaning it's built for a specific
+hosting adapter/preset this project's Vite config doesn't currently
+select) — making that switch work would mean picking and configuring
+a TanStack Start deployment target, which is a deploy-infra-stage-sized
+change, not something to improvise safely in the middle of a security
+fix pass. Documented as the one open architecture recommendation
+instead of shipping an untested replacement server.
+
+## 2026-12-31 — Security review: frontend CSP needs `'unsafe-inline'` for scripts, and had to be set from a plugin, not Vite's `headers` option
+
+**Decision:** the frontend's new CSP (`frontend/vite.config.ts`) allows
+`'unsafe-inline'` in `script-src`, and is applied via a custom Vite
+plugin (`securityHeadersPlugin`, registered before `tanstackStart()`)
+rather than Vite's built-in `server.headers`/`preview.headers` config.
+
+**Why:** every SSR page ships several bare `<script>` tags with
+per-request hydration/streaming payloads — confirmed by building the
+app, running `vite preview`, and grepping a real page's HTML. Vite's
+own `headers` option never reached those pages at all: it only
+answers requests Vite's own middleware handles (static assets), while
+the TanStack Start plugin's SSR handler fully owns the response for
+every page route and never calls back into Vite's header step —
+confirmed the same way, a static asset got every header, `/sign-in`
+got none. Moving the header-setting into a plugin ordered before
+`tanstackStart()` fixed that (Node queues headers on `res` and only
+flushes them at the first write, so an earlier middleware's headers
+survive even though a later handler fully owns the body). Once pages
+actually carried the CSP, a strict `script-src 'self'` (no
+`'unsafe-inline'`) broke hydration in a real run — the inline scripts
+are blocked outright, and neither a nonce nor a static hash works for
+content that's different on every request without changes to
+TanStack Start's own renderer.
+
+**Alternative considered:** skip CSP on the frontend entirely and
+rely on the API's strict `default-src 'none'` policy alone. Rejected:
+the API serves no HTML, so its CSP protects nothing a browser
+actually renders — the frontend's pages are the one place CSP has any
+real effect (framing, cross-origin script/object loading, form
+hijacking), even at reduced strength.
+
+**Recommendation:** revisit `script-src` once TanStack Start exposes
+a way to stamp a per-request nonce onto its own hydration scripts.
+
+## 2026-12-31 — Security review: RDS egress rule removed, not re-verified with `terraform validate`
+
+**Decision:** removed the database module's `0.0.0.0/0` all-ports
+egress rule (`infra/modules/database/main.tf`) for the Medium finding
+in `docs/SECURITY-REVIEW.md`. Checked by hand (brace/paren balance,
+careful re-read) rather than `terraform validate`/`tofu validate` —
+neither binary was available in this stage's sandbox (the deploy-infra
+stage's own portable binary didn't persist between forked sessions).
+
+**Why:** the change is a pure deletion of one `aws_security_group_rule`
+resource with no other references to it anywhere in `infra/` (grepped
+first), so the syntax risk is low, but this is still unverified by the
+tool itself — re-run `tofu validate`/`tofu plan` on this module
+before applying it for real.
+
+## 2026-12-31 — POPIA: field-level encryption for ID/passport numbers, app-layer not pgcrypto, two-phase migration
+
+**Decision:** `persons.id_number` is now AES-256-GCM ciphertext
+(`id_number_enc`/`id_number_nonce`) plus an HMAC-SHA256 keyed hash
+(`id_number_hash`) used for exact-match search and the uniqueness
+constraint; the plaintext column is gone. Encryption and decryption
+happen entirely in Rust (`common::field_crypto::FieldKey`), never in SQL.
+The key is `FIELD_ENCRYPTION_KEY` (new, required, base64 of 32 bytes).
+Migration is two-phase: 0030 adds the new columns (plaintext column kept,
+new constraints added `NOT VALID` so existing rows aren't rejected
+outright), a `doctr8-api backfill-id-encryption` CLI command encrypts
+every pre-existing row (idempotent — only touches rows with no hash yet),
+then 0031 drops the plaintext column and validates the constraint for
+real.
+
+**Why:** doing the crypto in the app, not via Postgres's `pgcrypto`
+extension, means the encryption key never has to be sent into a SQL
+query as a bind parameter — `pgp_sym_encrypt(value, key)` would put the
+key itself into a value `tracing`'s query-logging, `auto_explain`, or a
+future `pg_stat_statements`-style tool could capture, which runs against
+exactly the kind of accidental-PII-in-logs risk this review was meant to
+catch. Keeping the key only in the Rust process's memory (loaded once
+from Secrets Manager) avoids that path entirely. The two-phase migration
+mirrors the "migrations must be backwards compatible" rule from the
+deploy-infra work: a schema change that needs a data transform can't
+safely happen in one step when the transform itself needs application
+code (the encryption key) that a bare SQL migration can't reach.
+
+**Bug found and fixed during this work, worth remembering:** the
+original schema's column-level `GRANT UPDATE (..., id_number, ...)` named
+the old column explicitly. Dropping that column in 0031 doesn't
+automatically grant anything on the new ones — `doctr8_app` had no
+UPDATE grant on `id_number_enc`/`_nonce`/`_hash` at all until 0030 was
+updated to add it, so every edit touching a person's ID number failed
+with Postgres `insufficient_privilege` (42501), which this API's own
+error mapping turns into a plain 403 Forbidden — it looked exactly like
+a permissions bug, not a migration bug, and was only caught by actually
+running the full e2e suite against the new schema end to end rather than
+trusting the unit tests (which mock the database and can't see a GRANT
+at all).
+
+**Alternative considered:** keep `id_number` in RDS's native encryption
+at rest only (already true for the whole database) and skip field-level
+encryption entirely. Rejected: the task asked for it explicitly, and
+column-level encryption is real defence in depth — RDS "encryption at
+rest" protects against someone stealing the physical storage/snapshots,
+not against a compromised or overly-broad DB credential reading the
+table directly, which field-level encryption with an app-only key does.
+
+## 2026-12-31 — POPIA: access log scope (which reads count as "viewing a patient's clinical record")
+
+**Decision:** the new `GET /persons/{id}/access-log` (`compliance.view_access_log`,
+`modules/compliance/access_log`) surfaces exactly the `audit_log` actions
+already recorded at the five read methods that are genuinely scoped to
+one person's whole clinical record — `encounters.list_viewed`,
+`vitals.trend_viewed`, `allergies.viewed`, `chronic_conditions.viewed`,
+`letter.list_viewed`. Four of these five calls to `audit::record` already
+existed in the codebase before this stage; only `encounters::list_for_person`
+was missing one, added here. Per-encounter detail reads (a single note,
+prescription or diagnosis list, keyed by `encounter_id` not `person_id`)
+and document list/download are deliberately **not** instrumented this
+round.
+
+**Why:** the task's wording is "every view of a patient's clinical
+record... with who and when", which this reading takes to mean "opened
+this patient's chart", not literally every SQL `SELECT` that happens to
+touch clinical data. The five instrumented methods are exactly the
+person-scoped entry points a clinical screen would call to show a
+patient's history; an encounter-scoped detail read would need an extra
+encounter→person lookup to attribute it, and document reads aren't
+instrumented at all yet (see the open recommendation below).
+
+**Recommendation (not done this round):** audit `documents::service::list`
+and `download_link` the same way — a patient's uploaded documents (lab
+results, referral letters) are personal/health information too, and
+right now a document list or download leaves no access-log trace.
+
+## 2026-12-31 — POPIA: data subject requests, "restrict processing" as a flag two write paths respect
+
+**Decision:** `data_subject_requests` (migration 0033) tracks export,
+correction and deletion requests through to resolution.
+`GET /persons/{id}/export` is self-recording — downloading it both
+returns the ZIP and writes an already-`completed` request row plus a
+`data_request.exported` audit entry, so there's no separate "ask for an
+export" step. A deletion request additionally sets
+`persons.processing_restricted_at` immediately, which two write paths
+now check and refuse with a 409: `persons::service::replace` (editing
+demographics) and `encounters::service::start` (beginning a new
+consultation). Nothing is ever deleted by this module.
+
+**Why:** the task's own wording — "deletion follows medical record
+retention rules... record the request and restrict processing instead
+of deleting early" — asks for exactly this: a flag the app honours, not
+an erasure. Scoping enforcement to those two call sites specifically
+because they're the clearest "actively processing this person's data"
+actions in the system; reads (including the export itself) are
+deliberately never blocked, since a restricted person's data still
+needs to be readable to fulfil the very request that restricted it.
+
+**Recommendation (not done this round):** billing/account records
+(invoices, medical aid claims) aren't bundled into the export yet — an
+"account" isn't 1:1 with a person (one account can have several
+dependants), so deciding exactly what counts as "this person's share"
+of a shared account needs its own design pass. Also not enforced: the
+restriction doesn't yet block billing a visit or recording a payment for
+a restricted person, only starting a new clinical encounter and editing
+demographics.
+
+## 2026-12-31 — POPIA: retention settings and review job (flag, never delete)
+
+**Decision:** `tenants.retention_months` (default 72 — HPCSA's 6-year
+minimum for adult records) is set per practice via
+`compliance.manage_retention`. A background job
+(`run_retention_review_loop`, mirroring the existing appointment-reminder
+dispatch loop's per-tenant pattern) scans daily and inserts a
+`retention_flags` row for any person whose most recent encounter (or
+registration, if they've never had one) is older than that period —
+`UNIQUE (tenant_id, person_id)` means a person is only ever flagged
+once. A practice owner reviews each flag as kept, extended, or
+`deletion_requested`; the last of those raises a real
+`data_subject_requests` deletion row and sets
+`processing_restricted_at`, reusing the data-requests module's own
+insert function rather than duplicating it.
+
+**Why:** "a job that flags records past retention for review rather than
+deleting them automatically" is the task's exact requirement — this job
+only ever inserts a flag, never a `DELETE`. The `UNIQUE` constraint is a
+real limitation worth stating plainly: once a flag is reviewed as "kept"
+or "extended", that person is never re-flagged by this job again, even
+after another full retention period passes. For this stage that's an
+acceptable simplification (a human reviewed it and made a call), but a
+longer-lived deployment should probably re-flag after a configurable
+cool-down rather than silently going quiet on a record forever.
+
+**Bug found and fixed during this work:** the first draft of migration
+0033 added a `touch_updated_at` trigger to `data_subject_requests`
+copied from another table's pattern — but this table has no
+`updated_at` column (it tracks `requested_at`/`resolved_at` instead), so
+the trigger's own `NEW.updated_at = now()` failed with Postgres
+`undefined_column` (42703) on every `UPDATE`, surfacing as a 500 the
+first time anything resolved a request. Caught immediately by the new
+`compliance.sh` e2e suite (a unit test couldn't have seen it — it never
+runs real SQL against a real trigger) and fixed by dropping the trigger;
+the table doesn't need a generic "last changed" timestamp when its two
+specific timestamps already say when and what changed.
