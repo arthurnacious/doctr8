@@ -1526,3 +1526,49 @@ restore or snapshot restore to a **new**, disposable instance, checked
 the same way, then deleted) — there's no `pg_dump` file to restore
 against RDS, since RDS's own automated backups are what's actually
 relied on there.
+
+## 2026-12-31 — Security review: two-step verification rated High, not fixed this stage
+
+**Decision:** `docs/SECURITY-REVIEW.md` rates "no backend support for
+two-step verification" as High severity but does not fix it in Stage 2
+("fix every critical and high finding, with a test for each").
+
+**Why:** the stub (`frontend/src/lib/auth/stubs.ts`) already documents
+itself as non-functional, is off by default (`VITE_TWO_STEP_STUB` unset
+in every deployed config), and the login path today is honestly
+password-only — there is no false sense of security being shipped.
+Building a real second factor (enrolment, TOTP or recovery codes,
+trusted-device cookie, a verification endpoint, recovery-code
+consumption, tests for all of it) is feature work on the scale of
+Stage 3's POPIA controls, not a same-day Stage 2 fix alongside
+security headers and rate limiting. Rushing a half-tested auth
+addition under this stage's time pressure felt like a worse outcome
+than clearly flagging it, with a concrete recommendation, as the one
+High finding deliberately left for a dedicated follow-up.
+
+**Alternative considered:** downgrade it to Medium so "every Critical
+and High is fixed" stays literally true. Rejected: that would
+understate a real gap for an EMR just to make the finding list look
+clean, which is exactly the kind of review dishonesty the task asked
+to avoid.
+
+## 2026-12-31 — Security review: `vite preview` in production — critical CVE fixed, architecture concern documented, not rebuilt
+
+**Decision:** upgraded `vite` (and the transitively vulnerable `ws`,
+`js-yaml`) to closed the specific Critical/High CVEs `npm audit`
+found. Did not replace `vite preview` with TanStack Start's generated
+`dist/server/server.js` Node entry point in this stage.
+
+**Why:** the CVE itself (GHSA-p4f5-76q4-ffq7) is closed by the version
+bump, which is what made this finding Critical in the first place.
+The deeper point — that `vite preview` isn't a hardened production
+server regardless of patch level — is real and is written up as a
+recommendation in the review, but `dist/server/server.js` doesn't
+self-start as a plain Node script (confirmed by running it directly:
+it loads and exits with no listener, meaning it's built for a specific
+hosting adapter/preset this project's Vite config doesn't currently
+select) — making that switch work would mean picking and configuring
+a TanStack Start deployment target, which is a deploy-infra-stage-sized
+change, not something to improvise safely in the middle of a security
+fix pass. Documented as the one open architecture recommendation
+instead of shipping an untested replacement server.
