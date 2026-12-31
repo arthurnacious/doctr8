@@ -5,22 +5,57 @@ use uuid::Uuid;
 use super::dto::{
     DuplicateCandidate, NewPerson, PersonFile, PersonResponse, PersonSummary, SearchTerms,
 };
+use crate::common::field_crypto::FieldKey;
 
-const COLUMNS: &str = "id, title, first_name, last_name, preferred_name, date_of_birth, date_of_death, sex,
-    id_type, id_number, id_country, email::text AS email, mobile, home_phone,
-    address_line1, address_line2, suburb, city, postal_code, merged_into_person_id, created_at, updated_at";
+const COLUMNS: &str =
+    "id, title, first_name, last_name, preferred_name, date_of_birth, date_of_death, sex,
+    id_type, id_number_enc, id_number_nonce, id_country, email::text AS email, mobile, home_phone,
+    address_line1, address_line2, suburb, city, postal_code, merged_into_person_id,
+    processing_restricted_at, created_at, updated_at";
+
+/// `id_number` encrypted, plus the keyed hash it's searched and
+/// deduplicated by — all three `None` when the person has none.
+struct EncryptedId {
+    ciphertext: Option<Vec<u8>>,
+    nonce: Option<Vec<u8>>,
+    hash: Option<Vec<u8>>,
+}
+
+fn encrypt_id(key: &FieldKey, id_number: &Option<String>) -> EncryptedId {
+    match id_number {
+        Some(n) => {
+            let (ciphertext, nonce) = key.encrypt(n);
+            EncryptedId {
+                ciphertext: Some(ciphertext),
+                nonce: Some(nonce),
+                hash: Some(key.keyed_hash(n)),
+            }
+        }
+        None => EncryptedId {
+            ciphertext: None,
+            nonce: None,
+            hash: None,
+        },
+    }
+}
 
 pub async fn insert(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     p: &NewPerson,
     created_by: Uuid,
+    key: &FieldKey,
 ) -> Result<PersonResponse, sqlx::Error> {
+    let EncryptedId {
+        ciphertext: enc,
+        nonce,
+        hash,
+    } = encrypt_id(key, &p.id_number);
     sqlx::query_as(&format!(
         "INSERT INTO persons (tenant_id, title, first_name, last_name, preferred_name, date_of_birth, sex,
-                              id_type, id_number, id_country, email, mobile, home_phone,
+                              id_type, id_number_enc, id_number_nonce, id_number_hash, id_country, email, mobile, home_phone,
                               address_line1, address_line2, suburb, city, postal_code, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::citext, $12, $13, $14, $15, $16, $17, $18, $19)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::citext, $14, $15, $16, $17, $18, $19, $20, $21)
          RETURNING {COLUMNS}"
     ))
     .bind(tenant_id)
@@ -31,7 +66,9 @@ pub async fn insert(
     .bind(p.date_of_birth)
     .bind(p.sex)
     .bind(p.id_type)
-    .bind(&p.id_number)
+    .bind(enc)
+    .bind(nonce)
+    .bind(hash)
     .bind(&p.id_country)
     .bind(&p.email)
     .bind(&p.mobile)
@@ -51,13 +88,20 @@ pub async fn replace(
     tenant_id: Uuid,
     id: Uuid,
     p: &NewPerson,
+    key: &FieldKey,
 ) -> Result<Option<PersonResponse>, sqlx::Error> {
+    let EncryptedId {
+        ciphertext: enc,
+        nonce,
+        hash,
+    } = encrypt_id(key, &p.id_number);
     sqlx::query_as(&format!(
         "UPDATE persons
             SET title = $3, first_name = $4, last_name = $5, preferred_name = $6, date_of_birth = $7,
-                sex = $8, id_type = $9, id_number = $10, id_country = $11, email = $12::citext,
-                mobile = $13, home_phone = $14, address_line1 = $15, address_line2 = $16,
-                suburb = $17, city = $18, postal_code = $19
+                sex = $8, id_type = $9, id_number_enc = $10, id_number_nonce = $11, id_number_hash = $12,
+                id_country = $13, email = $14::citext,
+                mobile = $15, home_phone = $16, address_line1 = $17, address_line2 = $18,
+                suburb = $19, city = $20, postal_code = $21
           WHERE tenant_id = $1 AND id = $2
       RETURNING {COLUMNS}"
     ))
@@ -70,7 +114,9 @@ pub async fn replace(
     .bind(p.date_of_birth)
     .bind(p.sex)
     .bind(p.id_type)
-    .bind(&p.id_number)
+    .bind(enc)
+    .bind(nonce)
+    .bind(hash)
     .bind(&p.id_country)
     .bind(&p.email)
     .bind(&p.mobile)
@@ -114,14 +160,16 @@ pub async fn search(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     t: &SearchTerms,
+    key: &FieldKey,
 ) -> Result<Vec<PersonSummary>, sqlx::Error> {
+    let id_hash = t.id_number.as_deref().map(|n| key.keyed_hash(n));
     sqlx::query_as(
         r"SELECT p.id, p.title, p.first_name, p.last_name, p.preferred_name, p.date_of_birth
             FROM persons p
            WHERE p.tenant_id = $1
              AND p.merged_into_person_id IS NULL
              AND (
-                  ($2::text IS NOT NULL AND p.id_number = $2)
+                  ($2::bytea IS NOT NULL AND p.id_number_hash = $2)
                OR ($3::bigint IS NOT NULL AND EXISTS (
                      SELECT 1 FROM patients pt
                        JOIN accounts a ON a.tenant_id = pt.tenant_id AND a.id = pt.account_id
@@ -144,7 +192,7 @@ pub async fn search(
            LIMIT $6",
     )
     .bind(tenant_id)
-    .bind(&t.id_number)
+    .bind(id_hash)
     .bind(t.account_no)
     .bind(&t.name_a)
     .bind(&t.name_b)
@@ -196,10 +244,12 @@ pub async fn find_locked(
     .await
 }
 
-const DUPLICATE_COLUMNS: &str = "p.id, p.title, p.first_name, p.last_name, p.preferred_name, p.date_of_birth, p.id_number,
+const DUPLICATE_COLUMNS: &str = "p.id, p.title, p.first_name, p.last_name, p.preferred_name, p.date_of_birth,
+    p.id_number_enc, p.id_number_nonce,
     (SELECT count(*) FROM patients pt WHERE pt.tenant_id = p.tenant_id AND pt.person_id = p.id) AS files_count";
 
-/// People sharing a non-null ID number, grouped (adjacent) by that number.
+/// People sharing a non-null ID number, grouped (adjacent) by that number
+/// (compared by its keyed hash — the plaintext is never read by SQL).
 pub async fn duplicates_by_id_number(
     conn: &mut PgConnection,
     tenant_id: Uuid,
@@ -207,12 +257,12 @@ pub async fn duplicates_by_id_number(
     sqlx::query_as(&format!(
         "SELECT {DUPLICATE_COLUMNS}
            FROM persons p
-          WHERE p.tenant_id = $1 AND p.merged_into_person_id IS NULL AND p.id_number IS NOT NULL
-            AND p.id_number IN (
-                  SELECT id_number FROM persons
-                   WHERE tenant_id = $1 AND merged_into_person_id IS NULL AND id_number IS NOT NULL
-                   GROUP BY id_number HAVING count(*) > 1)
-          ORDER BY p.id_number, lower(p.last_name), lower(p.first_name)"
+          WHERE p.tenant_id = $1 AND p.merged_into_person_id IS NULL AND p.id_number_hash IS NOT NULL
+            AND p.id_number_hash IN (
+                  SELECT id_number_hash FROM persons
+                   WHERE tenant_id = $1 AND merged_into_person_id IS NULL AND id_number_hash IS NOT NULL
+                   GROUP BY id_number_hash HAVING count(*) > 1)
+          ORDER BY p.id_number_hash, lower(p.last_name), lower(p.first_name)"
     ))
     .bind(tenant_id)
     .fetch_all(conn)
@@ -312,6 +362,42 @@ pub async fn set_date_of_death(
         .execute(conn)
         .await?;
     Ok(r.rows_affected() == 1)
+}
+
+/// Sets the processing-restriction flag once, keeping the earliest
+/// timestamp if called again (a second deletion request doesn't reset it).
+pub async fn restrict_processing(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE persons SET processing_restricted_at = now()
+          WHERE tenant_id = $1 AND id = $2 AND processing_restricted_at IS NULL",
+    )
+    .bind(tenant_id)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Cheap check for write paths that don't otherwise load a `PersonResponse`
+/// (e.g. starting an encounter), so they don't pay for a key/decrypt they
+/// don't need just to read this one flag.
+pub async fn is_processing_restricted(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT processing_restricted_at IS NOT NULL FROM persons
+          WHERE tenant_id = $1 AND id = $2",
+    )
+    .bind(tenant_id)
+    .bind(id)
+    .fetch_one(conn)
+    .await
 }
 
 /// Every patient row still active for this person (they can appear on more

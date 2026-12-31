@@ -32,6 +32,10 @@ use crate::{
             prescriptions::service::PrescriptionsService, vitals::service::VitalsService,
         },
         coding::service::CodingService,
+        compliance::{
+            access_log::service::AccessLogService, data_requests::service::DataRequestsService,
+            retention::service::RetentionService,
+        },
         people::{
             accounts::service::AccountsService, consent::service::ConsentService,
             documents::service::DocumentsService, memberships::service::MembershipsService,
@@ -87,6 +91,9 @@ pub struct AppState {
     pub diagnoses: DiagnosesService,
     pub prescriptions: PrescriptionsService,
     pub letters: LettersService,
+    pub access_log: AccessLogService,
+    pub data_requests: DataRequestsService,
+    pub retention: RetentionService,
 }
 
 impl AppState {
@@ -108,10 +115,22 @@ impl AppState {
             tenants: TenantsService::new(pool.clone()),
             users: UsersService::new(pool.clone()),
             roles: RolesService::new(pool.clone()),
-            persons: PersonsService::new(pool.clone(), events.clone()),
+            persons: PersonsService::new(
+                pool.clone(),
+                events.clone(),
+                config.field_encryption_key.clone(),
+            ),
             memberships: MembershipsService::new(pool.clone(), events.clone()),
-            accounts: AccountsService::new(pool.clone(), events.clone()),
-            patients: PatientsService::new(pool.clone(), events.clone()),
+            accounts: AccountsService::new(
+                pool.clone(),
+                events.clone(),
+                config.field_encryption_key.clone(),
+            ),
+            patients: PatientsService::new(
+                pool.clone(),
+                events.clone(),
+                config.field_encryption_key.clone(),
+            ),
             coding: CodingService::new(pool.clone()),
             providers: ProvidersService::new(pool.clone()),
             invoices: InvoicesService::new(pool.clone(), events.clone()),
@@ -144,6 +163,23 @@ impl AppState {
                 events.clone(),
                 ObjectStore::new(&config.s3),
             ),
+            access_log: AccessLogService::new(pool.clone()),
+            data_requests: DataRequestsService::new(
+                pool.clone(),
+                PersonsService::new(
+                    pool.clone(),
+                    events.clone(),
+                    config.field_encryption_key.clone(),
+                ),
+                ConsentService::new(pool.clone(), events.clone()),
+                EncountersService::new(pool.clone(), events.clone()),
+                VitalsService::new(pool.clone()),
+                AllergiesService::new(pool.clone()),
+                ChronicConditionsService::new(pool.clone()),
+                LettersService::new(pool.clone()),
+                DocumentsService::new(pool.clone(), events.clone(), ObjectStore::new(&config.s3)),
+            ),
+            retention: RetentionService::new(pool.clone()),
             events,
             jwt,
             config,

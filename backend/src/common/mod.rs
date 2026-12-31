@@ -4,6 +4,7 @@ pub mod audit;
 pub mod auth;
 pub mod db;
 pub mod error;
+pub mod field_crypto;
 pub mod guard;
 pub mod health;
 pub mod jwt;

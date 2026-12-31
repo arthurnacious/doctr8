@@ -126,6 +126,23 @@ impl DocumentsService {
         })
     }
 
+    /// The raw bytes and original filename — used only by the data subject
+    /// export, which bundles them into a ZIP rather than handing out a
+    /// download link. Not a substitute for `download_link`.
+    pub async fn fetch_bytes(&self, actor: &TenantUser, id: Uuid) -> AppResult<(Vec<u8>, String)> {
+        let mut tx = db::begin(&self.pool, actor.scope()).await?;
+        let (_, object_key, filename) = repo::find_active(&mut tx, actor.tenant_id, id)
+            .await?
+            .ok_or(AppError::NotFound("document"))?;
+        tx.commit().await?;
+        let bytes = self
+            .store
+            .get(&object_key)
+            .await
+            .map_err(AppError::Internal)?;
+        Ok((bytes, filename))
+    }
+
     /// Marks the document deleted. The row and the stored object both stay:
     /// nothing is actually removed.
     pub async fn delete(&self, actor: &TenantUser, id: Uuid) -> AppResult<()> {

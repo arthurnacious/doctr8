@@ -62,6 +62,7 @@ services:
       # NOBYPASSRLS), same as local dev — see backend/.env.example.
       DATABASE_ROLE: doctr8_app
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.prod}
+      FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?set FIELD_ENCRYPTION_KEY in .env.prod}
       BIND_ADDR: 0.0.0.0:3000
       # Plain HTTP between containers on a local machine; real staging/
       # production terminate TLS at the load balancer and set this true

@@ -22,6 +22,7 @@ finding with a recommendation.
 | 5 | Two-step verification has no backend; only a disclosed, disabled-by-default frontend stub exists | High | Not fixed — recommendation below |
 | 6 | RDS security group allows all egress (`0.0.0.0/0`) | Medium | Fixed (Stage 2): removed |
 | 7 | Access token lifetime relies on config default only, not enforced as a ceiling | Low | Recommendation below |
+| 8 | Viewing or downloading a patient's documents isn't recorded in the access log, unlike the clinical modules | Low | Not fixed (Stage 3) — recommendation below |
 
 Everything else reviewed below was **found correct and is not a finding** —
 documented anyway because the task asked for each area to be covered, not
@@ -162,6 +163,17 @@ before issuing a presigned URL — a document ID from another tenant resolves
 to `NotFound`, not the file. Object keys are tenant-prefixed at upload time
 (`documents/{tenant_id}/{id}`, `service.rs:52`), so even the storage layer's
 namespace is tenant-scoped, not just the metadata row.
+
+**Finding (Low, found in Stage 3):** `documents::service::list` and
+`download_link` are correctly tenant-scoped, but neither calls
+`audit::record` the way the five clinical read methods that back
+`GET /persons/{id}/access-log` do (`modules/compliance/access_log`,
+added this stage). A patient's uploaded documents — lab results,
+referral letters — are personal/health information too, and right now a
+document list or download leaves no trace a practice owner could review.
+Recommendation: add `"document.list_viewed"`/`"document.downloaded"`
+audit entries the same way, and add those action names to
+`access_log::repository::CLINICAL_VIEW_ACTIONS`.
 
 ### Reports — verified secure
 

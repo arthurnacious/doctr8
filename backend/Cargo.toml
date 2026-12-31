@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+aes-gcm = "0.10"
 anyhow = "1"
 argon2 = "0.5"
 aws-config = { version = "1", default-features = false, features = ["rt-tokio"] }
@@ -16,6 +17,7 @@ clap = { version = "4", features = ["derive"] }
 dotenvy = "0.15"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 chrono-tz = "0.10"
+hmac = "0.12"
 infer = "0.16"
 jsonwebtoken = "9"
 rand = "0.8"
@@ -32,6 +34,7 @@ tower-http = { version = "0.6", features = ["trace", "set-header"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

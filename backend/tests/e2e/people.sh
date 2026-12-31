@@ -36,6 +36,17 @@ req GET /persons/$PERSON1 "$T"
 check "DOB derived from SA ID" 1990-02-15 "$(j .date_of_birth)"
 check "ID number normalised" 9002150123088 "$(j .id_number)"
 check "mobile normalised" 0825551234 "$(j .mobile)"
+
+# POPIA — field-level encryption (docs/SECURITY-REVIEW.md): the ID number
+# must never sit in the database as plain text, not even readable to
+# someone with raw SQL access to this row.
+RAW_ID=$($PSQL -tA -c "SELECT encode(id_number_enc, 'hex') FROM persons WHERE id = '$PERSON1'")
+check "ciphertext column is populated" not-empty "$([[ -n $RAW_ID ]] && echo not-empty || echo empty)"
+# 9002150123088 in ASCII hex — must not appear anywhere in the ciphertext.
+check "id_number is not stored in plain text" absent \
+  "$([[ "$RAW_ID" == *39303032313530313233303838* ]] && echo found || echo absent)"
+HAS_PLAINTEXT_COL=$($PSQL -tA -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'id_number'")
+check "no plain-text id_number column exists at all" 0 "$HAS_PLAINTEXT_COL"
 req POST /persons "$T" '{"first_name":"Dup","last_name":"Licate","id_number":"9002150123088"}'
 check "same ID number twice -> 409" 409 $CODE
 req POST /persons "$T" '{"first_name":"Bad","last_name":"Id","id_number":"9002150123089"}'

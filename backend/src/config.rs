@@ -1,5 +1,7 @@
 use anyhow::{Context, bail};
 
+use crate::common::field_crypto::FieldKey;
+
 /// Runtime configuration, read from environment variables.
 /// Deliberately not `Debug`: it holds the JWT secret.
 #[derive(Clone)]
@@ -41,6 +43,16 @@ pub struct Config {
     /// locked out until the window passes. See `common::rate_limit`.
     pub login_rate_limit_max_failures: u32,
     pub login_rate_limit_window_secs: u64,
+    /// Encrypts ID/passport numbers at rest (AES-256-GCM) and derives the
+    /// keyed hash they're searched and deduplicated by. Base64 of 32 raw
+    /// bytes — generate with `openssl rand -base64 32`. Rotating this key
+    /// requires re-encrypting every existing value first (there is no
+    /// "previous key" fallback like `JWT_SECRET_PREVIOUS`, since unlike a
+    /// token this data doesn't expire on its own).
+    pub field_encryption_key: FieldKey,
+    /// How often the retention review job scans for records past the
+    /// practice's retention period. Shortened in the e2e harness.
+    pub retention_review_tick_secs: u64,
 }
 
 #[derive(Clone)]
@@ -104,6 +116,9 @@ impl Config {
             sentry_dsn: get("SENTRY_DSN").filter(|s| !s.trim().is_empty()),
             login_rate_limit_max_failures: parse(&get, "LOGIN_RATE_LIMIT_MAX_FAILURES", 10)?,
             login_rate_limit_window_secs: parse(&get, "LOGIN_RATE_LIMIT_WINDOW_SECS", 900)?,
+            field_encryption_key: FieldKey::from_base64(&required("FIELD_ENCRYPTION_KEY")?)
+                .context("FIELD_ENCRYPTION_KEY")?,
+            retention_review_tick_secs: parse(&get, "RETENTION_REVIEW_TICK_SECS", 86_400)?,
         };
         if config.access_token_ttl_secs <= 0
             || config.refresh_token_ttl_secs <= 0
@@ -145,6 +160,10 @@ mod tests {
     const BASE: &[(&str, &str)] = &[
         ("DATABASE_URL", "postgres://localhost/doctr8"),
         ("JWT_SECRET", "0123456789abcdef0123456789abcdef"),
+        (
+            "FIELD_ENCRYPTION_KEY",
+            "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        ),
     ];
 
     fn with(extra: &[(&str, &str)]) -> anyhow::Result<Config> {
