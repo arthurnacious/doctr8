@@ -433,6 +433,19 @@ Before any real patient data goes in, commission an external test scoped to:
 5. **Session and token lifecycle under load** — confirm the rate limiting
    added in Stage 2 actually holds under a real distributed attempt, not
    just the single-process test it ships with.
+6. **The new POPIA surface (Stage 3)** — the data-subject export endpoint
+   (`GET /persons/{id}/export`) as an authenticated-but-undertested
+   attack surface: confirm it can't be used to enumerate person IDs
+   across a large range, confirm its ZIP generation can't be abused for
+   a zip-bomb-style resource exhaustion on the server side (it only ever
+   *writes* a ZIP here, but worth confirming), and confirm the processing
+   restriction a deletion request sets is actually enforced everywhere it
+   should be, not just the two call sites this stage added it to (see
+   the open recommendation in `docs/DECISIONS.md`). Also worth a
+   dedicated look: what actually happens to `FIELD_ENCRYPTION_KEY` in a
+   compromised-container scenario (it's process memory only, never
+   logged — confirm that holds under a real memory-dump attempt, not
+   just code review).
 
 Questions worth asking the firm up front: do they have healthcare/POPIA
 engagement experience specifically (South African firms: MWR InfoSecurity,
