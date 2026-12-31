@@ -23,6 +23,11 @@ resource "aws_security_group" "db" {
   name_prefix = "doctr8-${var.environment}-db-"
   description = "doctr8 ${var.environment} RDS: Postgres from the app's tasks only"
   vpc_id      = var.vpc_id
+  # No egress rule, deliberately: a Terraform-managed security group starts
+  # with none (unlike the console's auto "allow all" default), and RDS has
+  # no need to initiate its own outbound connections — its AWS-managed
+  # maintenance, backups and Secrets Manager rotation all run on AWS's
+  # control plane, not through this instance's own ENI.
 
   tags = merge(var.tags, {
     Name = "doctr8-${var.environment}-db"
@@ -41,15 +46,6 @@ resource "aws_security_group_rule" "db_ingress" {
   protocol                 = "tcp"
   security_group_id        = aws_security_group.db.id
   source_security_group_id = each.value
-}
-
-resource "aws_security_group_rule" "db_egress" {
-  type              = "egress"
-  from_port         = 0
-  to_port           = 0
-  protocol          = "-1"
-  cidr_blocks       = ["0.0.0.0/0"]
-  security_group_id = aws_security_group.db.id
 }
 
 resource "aws_db_instance" "this" {

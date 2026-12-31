@@ -29,6 +29,8 @@ later with a confusing error once a request arrives.
 | `REFRESH_TOKEN_TTL_SECS` | no | `1209600` (14 days) | Refresh token lifetime (a random 256-bit token, hashed at rest — not a JWT, so it's unaffected by JWT key rotation). |
 | `SESSION_TTL_SECS` | no | `2592000` (30 days) | Absolute session lifetime; refreshing never extends past this. |
 | `COOKIE_SECURE` | no | `true` | `Secure` flag on the refresh-token cookie. Set `false` only for local plain-HTTP dev — staging and production are always HTTPS, so this must stay `true` there. |
+| `LOGIN_RATE_LIMIT_MAX_FAILURES` | no | `10` | Failed sign-in attempts allowed for one (client IP, email) pair within the window below, before `/auth/login` returns 429 for that pair. Counts failures only — a correct password clears it immediately. Per-process: with several ECS tasks, the effective limit across the whole deployment is this value times the task count, not an exact global cap (see `common::rate_limit` and `docs/SECURITY-REVIEW.md`). |
+| `LOGIN_RATE_LIMIT_WINDOW_SECS` | no | `900` (15 min) | The window `LOGIN_RATE_LIMIT_MAX_FAILURES` applies over. |
 | `BIND_ADDR` | no | `0.0.0.0:3000` | Address/port the API listens on. |
 | `RUST_LOG` | no | `info,doctr8_api=debug` | `tracing-subscriber` env filter. Logs are structured JSON in non-development environments — see `docs/RUNBOOK.md`/Stage 5. |
 | `REMINDER_DISPATCH_TICK_SECS` | no | `60` | How often the appointment-reminder loop checks for due reminders. Lowered in the e2e harness only. |

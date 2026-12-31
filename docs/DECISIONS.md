@@ -1572,3 +1572,53 @@ a TanStack Start deployment target, which is a deploy-infra-stage-sized
 change, not something to improvise safely in the middle of a security
 fix pass. Documented as the one open architecture recommendation
 instead of shipping an untested replacement server.
+
+## 2026-12-31 — Security review: frontend CSP needs `'unsafe-inline'` for scripts, and had to be set from a plugin, not Vite's `headers` option
+
+**Decision:** the frontend's new CSP (`frontend/vite.config.ts`) allows
+`'unsafe-inline'` in `script-src`, and is applied via a custom Vite
+plugin (`securityHeadersPlugin`, registered before `tanstackStart()`)
+rather than Vite's built-in `server.headers`/`preview.headers` config.
+
+**Why:** every SSR page ships several bare `<script>` tags with
+per-request hydration/streaming payloads — confirmed by building the
+app, running `vite preview`, and grepping a real page's HTML. Vite's
+own `headers` option never reached those pages at all: it only
+answers requests Vite's own middleware handles (static assets), while
+the TanStack Start plugin's SSR handler fully owns the response for
+every page route and never calls back into Vite's header step —
+confirmed the same way, a static asset got every header, `/sign-in`
+got none. Moving the header-setting into a plugin ordered before
+`tanstackStart()` fixed that (Node queues headers on `res` and only
+flushes them at the first write, so an earlier middleware's headers
+survive even though a later handler fully owns the body). Once pages
+actually carried the CSP, a strict `script-src 'self'` (no
+`'unsafe-inline'`) broke hydration in a real run — the inline scripts
+are blocked outright, and neither a nonce nor a static hash works for
+content that's different on every request without changes to
+TanStack Start's own renderer.
+
+**Alternative considered:** skip CSP on the frontend entirely and
+rely on the API's strict `default-src 'none'` policy alone. Rejected:
+the API serves no HTML, so its CSP protects nothing a browser
+actually renders — the frontend's pages are the one place CSP has any
+real effect (framing, cross-origin script/object loading, form
+hijacking), even at reduced strength.
+
+**Recommendation:** revisit `script-src` once TanStack Start exposes
+a way to stamp a per-request nonce onto its own hydration scripts.
+
+## 2026-12-31 — Security review: RDS egress rule removed, not re-verified with `terraform validate`
+
+**Decision:** removed the database module's `0.0.0.0/0` all-ports
+egress rule (`infra/modules/database/main.tf`) for the Medium finding
+in `docs/SECURITY-REVIEW.md`. Checked by hand (brace/paren balance,
+careful re-read) rather than `terraform validate`/`tofu validate` —
+neither binary was available in this stage's sandbox (the deploy-infra
+stage's own portable binary didn't persist between forked sessions).
+
+**Why:** the change is a pure deletion of one `aws_security_group_rule`
+resource with no other references to it anywhere in `infra/` (grepped
+first), so the syntax risk is low, but this is still unverified by the
+tool itself — re-run `tofu validate`/`tofu plan` on this module
+before applying it for real.

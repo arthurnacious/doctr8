@@ -42,6 +42,8 @@ pub fn config() -> Config {
         },
         reminder_dispatch_tick_secs: 60,
         sentry_dsn: None,
+        login_rate_limit_max_failures: 10,
+        login_rate_limit_window_secs: 900,
     }
 }
 

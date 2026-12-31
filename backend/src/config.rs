@@ -37,6 +37,10 @@ pub struct Config {
     /// the same scrubbed fields that already go to the structured logs,
     /// never a raw patient-bearing error message.
     pub sentry_dsn: Option<String>,
+    /// Failed sign-in attempts allowed for one (IP, email) pair before it's
+    /// locked out until the window passes. See `common::rate_limit`.
+    pub login_rate_limit_max_failures: u32,
+    pub login_rate_limit_window_secs: u64,
 }
 
 #[derive(Clone)]
@@ -98,6 +102,8 @@ impl Config {
             },
             reminder_dispatch_tick_secs: parse(&get, "REMINDER_DISPATCH_TICK_SECS", 60)?,
             sentry_dsn: get("SENTRY_DSN").filter(|s| !s.trim().is_empty()),
+            login_rate_limit_max_failures: parse(&get, "LOGIN_RATE_LIMIT_MAX_FAILURES", 10)?,
+            login_rate_limit_window_secs: parse(&get, "LOGIN_RATE_LIMIT_WINDOW_SECS", 900)?,
         };
         if config.access_token_ttl_secs <= 0
             || config.refresh_token_ttl_secs <= 0

@@ -222,8 +222,47 @@ CSRF against it isn't meaningfully possible), and `Secure` whenever
 `backend/src/main.rs:190-192` applies exactly one layer, `TraceLayer`. There
 is no `Strict-Transport-Security`, `Content-Security-Policy`,
 `X-Content-Type-Options`, `X-Frame-Options`, or `Referrer-Policy` header on
-any response, anywhere. **Fixed in Stage 2** with a response-header
-middleware (see commit).
+any response, anywhere. The frontend had nothing either.
+
+**Fixed in Stage 2**, on both sides, since they need different policies:
+
+- **API** (`backend/src/common/security_headers.rs`): a `SetResponseHeaderLayer`
+  stack applied outermost in `main.rs`, so it covers error responses too
+  (tested: `security_headers.rs`'s `applies_equally_to_error_responses`).
+  Since this API serves no HTML at all, its CSP is `default-src 'none'` —
+  maximally strict, nothing here is ever meant to be rendered by a browser.
+- **Frontend** (`frontend/vite.config.ts`): a `script-src 'self' 'unsafe-inline'`
+  CSP, not stricter, for a concrete reason found while testing this fix —
+  every SSR page ships several bare `<script>` tags carrying per-request
+  hydration/streaming data (confirmed by curling a built `vite preview` page
+  and grepping its `<script>` tags). Their content differs per request, so
+  neither a nonce (TanStack Start's SSR renderer has no hook to stamp one
+  onto its own inline scripts) nor a static hash applies without forking the
+  framework's rendering — documented in `vite.config.ts` and
+  `docs/DECISIONS.md`. The rest of the policy still does real work: no
+  cross-origin script/object loading, no framing (`frame-ancestors 'none'`),
+  no foreign form targets (`form-action 'self'`).
+  **Recommendation:** revisit once TanStack Start exposes a nonce hook for
+  its own hydration scripts, or if SSR streaming is ever dropped in favor
+  of a fully client-rendered shell (which would make a strict nonce-free
+  `script-src 'self'` possible).
+- A second subtlety found testing this: Vite's own `server.headers`/
+  `preview.headers` config only reaches requests *Vite's own* middleware
+  answers (static assets) — the TanStack Start plugin's SSR handler fully
+  owns the response for every page route and never reaches that step. A
+  page route got none of the configured headers; only a static asset did.
+  Fixed by setting headers from a small plugin ordered *before*
+  `tanstackStart()` in the plugins array instead (`vite.config.ts`,
+  `securityHeadersPlugin`) — Node only flushes headers at the first
+  `write`/`end`, so a middleware earlier in the chain can queue them and
+  calling `next()` lets them ride along on whatever the SSR handler
+  eventually sends.
+- Tested end to end against the real built app, not just the header-setting
+  code in isolation (`frontend/e2e/security-headers.spec.ts`): one check
+  navigates a real page route and asserts the frontend's headers are
+  present there specifically (the exact case that was silently broken),
+  the other hits the API's `/health` directly and asserts its stricter,
+  `default-src 'none'` policy.
 
 ### CORS — verified by design, not by a CORS layer
 

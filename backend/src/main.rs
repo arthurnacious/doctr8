@@ -187,9 +187,10 @@ async fn main() -> anyhow::Result<()> {
             tenant_id = tracing::field::Empty,
         )
     });
-    let app = modules::router()
-        .with_state(AppState::with_events(pool, config, events))
-        .layer(trace);
+    let app = common::security_headers::layers(
+        modules::router().with_state(AppState::with_events(pool, config, events)),
+    )
+    .layer(trace);
 
     let listener = tokio::net::TcpListener::bind(&bind_addr)
         .await

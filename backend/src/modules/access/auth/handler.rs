@@ -30,8 +30,26 @@ pub async fn login(
         .get(USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .map(|s| s.chars().take(512).collect());
-    let tokens = svc.login(req, user_agent).await?;
+    let tokens = svc.login(req, user_agent, &client_ip(&headers)).await?;
     Ok(respond(jar, &config, tokens))
+}
+
+/// The real client, trusting only what our own load balancer appends.
+///
+/// ECS tasks are reachable only from the ALB's security group (see
+/// `infra/modules/network/main.tf`), and an ALB *appends* the connecting
+/// peer's address to `X-Forwarded-For` rather than replacing it — so a
+/// client can prepend whatever it likes, but can never forge the last
+/// entry. Falls back to a single shared bucket when the header is absent
+/// entirely (local dev without a proxy in front): rate limiting still
+/// applies there, just not split per real client.
+fn client_ip(headers: &HeaderMap) -> String {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next())
+        .map(|ip| ip.trim().to_owned())
+        .unwrap_or_else(|| "direct".to_owned())
 }
 
 pub async fn refresh(

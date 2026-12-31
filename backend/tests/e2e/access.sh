@@ -90,4 +90,22 @@ req POST /auth/logout "" "" "$J/lerato"; check "logout -> 204" 204 $CODE
 req POST /auth/refresh "" "" "$J/lerato"; check "refresh after logout -> 401" 401 $CODE
 req POST /auth/logout "" "" "$J/lerato"; check "logout idempotent" 204 $CODE
 
+echo "== login rate limiting"
+req POST /users "" '{"email":"ratelimit@example.co.za","full_name":"Rate Limit","password":"correct horse battery"}'
+check "register rate-limit test user" 201 $CODE
+# Default LOGIN_RATE_LIMIT_MAX_FAILURES is 10: the 11th wrong password in the
+# same window should be rejected before it's even checked against the hash.
+for i in $(seq 1 10); do
+  req POST /auth/login "" '{"email":"ratelimit@example.co.za","password":"not it"}'
+done
+check "10th wrong password still a normal 401" 401 $CODE
+check "...with the normal error code" invalid_credentials "$(jq -r .error.code <<<"$BODY")"
+req POST /auth/login "" '{"email":"ratelimit@example.co.za","password":"not it"}'
+check "11th attempt -> 429" 429 $CODE
+check "rate-limited error code" rate_limited "$(jq -r .error.code <<<"$BODY")"
+req POST /auth/login "" '{"email":"ratelimit@example.co.za","password":"correct horse battery"}'
+check "even the correct password is blocked during lockout" 429 $CODE
+req POST /auth/login "" '{"email":"someone-else@example.co.za","password":"not it"}'
+check "a different email from the same client is not affected" invalid_credentials "$(jq -r .error.code <<<"$BODY")"
+
 summary

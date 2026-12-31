@@ -16,6 +16,7 @@ use crate::{
         error::{AppError, AppResult},
         jwt::JwtKeys,
         password, permission,
+        rate_limit::RateLimiter,
     },
     config::Config,
     modules::access::{tenants, tenants::dto::PracticeSummary, users},
@@ -38,19 +39,32 @@ pub struct AuthService {
     pool: PgPool,
     jwt: JwtKeys,
     config: Arc<Config>,
+    login_limiter: Arc<RateLimiter>,
 }
 
 impl AuthService {
     pub fn new(pool: PgPool, jwt: JwtKeys, config: Arc<Config>) -> Self {
-        Self { pool, jwt, config }
+        let login_limiter = Arc::new(RateLimiter::new(
+            config.login_rate_limit_max_failures,
+            std::time::Duration::from_secs(config.login_rate_limit_window_secs),
+        ));
+        Self {
+            pool,
+            jwt,
+            config,
+            login_limiter,
+        }
     }
 
     pub async fn login(
         &self,
         req: LoginRequest,
         user_agent: Option<String>,
+        client_ip: &str,
     ) -> AppResult<SessionTokens> {
         let email = req.email.trim().to_lowercase();
+        let limiter_key = format!("{client_ip}:{email}");
+        self.login_limiter.check(&limiter_key)?;
 
         // Verify the password outside any transaction; argon2 is slow by design.
         let creds = {
@@ -64,8 +78,12 @@ impl AuthService {
             Some(c) if password_ok && c.status == "active" => c,
             // Same error for unknown email, wrong password and disabled
             // account, so the response doesn't reveal which accounts exist.
-            _ => return Err(AppError::InvalidCredentials),
+            _ => {
+                self.login_limiter.record_failure(&limiter_key);
+                return Err(AppError::InvalidCredentials);
+            }
         };
+        self.login_limiter.clear(&limiter_key);
 
         let mut tx = db::begin(&self.pool, Scope::user(creds.id)).await?;
         repo::touch_last_login(&mut tx, creds.id).await?;

@@ -9,6 +9,8 @@ pub mod health;
 pub mod jwt;
 pub mod password;
 pub mod permission;
+pub mod rate_limit;
+pub mod security_headers;
 pub mod storage;
 pub mod validation;
 pub mod ws;
